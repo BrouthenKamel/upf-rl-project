@@ -1,0 +1,4 @@
+run,algo,env_id,seed,return,return_std,length,success_rate
+runs/ppo/final_s0,ppo,keeper,0,10.814429169825132,4.1528098705135,131.97,0.89
+runs/ppo/final_s1,ppo,keeper,1,10.923037260983845,3.88973403880536,134.276,0.896
+runs/ppo/final_s2,ppo,keeper,2,9.639909870285564,5.09321594781913,167.988,0.794

@@ -1,0 +1,32 @@
+{
+  "env_id": "keeper",
+  "env_kwargs": "{}",
+  "total_timesteps": 30000000,
+  "seed": 0,
+  "run_name": "p2_keeper_cpu64",
+  "device": "cpu",
+  "num_envs": 64,
+  "num_workers": 6,
+  "num_steps": 128,
+  "hidden": [
+    64,
+    64
+  ],
+  "lr": 0.0003,
+  "anneal_lr": true,
+  "gamma": 0.99,
+  "gae_lambda": 0.95,
+  "update_epochs": 10,
+  "num_minibatches": 8,
+  "clip_coef": 0.2,
+  "clip_vloss": false,
+  "ent_coef": 0.0,
+  "vf_coef": 0.5,
+  "max_grad_norm": 0.5,
+  "target_kl": null,
+  "log_std_init": -0.5,
+  "norm_obs": true,
+  "norm_reward": true,
+  "eval_every": 500000,
+  "eval_episodes": 50
+}
