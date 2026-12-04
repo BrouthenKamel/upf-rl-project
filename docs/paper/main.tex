@@ -1,0 +1,150 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.5in,columnsep=0.2in]{geometry}
+\usepackage{times}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[numbers,sort]{natbib}
+\usepackage[font=small,skip=3pt]{caption}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,citecolor=blue!50!black,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\titlespacing*{\section}{0pt}{5pt}{2pt}
+\titlespacing*{\subsection}{0pt}{3pt}{1pt}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.5em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\setlist{nosep,leftmargin=*}
+\setlength{\parskip}{0pt}
+\setlength{\textfloatsep}{6pt}
+\setlength{\floatsep}{4pt}
+\setlength{\abovedisplayskip}{3pt}
+\setlength{\belowdisplayskip}{3pt}
+
+\title{\vspace{-0.9cm}\large\bfseries Single-Agent Baselines for a Continuous 2D Football Environment:\\Environment Audit, PPO, SAC and DDPG\vspace{-0.25cm}}
+\author{\normalsize marl-football-2d (preliminary report)}
+\date{\vspace{-0.9cm}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}\vspace{-4pt}\noindent
+We audit a continuous-control 2D football environment on which PPO and SAC had previously failed to learn, fix the defects responsible, and establish single-agent baselines on two tasks. In \emph{keeper}, a striker must score against a scripted goalkeeper; in \emph{defender}, a scripted goal-side defender is added. On \emph{keeper}, SAC and PPO reach $96.4{\pm}3.0\%$ and $88.2{\pm}5.6\%$ success on 500 held-out episodes (3 seeds each), compared with $49.6\%$ for a scripted striker with privileged state. DDPG needs four stabilising changes to learn at all and stays seed-dependent ($36.2{\pm}33.3\%$, 5 seeds). On \emph{defender}, all three learners trained from scratch stay below the scripted striker ($28.3\%$). SAC warm-started from its \emph{keeper} policy reaches $68.8\%$ (2 seeds). These results are preliminary: few seeds, scripted opponents and one fixed compute budget per learner.
+\vspace{-6pt}\end{abstract}
+
+\section{Environment}
+\textbf{Simulator.} The striker and opponents are 1\,m discs on a $36{\times}23$\,m pitch with 8\,m goals, simulated at $\Delta t{=}0.1$\,s. Each player sends a 5-d action in $[-1,1]$ (forward, lateral and turn acceleration, kick power, kick angle). Top speed is 2.4\,m/s forward and half that backwards or sideways, a 180$^\circ$ turn takes ${\approx}1.7$\,s, and a full kick sends the ball at 13.7\,m/s within $\pm90^\circ$ of the heading. The API is PettingZoo Parallel; each team observes the pitch in its own frame (a 180$^\circ$ rotation), so one policy can play either side.
+
+\textbf{Audit.} Table~\ref{tab:audit} lists the defects we found in the original implementation. Two of them explain the earlier training failures. Any player--ball contact counted as a kick and paid $+0.1$, so in the original PPO logs kick rewards ($0.97$ per episode) were 12 times the goal rewards ($0.08$). Thrust and kick power were bounded in $[0,1]$, so a Gaussian policy could widen its variance at no cost, and the original PPO entropy grew from 5.7 to 68. A 45-test suite now checks conservation laws, speed caps, kick and goal logic, team-frame symmetry, determinism and the API.
+
+\begin{table}[b]
+\centering\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{p{3.4cm}p{4.4cm}}
+\toprule
+Defect (original) & Fix \\
+\midrule
+Kick reward on any contact, even at zero power & Kick only if power${>}0$; no kick reward \\
+Collision impulse not mass-weighted (restitution acted as $1{+}2e$) & Mass-weighted impulses and position correction \\
+Ball excluded from collisions & Ball is a light disc (dribbling, blocking) \\
+Team mirroring flipped turn rate and kick angle & 180$^\circ$ team frame; body-frame actions \\
+Action bounds $[0,1]$, forward-only motion & $[-1,1]^5$; elliptical speed cap \\
+Time limit reported as termination & Truncation; learners bootstrap at the limit \\
+Unseeded RNG, inconsistent normalisation & Per-env generator; common normalisation \\
+\bottomrule
+\end{tabular}
+\caption{Defects found in the original environment and their fixes.}
+\label{tab:audit}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.46\textwidth]{figs/fig_main.pdf}\hfill
+\includegraphics[width=0.46\textwidth]{figs/fig_defender.pdf}
+\vspace{-6pt}
+\caption{Validation success (mean $\pm$ std over seeds). Left: \emph{keeper}, log and linear step axes; dotted line: scripted corner-shooter. Right: \emph{defender}, from scratch (dotted) vs.\ warm-started from \emph{keeper} (solid); dashed line: scripted corner-shooter.}
+\label{fig:curves}
+\end{figure*}
+
+\section{Tasks and reward}
+\textbf{keeper.} One learning striker attacks the right goal. It spawns in the left 60\% of the pitch with a random heading, and the ball spawns at rest in $[0.3L,0.8L]{\times}[0.2W,0.8W]$. A scripted keeper, which uses the same observation and action interface as the learner, holds the ball--goal line 2.5\,m in front of its goal, rushes balls within 6\,m and clears them. An episode terminates at the first goal and is truncated at 30\,s. The 31-d observation holds player and ball kinematics, egocentric ball and goal vectors, a can-kick flag and time left.
+
+\textbf{defender.} Same as \emph{keeper}, but the ball spawns in $[0.3L,0.6L]$ and a scripted defender is added (38-d observation). The defender holds a point 1.5\,m goal-side of the ball, tackles when the ball is within 2.5\,m, and clears at 40\% power. It moves at $0.85{\times}$ the striker's speed and engages only within 20\,m of its own goal. Without that limit it dribbled its own clearances into the striker's empty goal (31/50 episodes conceded by a random striker, vs.\ 1/60 with it).
+
+\textbf{Reward.} $r_t = 10\,(\mathbb{1}[\text{goal for}]-\mathbb{1}[\text{goal against}]) + \Phi(s_{t+1}) - \Phi(s_t)$, with $\Phi(s) = -(d_{\text{striker,ball}} + 5\,d_{\text{ball,goal}})/D$, $D$ the pitch diagonal, and $\Phi{=}0$ at a goal. This difference form is not the policy-invariant form $\gamma\Phi(s'){-}\Phi(s)$~\cite{ng1999shaping}: it differs from it by $(1{-}\gamma)\Phi(s')\le0$ per step, a small bias toward states near the ball and the goal. We use it because the invariant form adds $+(1{-}\gamma)|\Phi(s')|$ per step: a striker that never moves collects $+7.2$ per episode, close to the $+10$ for a goal. This makes not scoring a strong local optimum (Sec.~\ref{sec:keeper}).
+
+\section{Learners and evaluation}
+All learners are single-file PyTorch implementations in the style of CleanRL~\cite{huang2022cleanrl}, with $\gamma{=}0.99$. They store the true final observation and bootstrap from it at truncation but not at termination.
+\textbf{PPO}~\cite{schulman2017ppo}: 64 envs ${\times}$ 128 steps, 10 epochs ${\times}$ 8 minibatches, clip 0.2, GAE $\lambda{=}0.95$, learning rate $3{\cdot}10^{-4}$ (annealed), observation normalisation, reward scaling, a state-independent $\log\sigma\in[-5,1]$, no entropy bonus, $64{\times}64$ tanh networks.
+\textbf{SAC}~\cite{haarnoja2018sac}: twin critics, automatic temperature (target entropy $-5$), $256{\times}256$ networks, batch 512, 0.5 updates per environment step, 3-step returns.
+\textbf{DDPG}~\cite{lillicrap2016ddpg}: same replay settings as SAC. Vanilla DDPG overestimated (mean $Q{\approx}15$ while returns were ${\approx}0$) and saturated (75\% of action components at $\pm1$). We added (i) 3-step returns and a LayerNorm critic, (ii) inverting gradients~\cite{hausknecht2016param}, which scale $\nabla_a Q$ by the distance to the action bound it points toward, and (iii) Ornstein--Uhlenbeck exploration noise ($\theta{=}0.15$, $\sigma{=}0.2$). Players are acceleration-controlled, so i.i.d.\ noise barely displaces them.
+\textbf{Protocol.} During training, the deterministic policy is validated every 50k (SAC, DDPG) or 0.5M (PPO) steps on 50 fixed episodes. The \emph{final} checkpoint is then tested on held-out episodes (seed 123456; 500 episodes for \emph{keeper}, 300 for \emph{defender}). We report its success rate as the primary metric, and the checkpoint with the best validation score as a secondary one. References: scripted strikers with privileged state that shoot at the goal centre or at alternating corners.
+
+\begin{table}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{lcccccc}
+\toprule
+\emph{keeper} & seeds & steps & held-out & best-val. & goal time & to 80\% \\
+\midrule
+Scripted, centre & -- & -- & 8.2\% & -- & 19.3\,s & -- \\
+Scripted, corners & -- & -- & 49.6\% & -- & 8.1\,s & -- \\
+PPO & 3 & 30M & 88.2$\pm$5.6\% & 86.0\% & 12.0\,s & 10.0M (3/3) \\
+SAC & 3 & 3M & \textbf{96.4$\pm$3.0\%} & 99.0\% & 9.8\,s & 0.9M (3/3) \\
+DDPG & 5 & 3M & 36.2$\pm$33.3\% & 53.9\% & 19.8\,s & 1.3M (2/5) \\
+\bottomrule
+\end{tabular}
+\caption{\emph{keeper}, 500 held-out episodes. Held-out: final checkpoint, mean$\pm$std over seeds (per seed: PPO 94/89/82, SAC 93/96/99, DDPG 44/61/3/0/73). Best-val.: checkpoint with the best validation score. Goal time: mean over scoring episodes. To 80\%: median steps until validation success (3-point moving average) first reaches 80\%, over the seeds that reached it.}
+\label{tab:keeper}
+\end{table}
+
+\section{Results}
+\subsection{keeper}\label{sec:keeper}
+All three learners score (Table~\ref{tab:keeper}, Fig.~\ref{fig:curves}, left). SAC is the most sample-efficient: every seed passes 80\% validation success within 1M steps. PPO needs ${\sim}10{\times}$ more steps, but they are cheap (30M CPU steps in ${<}3$\,h vs.\ 3.8\,h for SAC's 3M on a shared laptop GPU). DDPG varies widely across seeds. Two of five seeds reach 100\% validation success and then degrade, one to 26\% before recovering and one to 56\%; the other three peak at 68\%, 28\% and 16\%. Selecting the checkpoint by validation therefore changes DDPG's mean considerably (36\%$\to$54\%), but PPO's and SAC's by at most 3 points. PPO and SAC curve onto the ball and shoot once at full power into the far corner from 10--15\,m; DDPG dribbles to the goal area and finishes with several short kicks.
+
+\textbf{Ablations} (Fig.~\ref{fig:ablation}; 2 seeds, 10M PPO steps, 200 held-out episodes). Difference shaping reaches 85\% and 63\%. With the invariant $\gamma$ form, neither seed ever scores: both reach a return of 6.8 from the drift term alone. Sparse goal reward reaches 43\% and 0\%. For DDPG, adding the stabilisers one at a time on one seed each, no variant exceeded a few percent until OU noise was added. For SAC, 3-step returns raised validation success at 300k steps from 2\% to 16\%. Single-seed results only indicate direction.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\columnwidth]{figs/fig_ablation.pdf}
+\vspace{-10pt}
+\caption{(a) Shaping form, PPO on \emph{keeper} (2 seeds). (b) DDPG stabilisers added cumulatively (1 seed each; the final variant shows all 5 seeds).}
+\label{fig:ablation}
+\end{figure}
+
+\subsection{defender}
+The defender roughly halves the scripted corner-shooter's success, from 49.6\% to 28.3\% (Table~\ref{tab:defender}). Trained from scratch, SAC and DDPG stay at ${\le}2\%$ validation success. A likely cause: every touch of the ball invites a tackle and a clearance, which lowers ball progress and so costs shaping reward, which makes keeping away from the ball a stable local optimum. SAC converged to this behaviour, with its entropy temperature collapsing (${\alpha{\approx}4{\cdot}10^{-4}}$). Randomising the defender's speed in $[0,0.85]$ during training did not help within 0.5M (SAC, DDPG) or 5M (PPO) steps (one seed each).
+
+\textbf{Warm start.} We initialise each learner from its final \emph{keeper} policy, inserting zero-weight input columns for the defender's 7 features, so the network initially computes the \emph{keeper} policy exactly. The critics start from scratch, so for SAC and DDPG the actor is frozen for the first 50k steps; SAC starts with $\alpha{=}0.01$, and PPO's $\log\sigma$ is reset to $-1.6$ (it had collapsed to $\sigma{\approx}0.02$). Unchanged, the \emph{keeper} policies score 15.7\% (SAC), 3.0\% (PPO) and 0\% (DDPG). Fine-tuned for 1.5M steps, SAC reaches 74.7\% and 63.0\% (Fig.~\ref{fig:curves}, right), with goals taking 16.8\,s on average against 9.8\,s on \emph{keeper}. PPO stays near 20\% whether trained from scratch or warm-started, and DDPG, starting from 0\%, does not learn.
+
+\begin{table}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llcc}
+\toprule
+\emph{defender} & init & steps & held-out \\
+\midrule
+Scripted, centre / corners & -- & -- & 3.7\% / 28.3\% \\
+\emph{keeper} policies, unchanged & keeper & 0 & PPO 3.0, SAC 15.7, DDPG 0\% \\
+PPO (1 seed) & scratch & 25M$^\dagger$ & 18.7\% \\
+SAC (1 seed) & scratch & 0.9M$^\ast$ & 0.3\% \\
+DDPG (1 seed) & scratch & 1.05M$^\ast$ & 0.0\% \\
+PPO (1 seed) & keeper & 12M & 21.7\% \\
+SAC (2 seeds) & keeper & 1.5M & \textbf{68.8$\pm$8.3\%} [75/63] \\
+DDPG (2 seeds) & keeper & 0.8M$^\ast$ & 0\% (validation) \\
+\bottomrule
+\end{tabular}
+\caption{\emph{defender}, 300 held-out episodes, final checkpoints. $^\ast$Stopped early to free the GPU; best-validation checkpoint reported. $^\dagger$15M steps, then 10M more from the checkpoint with a fresh critic.}
+\label{tab:defender}
+\end{table}
+
+\section{Discussion}
+Once the environment is fixed, standard PPO and SAC solve \emph{keeper}; DDPG needs stabilisers and remains seed-dependent. On \emph{defender}, learning from scratch stalls in a local optimum, and transfer from \emph{keeper} was the only intervention we tried that worked, and only for SAC.
+
+\textbf{Limitations.} Few seeds (1--5), unequal compute budgets between conditions on \emph{defender}, single-seed ablations, scripted opponents only, and one task family. The bias of difference-form shaping was not quantified. \textbf{Next:} more seeds at equal budgets, learned opponents via self-play, and $N$v$N$ multi-agent training.
+
+{\scriptsize\setlength{\bibsep}{0pt}
+\bibliographystyle{abbrvnat}
+\bibliography{refs}}
+
+\end{document}
