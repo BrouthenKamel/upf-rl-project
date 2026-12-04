@@ -1,0 +1,3 @@
+run,algo,env_id,seed,return,return_std,length,success_rate,goal_length
+runs/ddpg/final_s3,ddpg,keeper,3,0.6327043656813849,1.2068309407899889,299.732,0.002,166.0
+runs/ddpg/final_s4,ddpg,keeper,4,8.906621620189842,5.750170265339422,235.86,0.732,213.95355191256832

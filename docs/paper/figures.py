@@ -1,4 +1,4 @@
-"""Regenerate the paper figures from runs/. Usage (from the repo root): python docs/paper/figures.py [main ablation traj defender]"""
+"""Regenerate the paper figures from runs/ (or docs/logs if absent). Usage (from the repo root): python docs/paper/figures.py [main ablation traj defender]"""
 import glob
 import os
 import sys
@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from rl.analysis.curves import load  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figs")
+RUNS = os.environ.get("RUNS") or ("runs" if os.path.isdir("runs") else "docs/logs")  # local runs, else the published logs
 TAG = "eval/success_rate"
 C = {"PPO": "#2c6fbb", "SAC": "#c0392b", "DDPG": "#27ae60"}
 plt.rcParams.update({"font.size": 7, "axes.labelsize": 7, "legend.fontsize": 6, "xtick.labelsize": 6,
@@ -45,8 +46,8 @@ def band(ax, x, mean, std, color, label, ls="-"):
 
 def main_curves():
     fig, axes = plt.subplots(1, 2, figsize=(3.45, 1.55), gridspec_kw={"wspace": 0.35})
-    for algo, pattern, max_step in (("PPO", "runs/ppo/final_s*", 30e6), ("SAC", "runs/sac/final_s*", 3e6),
-                                    ("DDPG", "runs/ddpg/final_s*", 3e6)):
+    for algo, pattern, max_step in (("PPO", f"{RUNS}/ppo/final_s*", 30e6), ("SAC", f"{RUNS}/sac/final_s*", 3e6),
+                                    ("DDPG", f"{RUNS}/ddpg/final_s*", 3e6)):
         grid = np.geomspace(5e4, max_step, 300)
         mean, std, n = group(pattern, grid, k=5 if algo != "PPO" else 3)
         for ax in axes:
@@ -69,9 +70,9 @@ def ablations():
     fig, axes = plt.subplots(1, 2, figsize=(3.45, 1.55), gridspec_kw={"wspace": 0.35})
     ax = axes[0]
     grid = np.linspace(5e5, 10e6, 100)
-    for label, pattern, color, ls in (("$\\Phi(s')-\\Phi(s)$ (ours)", "runs/ppo/abl_diff_s*", "#2c6fbb", "-"),
-                                      ("$\\gamma\\Phi(s')-\\Phi(s)$", "runs/ppo/abl_gamma_s*", "#8e44ad", "--"),
-                                      ("sparse goal only", "runs/ppo/abl_sparse_s*", "#7f8c8d", ":")):
+    for label, pattern, color, ls in (("$\\Phi(s')-\\Phi(s)$ (ours)", f"{RUNS}/ppo/abl_diff_s*", "#2c6fbb", "-"),
+                                      ("$\\gamma\\Phi(s')-\\Phi(s)$", f"{RUNS}/ppo/abl_gamma_s*", "#8e44ad", "--"),
+                                      ("sparse goal only", f"{RUNS}/ppo/abl_sparse_s*", "#7f8c8d", ":")):
         mean, std, n = group(pattern, grid, k=1)
         band(ax, grid, mean, std, color, f"{label} (n={n})", ls)
     ax.set_title("(a) PPO: reward shaping", fontsize=7)
@@ -81,10 +82,10 @@ def ablations():
 
     ax = axes[1]
     grid = np.linspace(5e4, 1.5e6, 150)
-    variants = (("vanilla", "runs/ddpg/p3_base", "#7f8c8d", ":"),
-                ("+3-step, LN critic", "runs/ddpg/p3_n3_ln", "#e67e22", "--"),
-                ("+inverting grads", "runs/ddpg/p4_ig_n3_ln", "#8e44ad", "-."),
-                ("+OU noise (final)", "runs/ddpg/final_s*", "#27ae60", "-"))
+    variants = (("vanilla", f"{RUNS}/ddpg/p3_base", "#7f8c8d", ":"),
+                ("+3-step, LN critic", f"{RUNS}/ddpg/p3_n3_ln", "#e67e22", "--"),
+                ("+inverting grads", f"{RUNS}/ddpg/p4_ig_n3_ln", "#8e44ad", "-."),
+                ("+OU noise (final)", f"{RUNS}/ddpg/final_s*", "#27ae60", "-"))
     for label, pattern, color, ls in variants:
         mean, std, n = group(pattern, grid, k=5)
         band(ax, grid, mean, std if n > 1 else 0 * std, color, label, ls)
@@ -104,7 +105,7 @@ def trajectories():
     from rl.analysis.trajectories import draw_pitch, rollout
     from rl.common.policy import load_policy
     from env.tasks import make
-    runs = (("PPO", "runs/ppo/final_s0"), ("SAC", "runs/sac/final_s2"), ("DDPG", "runs/ddpg/final_s1"))
+    runs = (("PPO", f"{RUNS}/ppo/final_s0"), ("SAC", f"{RUNS}/sac/final_s2"), ("DDPG", f"{RUNS}/ddpg/final_s1"))
     fig, axes = plt.subplots(1, 3, figsize=(7.0, 1.6), gridspec_kw={"wspace": 0.04})
     for ax, (algo, run) in zip(axes, runs):
         act = load_policy(run, "model.pt" if os.path.exists(f"{run}/model.pt") else "model_best.pt")
@@ -132,13 +133,13 @@ def defender():
     """Striker vs keeper + defender: learning from scratch vs warm-started from the keeper-task policy."""
     fig, axes = plt.subplots(1, 2, figsize=(3.45, 1.6), gridspec_kw={"wspace": 0.3})
     panels = ((axes[0], "(a) SAC / DDPG", 1e6 * 2, (
-                  ("SAC scratch", ["runs/sac/def_s0"], C["SAC"], ":", 0),
-                  ("SAC transfer", ["runs/sac/tr_s0", "runs/sac/tr_s1"], C["SAC"], "-", 0),
-                  ("DDPG scratch", ["runs/ddpg/def_s0"], C["DDPG"], ":", 0),
-                  ("DDPG transfer", ["runs/ddpg/tr_s0", "runs/ddpg/tr_s1"], C["DDPG"], "-", 0))),
+                  ("SAC scratch", [f"{RUNS}/sac/def_s0"], C["SAC"], ":", 0),
+                  ("SAC transfer", [f"{RUNS}/sac/tr_s0", f"{RUNS}/sac/tr_s1"], C["SAC"], "-", 0),
+                  ("DDPG scratch", [f"{RUNS}/ddpg/def_s0"], C["DDPG"], ":", 0),
+                  ("DDPG transfer", [f"{RUNS}/ddpg/tr_s0", f"{RUNS}/ddpg/tr_s1"], C["DDPG"], "-", 0))),
               (axes[1], "(b) PPO", 25e6, (
-                  ("PPO scratch", ["runs/ppo/def_s0", "runs/ppo/def_s0_cont"], C["PPO"], ":", 15e6),
-                  ("PPO transfer", ["runs/ppo/tr_s0"], C["PPO"], "-", 0))))
+                  ("PPO scratch", [f"{RUNS}/ppo/def_s0", f"{RUNS}/ppo/def_s0_cont"], C["PPO"], ":", 15e6),
+                  ("PPO transfer", [f"{RUNS}/ppo/tr_s0"], C["PPO"], "-", 0))))
     for ax, title, max_step, curves in panels:
         for label, runs, color, ls, offset in curves:
             xs, ys = [], []

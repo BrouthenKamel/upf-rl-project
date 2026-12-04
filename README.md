@@ -22,7 +22,7 @@ The striker is red; the keeper and defender are blue. Videos play at 2× real ti
   - Bootstrap at truncation (time limit), not at termination.
 - **Open:** more seeds at equal compute budgets, learned opponents (self-play), and N-vs-N multi-agent training in [marl/](marl/).
 
-Trained checkpoints live in `runs/`, which is not in git; ask for them, or retrain with the commands below (1–4 h each on a laptop GPU).
+Logs and checkpoints of every documented run are in [docs/logs/](docs/logs/): `tensorboard --logdir docs/logs`.
 
 ## Components
 
@@ -42,7 +42,7 @@ Trained checkpoints live in `runs/`, which is not in git; ask for them, or retra
 
 - [tests/](tests/) — pytest suite for the environment ([test_env.py](tests/test_env.py)) plus a CUDA availability check.
 
-- [docs/](docs/) — [paper/](docs/paper/) (LaTeX source, figures, `figures.py` regenerates them from `runs/`) and [media/](docs/media/) (policy videos).
+- [docs/](docs/) — [paper/](docs/paper/) (LaTeX source and figures), [media/](docs/media/) (policy videos) and [logs/](docs/logs/) (published runs).
 
 - [playground/](playground/) — Jupyter notebooks for manual scripting, physics tuning, and stadium-size scaling experiments.
 
@@ -130,6 +130,19 @@ python -m rl.analysis.trajectories --run runs/sac/final_s0 --episodes 4 --out tr
 SDL_VIDEODRIVER=dummy python -m rl.analysis.video --runs SAC=runs/sac/final_s2 PPO=runs/ppo/final_s0 --out docs/media/x.mp4
 python -m rl.analysis.scripted_baseline --env-id defender
 ```
+
+### Sharing runs
+
+`runs/` is git-ignored. Runs referenced in the docs are published to `docs/logs/<algo>/<run>/` with TensorBoard events, `progress.csv`, `config.json` and checkpoints; held-out evaluation CSVs go to `docs/logs/evals/`.
+
+```sh
+# publish: add the run (e.g. sac/my_run) to docs/logs/manifest.txt, then
+python docs/logs/publish.py && git add docs/logs
+# view on any machine after cloning
+tensorboard --logdir docs/logs
+```
+
+Published runs work like local ones (`--runs docs/logs/sac/tr_s0`, `--init docs/logs/sac/final_s2/model.pt`), and `python docs/paper/figures.py` falls back to `docs/logs` when there is no `runs/`.
 
 ## Tests
 
