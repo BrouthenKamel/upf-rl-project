@@ -1,0 +1,374 @@
+"""GPU self-play league on the batched env: shared-parameter PPO learners, full games, PFSP opponent pool,
+optional exploiters and training-only bots.
+
+The games are split into blocks. A block's games start together and last --game-time (play restarts at kickoff
+after a goal), so when they end its two sides are re-drawn together. Side 0 of a block is always a learner; side 1
+is that learner itself (self-play, both sides are data), a frozen pool snapshot, a bot, or another learner.
+Learners:
+  main  plays itself (--p-self), the pool by prioritized fictitious self-play (--pfsp) and bots (--p-bot);
+  mx    main exploiters (--main-exploiters): play the live main only, join the pool and restart from the main's
+        weights when they beat it (--exploiter-win) or after --exploiter-updates;
+  lx    league exploiters (--league-exploiters): play the pool by PFSP, join it every --exploiter-updates.
+
+python -m marl.train --team-size 3 --run-name league3_s0 --hours 2
+"""
+import argparse
+import copy
+import time
+
+import numpy as np
+import torch
+import torch.nn as nn
+
+from env.batched import BatchedMatch
+from gameai.batched_bots import scripted_team
+from marl.gpu_eval import play_games, random_team, torch_team
+from marl.transfer import grow
+from rl.common.logger import Logger, seed_everything
+from rl.ppo.train import Agent
+
+
+def parse(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--team-size", type=int, default=3)
+    p.add_argument("--run-name", default="league")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--hours", type=float, default=1.0)
+    p.add_argument("--total-steps", type=float, default=1e12)
+    p.add_argument("--num-envs", type=int, default=4096)
+    p.add_argument("--blocks", type=int, default=32)
+    p.add_argument("--num-steps", type=int, default=64)
+    p.add_argument("--game-time", type=float, default=60.0)
+    p.add_argument("--p-random", type=float, default=0.3, help="games starting from random positions instead of a kickoff")
+    p.add_argument("--hidden", type=int, nargs="+", default=[256, 256])
+    p.add_argument("--lr", type=float, default=3e-4)
+    p.add_argument("--gamma", type=float, default=0.995)
+    p.add_argument("--gae-lambda", type=float, default=0.95)
+    p.add_argument("--update-epochs", type=int, default=4)
+    p.add_argument("--minibatch-size", type=int, default=65536)
+    p.add_argument("--clip-coef", type=float, default=0.2)
+    p.add_argument("--vf-coef", type=float, default=0.5)
+    p.add_argument("--max-grad-norm", type=float, default=0.5)
+    p.add_argument("--log-std-init", type=float, default=-0.5)
+    p.add_argument("--min-log-std", type=float, default=-1.6)
+    p.add_argument("--proximity", type=float, default=1.0)
+    p.add_argument("--progress", type=float, default=5.0)
+    p.add_argument("--spacing", type=float, default=0.0)
+    p.add_argument("--anneal-shaping", type=float, default=0.0, help="env steps over which shaping decays to --shaping-floor")
+    p.add_argument("--shaping-floor", type=float, default=0.0)
+    p.add_argument("--p-self", type=float, default=0.5)
+    p.add_argument("--pfsp", default="hard", choices=["hard", "uniform", "recent"])
+    p.add_argument("--pool-window", type=int, default=30, help="for --pfsp recent")
+    p.add_argument("--bots", default="", help="comma-separated training bots from gameai.batched_bots")
+    p.add_argument("--p-bot", type=float, default=0.0)
+    p.add_argument("--main-exploiters", type=int, default=0)
+    p.add_argument("--league-exploiters", type=int, default=0)
+    p.add_argument("--exploiter-blocks", type=float, default=0.25, help="fraction of blocks given to each exploiter")
+    p.add_argument("--exploiter-win", type=float, default=0.7)
+    p.add_argument("--exploiter-updates", type=int, default=200)
+    p.add_argument("--snapshot-every", type=int, default=20)
+    p.add_argument("--eval-every", type=int, default=20)
+    p.add_argument("--eval-games", type=int, default=256)
+    p.add_argument("--init", default=None)
+    p.add_argument("--device", default="cuda")
+    return p.parse_args(argv)
+
+
+class RMS:
+    def __init__(self, shape, dev):
+        self.mean, self.var, self.count = torch.zeros(shape, device=dev), torch.ones(shape, device=dev), 1e-4
+
+    def update(self, x):
+        n, bm, bv = x.shape[0], x.mean(0), x.var(0)
+        d, tot = bm - self.mean, self.count + n
+        self.mean = self.mean + d * n / tot
+        self.var = (self.var * self.count + bv * n + d ** 2 * self.count * n / tot) / tot
+        self.count = tot
+
+
+class Learner:
+    def __init__(self, name, role, args, din, dev):
+        self.name, self.role, self.args = name, role, args
+        self.agent = Agent(din, 5, args.hidden, args.log_std_init).to(dev)
+        self.opt = torch.optim.Adam(self.agent.parameters(), lr=args.lr, eps=1e-5)
+        self.born, self.score = 0, 0.5  # update of the last (re)start; EMA score vs its target (exploiters)
+
+    def restart_from(self, other, it):
+        self.agent.load_state_dict(other.agent.state_dict())
+        self.opt = torch.optim.Adam(self.agent.parameters(), lr=self.args.lr, eps=1e-5)
+        self.born, self.score = it, 0.5
+
+    def update(self, obs, act, logp, adv, ret):
+        a, stats = self.args, []
+        for _ in range(a.update_epochs):
+            perm = torch.randperm(len(obs), device=obs.device)
+            for s in range(0, len(obs), a.minibatch_size):
+                i = perm[s : s + a.minibatch_size]
+                d = self.agent.dist(obs[i])
+                logratio = (d.log_prob(act[i]).sum(-1) - logp[i]).clamp(-20, 20)
+                ratio = logratio.exp()
+                adv_i = (adv[i] - adv[i].mean()) / (adv[i].std() + 1e-8)
+                pg = torch.max(-adv_i * ratio, -adv_i * ratio.clamp(1 - a.clip_coef, 1 + a.clip_coef)).mean()
+                v = 0.5 * ((self.agent.value(obs[i]) - ret[i]) ** 2).mean()
+                self.opt.zero_grad()
+                (pg + a.vf_coef * v).backward()
+                nn.utils.clip_grad_norm_(self.agent.parameters(), a.max_grad_norm)
+                self.opt.step()
+                self.agent.log_std.data.clamp_(min=a.min_log_std)
+                with torch.no_grad():
+                    stats.append(torch.stack([pg, v, ((ratio - 1) - logratio).mean(), ((ratio - 1).abs() > a.clip_coef).float().mean()]))
+        s = torch.stack(stats).mean(0).tolist()
+        return {"policy": s[0], "value": s[1], "approx_kl": s[2], "clipfrac": s[3],
+                "action_std": self.agent.log_std.clamp(-5, 1).exp().mean().item()}
+
+
+class League:
+    """Learners, frozen pool, bots, and the per-block assignment of controllers to the two sides."""
+
+    def __init__(self, args, din, dev, bm):
+        self.args, self.dev = args, dev
+        self.learners = [Learner("main", "main", args, din, dev)]
+        self.learners += [Learner(f"mx{i}", "mx", args, din, dev) for i in range(args.main_exploiters)]
+        self.learners += [Learner(f"lx{i}", "lx", args, din, dev) for i in range(args.league_exploiters)]
+        self.pool = []  # dicts: name, step, fn, score ({learner name: EMA of its score against this entry})
+        self.bots = {}
+        if args.bots:
+            from gameai.batched_bots import BOTS
+            self.bots = {b: BOTS[b](bm) for b in args.bots.split(",")}
+        K = args.blocks
+        n_x = round(args.exploiter_blocks * K)
+        self.owner = np.zeros(K, int)  # learner on side 0 of each block
+        for i in range(1, len(self.learners)):
+            self.owner[K - i * n_x : K - (i - 1) * n_x] = i
+        self.side1 = [None] * K  # ("learner", i) | ("pool", j) | ("bot", name)
+
+    def pfsp(self, scores):
+        if self.args.pfsp == "uniform":
+            w = np.ones(len(scores))
+        elif self.args.pfsp == "recent":
+            w = np.zeros(len(scores))
+            w[-self.args.pool_window:] = 1
+        else:  # hard: favour opponents the learner does not beat yet (AlphaStar f_hard)
+            w = (1 - np.asarray(scores)) ** 2 + 1e-3
+        return np.random.choice(len(scores), p=w / w.sum())
+
+    def draw(self, k):
+        a, role = self.args, self.learners[self.owner[k]].role
+        if role == "mx":
+            self.side1[k] = ("learner", 0)
+        elif role == "lx":
+            self.side1[k] = ("pool", self.pfsp([p["score"].get(self.learners[self.owner[k]].name, 0.5) for p in self.pool]))
+        else:
+            u = np.random.rand()
+            if not self.pool or u < a.p_self:
+                self.side1[k] = ("learner", 0)
+            elif self.bots and u < a.p_self + a.p_bot:
+                self.side1[k] = ("bot", np.random.choice(list(self.bots)))
+            else:
+                self.side1[k] = ("pool", self.pfsp([p["score"].get("main", 0.5) for p in self.pool]))
+
+    def controllers(self):
+        """{controller: (blocks, sides)} with sides 0/1, for gathering observations."""
+        groups = {}
+        for k in range(self.args.blocks):
+            for side, c in ((0, ("learner", self.owner[k])), (1, self.side1[k])):
+                groups.setdefault(c, ([], []))
+                groups[c][0].append(k), groups[c][1].append(side)
+        return {c: (torch.tensor(ks, device=self.dev), torch.tensor(ss, device=self.dev)) for c, (ks, ss) in groups.items()}
+
+
+def main(argv=None):
+    args = parse(argv)
+    seed_everything(args.seed)
+    torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = True
+    torch.distributions.Distribution.set_default_validate_args(False)  # validation syncs the GPU every call
+    dev = torch.device(args.device)
+    n, E, K, T = args.team_size, args.num_envs, args.blocks, args.num_steps
+    Eb = E // K
+    assert Eb * K == E
+    bm = BatchedMatch(n, E, dev, max_game_time=args.game_time, terminate_on_goal=False, p_random=args.p_random,
+                      reward_weights={"ball_proximity": args.proximity, "ball_progress": args.progress, "spacing": args.spacing})
+    if dev.type == "cuda":
+        bm.capture()
+    base_shaping = bm.shaping.clone()
+    D, P = bm.obs_dim, bm.P
+    din = D + n
+    ids = torch.eye(n, device=dev)
+    league = League(args, din, dev, bm)
+    main_l = league.learners[0]
+    obs_rms, ret_rms = RMS((D,), dev), RMS((), dev)
+    if args.init:
+        ck = torch.load(args.init, weights_only=False)
+        ck = grow(ck, n) if ck["team_size"] != n else ck
+        for l in league.learners:
+            l.agent.actor.load_state_dict(ck["actor"])
+            l.agent.log_std.data.copy_(ck["log_std"])
+        obs_rms.mean, obs_rms.var = (torch.as_tensor(ck["obs_rms"][k], dtype=torch.float32, device=dev) for k in ("mean", "var"))
+        obs_rms.count = min(ck["obs_rms"]["count"], 1e5)
+    logger = Logger("marl", args.run_name, args)
+    (logger.dir / "pool").mkdir(exist_ok=True)
+
+    def checkpoint(l):
+        return {"actor": copy.deepcopy(l.agent.actor).cpu().state_dict(), "log_std": l.agent.log_std.detach().cpu().clone(),
+                "obs_rms": {"mean": obs_rms.mean.cpu().numpy().astype(np.float64), "var": obs_rms.var.cpu().numpy().astype(np.float64),
+                            "count": float(obs_rms.count)},
+                "obs_dim": din, "act_dim": 5, "hidden": args.hidden, "team_size": n, "agent_ids": True}
+
+    def snapshot(l, step):
+        ck = checkpoint(l)
+        name = f"{l.name}_{step:011d}"
+        torch.save(ck, logger.dir / "pool" / f"snap_{step:011d}.pt" if l.role == "main" else logger.dir / "pool" / f"{name}.pt")
+        league.pool.append({"name": name, "step": step, "fn": torch_team(ck, dev), "score": {}})
+
+    def norm(raw):  # (..., n, D) -> (..., n, D + n)
+        x = ((raw - obs_rms.mean) / (obs_rms.var + 1e-8).sqrt()).clamp(-10, 10)
+        return torch.cat([x, ids.expand(*raw.shape[:-1], n)], -1)
+
+    def view(x):  # (E, P, ...) -> (K, 2, Eb, n, ...)
+        return x.reshape(K, Eb, 2, n, *x.shape[2:]).transpose(1, 2)
+
+    z = lambda *s, dtype=torch.float32: torch.zeros(*s, device=dev, dtype=dtype)
+    b_obs, b_act = z(T, K, 2, Eb, n, din), z(T, K, 2, Eb, n, 5)
+    b_logp, b_val, b_rew = z(T, K, 2, Eb, n), z(T, K, 2, Eb, n), z(T, K, 2, Eb, n)
+    b_done = z(T, K, Eb)
+    b_own = torch.full((T, K, 2), -1, dtype=torch.long, device=dev)
+
+    raw = bm.reset()
+    stagger = torch.arange(K, device=dev).repeat_interleave(Eb) * round(args.game_time / bm.dt / K) * bm.dt
+    bm.time.copy_(stagger.to(bm.time.dtype))  # blocks end their first games at different times
+    obs_rms.update(raw.reshape(-1, D))
+    snapshot(main_l, 0)
+    for k in range(K):
+        league.draw(k)
+    groups = league.controllers()
+    ret = z(E, P)
+    step, it, start = 0, 0, time.time()
+    log_games = {"games": 0, "goals": 0.0, "passes": 0.0}
+    results = {}  # (learner, opponent kind) -> [score sum, games]
+
+    while step < args.total_steps and time.time() - start < 3600 * args.hours:
+        it += 1
+        if args.anneal_shaping:
+            f = max(args.shaping_floor, 1 - step / args.anneal_shaping)
+            bm.shaping.copy_(base_shaping * f)
+        for t in range(T):
+            x6, r6 = view(norm(raw.reshape(E, 2, n, D)).reshape(E, P, din)), view(raw)
+            act6 = z(K, 2, Eb, n, 5)
+            with torch.no_grad():
+                for c, (ks, ss) in groups.items():
+                    if c[0] == "learner":
+                        a, lp, v = league.learners[c[1]].agent.act(x6[ks, ss])
+                        b_logp[t, ks, ss], b_val[t, ks, ss], b_obs[t, ks, ss] = lp, v, x6[ks, ss]
+                        b_own[t, ks, ss] = c[1]
+                    else:
+                        fn = league.pool[c[1]]["fn"] if c[0] == "pool" else league.bots[c[1]]
+                        a = fn(r6[ks, ss].reshape(-1, n, D)).reshape(len(ks), Eb, n, 5)
+                        b_own[t, ks, ss] = -1
+                    act6[ks, ss] = a
+            b_act[t] = act6
+            actions = act6.transpose(1, 2).reshape(E, P, 5)
+            raw, rew, term, trunc, info = bm.step(actions.clamp(-1, 1))
+            obs_rms.update(raw.reshape(-1, D)[:: max(1, E * P // 8192)])
+            done = info["done"]
+            ret = ret * args.gamma + rew
+            ret_rms.update(ret.reshape(-1))
+            ret = ret * (~done)[:, None]
+            r = (rew / (ret_rms.var + 1e-8).sqrt()).clamp(-10, 10)
+            r6 = view(r)
+            b_done[t] = done.reshape(K, Eb).float()
+            if done.any():
+                ended = torch.nonzero(done.reshape(K, Eb).all(1)).squeeze(-1).tolist()
+                fx6 = view(norm(info["final_obs"].reshape(E, 2, n, D)).reshape(E, P, din))
+                ep = info["episode"]
+                sc = ep["score"].reshape(K, Eb, 2).float()
+                with torch.no_grad():
+                    for c, (ks, ss) in groups.items():  # bootstrap truncated games with the value of the final state
+                        if c[0] != "learner":
+                            continue
+                        sel = [i for i, k in enumerate(ks.tolist()) if k in ended]
+                        if sel:
+                            sk, s_s = ks[sel], ss[sel]
+                            r6[sk, s_s] += args.gamma * league.learners[c[1]].agent.value(fx6[sk, s_s])
+                for k in ended:
+                    o, c = league.owner[k], league.side1[k]
+                    res = ((sc[k, :, 0] > sc[k, :, 1]).float() + 0.5 * (sc[k, :, 0] == sc[k, :, 1]).float()).mean().item()
+                    kind = "self" if c == ("learner", 0) and o == 0 else c[0] if c[0] != "learner" else "main"
+                    acc = results.setdefault((league.learners[o].name, kind), [0.0, 0])
+                    acc[0], acc[1] = acc[0] + res, acc[1] + 1
+                    if c[0] == "pool":
+                        sc_ = league.pool[c[1]]["score"]
+                        name = league.learners[o].name
+                        sc_[name] = 0.7 * sc_.get(name, 0.5) + 0.3 * res
+                    if league.learners[o].role == "mx":
+                        league.learners[o].score = 0.8 * league.learners[o].score + 0.2 * res
+                    log_games["games"] += Eb
+                    log_games["goals"] += sc[k].sum().item()
+                    log_games["passes"] += ep["passes"].reshape(K, Eb)[k].float().sum().item()
+                    league.draw(k)
+                groups = league.controllers()
+            b_rew[t] = r6
+        step += E * T
+
+        with torch.no_grad():
+            x6 = view(norm(raw.reshape(E, 2, n, D)).reshape(E, P, din))
+            next_val = z(K, 2, Eb, n)
+            for c, (ks, ss) in groups.items():
+                if c[0] == "learner":
+                    next_val[ks, ss] = league.learners[c[1]].agent.value(x6[ks, ss])
+            adv, last = torch.zeros_like(b_rew), 0
+            for t in reversed(range(T)):
+                nv = next_val if t == T - 1 else b_val[t + 1]
+                nd = (1 - b_done[t])[:, None, :, None]
+                delta = b_rew[t] + args.gamma * nv * nd - b_val[t]
+                last = adv[t] = delta + args.gamma * args.gae_lambda * nd * last
+            rets = adv + b_val
+        # an owner change inside the rollout happens only at a game end, where the done flag already cuts GAE
+        m = {"charts/SPS": step / (time.time() - start), "charts/pool": len(league.pool)}
+        for i, l in enumerate(league.learners):
+            sel = b_own == i
+            if not sel.any():
+                continue
+            out = l.update(b_obs[sel].reshape(-1, din), b_act[sel].reshape(-1, 5), b_logp[sel].reshape(-1),
+                           adv[sel].reshape(-1), rets[sel].reshape(-1))
+            m.update({f"{l.name}/{k}": v for k, v in out.items()})
+        for (name, kind), (s, g) in results.items():
+            m[f"{name}/score_vs_{kind}"] = s / g
+        if log_games["games"]:
+            m.update({"train/goals": log_games["goals"] / log_games["games"], "train/passes": log_games["passes"] / log_games["games"]})
+        results, log_games = {}, {"games": 0, "goals": 0.0, "passes": 0.0}
+
+        if it % args.snapshot_every == 0:
+            snapshot(main_l, step)
+        for l in league.learners[1:]:
+            age = it - l.born
+            if l.role == "mx" and (l.score > args.exploiter_win or age >= args.exploiter_updates):
+                if l.score > args.exploiter_win:
+                    snapshot(l, step)
+                l.restart_from(main_l, it)
+            elif l.role == "lx" and age >= args.exploiter_updates:
+                snapshot(l, step)
+                l.born = it
+        if league.pool:
+            m["charts/pool_score_min"] = min(p["score"].get("main", 0.5) for p in league.pool)
+        if it % args.eval_every == 0:
+            me = torch_team(checkpoint(main_l), dev)
+            evals = {"random": play_games(me, random_team, n, games=64, seed=1)}
+            evals["scripted"] = play_games(me, scripted_team(bm), n, games=args.eval_games, seed=2)
+            for opp, r in evals.items():
+                m.update({f"eval/{opp}_{k}": v for k, v in r.items()})
+            logger.save(checkpoint(main_l), "model.pt")
+            s = evals.get("scripted", {})
+            print(f"it {it} step {step / 1e6:.0f}M sps {m['charts/SPS']:.0f} | vs scripted {s.get('score', float('nan')):.3f} "
+                  f"(W/D/L {s.get('win', 0):.2f}/{s.get('draw', 0):.2f}/{s.get('loss', 0):.2f} goals {s.get('goals_for', 0):.2f}-"
+                  f"{s.get('goals_against', 0):.2f} passes {s.get('passes', 0):.1f}) | vs random {evals['random']['score']:.2f} | "
+                  f"pool {len(league.pool)} | " + " ".join(f"{k.split('/')[0]}:{k.split('_vs_')[1]}={v:.2f}" for k, v in m.items() if "_vs_" in k),
+                  flush=True)
+        logger.log(m, step)
+    logger.save(checkpoint(main_l), "model.pt")
+    for l in league.learners[1:]:
+        logger.save(checkpoint(l), f"{l.name}.pt")
+    logger.close()
+
+
+if __name__ == "__main__":
+    main()
