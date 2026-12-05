@@ -69,6 +69,9 @@ marl/g3_bots_s0
 marl/g3_league_s0
 marl/g3_pfsp_fg_s0
 marl/g3_pfsp_anneal_s0
+marl/g3_pfsp_fix_s0
+marl/g3_pfsp_fix_s1
+marl/g3_pfsp_fix_s2
 marl/g3_ent_pfsp_s0
 marl/g3_ent_pfsp_s1
 marl/g3_ent_pfsp_s2

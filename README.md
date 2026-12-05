@@ -39,7 +39,7 @@ The striker is red; the keeper and defender are blue. Videos play at 2× real ti
   - Every configuration beats the held-out scripted team on average after 130M steps (0.48–0.65; PFSP 0.55±0.16 over 3 seeds) and rates above it in Elo; seed variance (±0.15) exceeds the differences between configurations.
   - 5v5 self-play now improves a policy grown from 3v3 (0.34 → 0.63). An entity-attention network trained on 3v3 plays 1v1–5v5 without retraining (0.40–0.87 vs scripted).
   - A depth-20 decision tree distilled from a league policy keeps 77% of its score vs scripted ([gameai/distill.py](gameai/distill.py)).
-- **But the teams swarm** ([behaviour analysis](docs/plan/behaviour_analysis.md)): one blob, no roles or keeper, long full-power kicks. Under the current rules kick-and-rush beats structured bots, and a goal-restart shaping bug (now fixed) paid both teams at every goal. Training with structured bots in the pool is the one setting where players spread out and take roles. Next steps: [research plan](docs/plan/research_plan.md).
+- **But the teams swarm** ([behaviour analysis](docs/plan/behaviour_analysis.md)): one blob, no roles or keeper, long full-power kicks. A purely defensive bot (`wall`) beats every learned 3v3 team (0.53–0.73). Under the current rules kick-and-rush beats structured bots, and a goal-restart shaping bug (now fixed) paid both teams at every goal. Training with structured bots in the pool is the one setting where players spread out and take roles. Next steps: [research plan](docs/plan/research_plan.md).
 
 Logs and checkpoints of every documented run are in [docs/logs/](docs/logs/): `tensorboard --logdir docs/logs`.
 
