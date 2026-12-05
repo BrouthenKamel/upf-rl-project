@@ -21,14 +21,20 @@ def run_snapshots(run: Path, every: int):
     return [(f"{run.name}@{int(f.stem.split('_')[1]) / 1e6:.1f}M", f) for f in files]
 
 
+def _name(path: Path) -> str:
+    return path.parent.name if path.stem in ("model", "model_best") else path.stem
+
+
 def entrants(ckpts, runs, every, bots, team_size, device):
     """[(name, loader)] with random first; loader(bm) -> team fn for bots is resolved per match, so entries hold factories."""
     entries = [("random", random_team)]
     entries += [(b, bot(b)) for b in bots]
-    named = [(Path(c).stem, Path(c)) for c in ckpts] + [e for r in runs for e in run_snapshots(Path(r), every)]
+    named = [(_name(Path(c)), Path(c)) for c in ckpts] + [e for r in runs for e in run_snapshots(Path(r), every)]
     for name, path in named:
         ck = torch.load(path, weights_only=False)
-        assert ck["team_size"] == team_size, f"{path}: team_size {ck['team_size']} != {team_size}"
+        if ck["team_size"] != team_size:
+            assert ck.get("arch") == "entity", f"{path}: team_size {ck['team_size']} != {team_size}"
+            name += f"@{ck['team_size']}v{ck['team_size']}"
         entries.append((name, torch_team(ck, device)))
     return entries
 

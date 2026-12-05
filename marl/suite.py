@@ -102,6 +102,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--ckpt", nargs="+", required=True)
     p.add_argument("--champions", nargs="*", default=[])
+    p.add_argument("--team-size", type=int, help="override the checkpoint's team size (entity networks play any size)")
     p.add_argument("--games", type=int, default=512)
     p.add_argument("--game-time", type=float, default=60.0)
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -114,8 +115,9 @@ def main():
         ck = torch.load(path, weights_only=False)
         team = torch_team(ck, args.device)
         for name, opp in opps.items():
-            r = play_suite(team, opp, ck["team_size"], args.games, args.game_time, args.device)
-            rows.append({"ckpt": path, "opponent": name, **r})
+            n = args.team_size or ck["team_size"]
+            r = play_suite(team, opp, n, args.games, args.game_time, args.device)
+            rows.append({"ckpt": path, "team_size": n, "opponent": name, **r})
             print(f"{path} vs {name}: " + " ".join(f"{k} {v:.3f}" for k, v in r.items()))
     with open(args.out, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))

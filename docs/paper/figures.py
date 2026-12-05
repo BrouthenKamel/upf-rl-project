@@ -189,7 +189,7 @@ def marl():
         ax.axhline(0.5, color="0.5", lw=0.6, ls=":")
         ax.set_title(f"({'ab'[size == 5]}) {size}v{size}: score vs scripted team", fontsize=7)
         ax.set_ylim(0, 1)
-        ax.legend(frameon=False, fontsize=5.2, loc="upper left")
+        ax.legend(frameon=False, fontsize=5.2, loc="lower right")
     ax = axes[2]
     for size, marker in ((3, "o"), (5, "s")):
         path = f"{RUNS}/marl/elo{size}.csv"
@@ -214,6 +214,41 @@ def marl():
     fig.savefig(f"{OUT}/fig_marl.png", bbox_inches="tight", dpi=200)
 
 
+def league():
+    """GPU self-play: score vs the held-out scripted team (256 games per point), mean ± std over seeds."""
+    fig, axes = plt.subplots(1, 3, figsize=(7.0, 1.8), gridspec_kw={"wspace": 0.25})
+    grid = np.linspace(0, 130e6, 53)
+    panels = [("(a) 3v3: opponent selection", {"g3_recent": ("uniform pool", "#7f8c8d", "--"), "g3_pfsp": ("PFSP", "#c0392b", "-"),
+                                                 "g3_xp": ("PFSP + exploiters", "#e67e22", "-"), "g3_bots": ("pool + bots", "#2c6fbb", ":"),
+                                                 "g3_league": ("PFSP + exploiters + bots", "#16a085", "-"),
+                                                 "g3_pfsp_fg": ("PFSP, first-goal episodes", "#8e44ad", "-.")}),
+              ("(b) 5v5", {"g5_pfsp": ("scratch", "#7f8c8d", "--"), "g5_pfsp_grow": ("grown from 3v3", "#c0392b", "-"),
+                           "g5_ent_pfsp": ("entity net, from 3v3", "#2c6fbb", "-")}),
+              ("(c) 3v3: architecture", {"g3_pfsp": ("MLP + player IDs", "#c0392b", "-"), "g3_ent_pfsp": ("entity attention", "#2c6fbb", "-")})]
+    for ax, (title, styles) in zip(axes, panels):
+        for name, (label, color, ls) in styles.items():
+            runs = sorted(glob.glob(f"{RUNS}/marl/{name}_s[0-9]"))
+            ys = []
+            for run in runs:
+                s, v = load(run, "eval/scripted_score")
+                if len(s):
+                    ys.append(np.interp(grid, s, smooth(v, 3), left=np.nan, right=np.nan))
+            if ys:
+                ys = np.array(ys)
+                band(ax, grid, ys.mean(0), ys.std(0), color, f"{label} (n={len(ys)})", ls)  # only where every seed has data
+        ax.axhline(0.5, color="0.5", lw=0.6, ls=":")
+        ax.set_title(title, fontsize=7)
+        ax.set_ylim(0, 1)
+        ax.set_xlim(0, 130e6)
+        ax.set_xlabel("environment steps (M)")
+        ax.xaxis.set_major_formatter(MILLIONS)
+        ax.grid(alpha=0.25, lw=0.4)
+        ax.legend(frameon=False, fontsize=5.2, loc="lower right")
+    axes[0].set_ylabel("score vs scripted team")
+    fig.savefig(f"{OUT}/fig_league.pdf", bbox_inches="tight")
+    fig.savefig(f"{OUT}/fig_league.png", bbox_inches="tight", dpi=200)
+
+
 def color_ref(size):
     return "#8b0000" if size == 3 else "#1a3d6e"
 
@@ -230,7 +265,7 @@ def group_runs(runs, grid, k=3):
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    which = sys.argv[1:] or ["main", "ablation", "traj", "defender", "marl"]
+    which = sys.argv[1:] or ["main", "ablation", "traj", "defender", "marl", "league"]
     if "main" in which:
         main_curves()
     if "ablation" in which:
@@ -241,4 +276,6 @@ if __name__ == "__main__":
         defender()
     if "marl" in which:
         marl()
+    if "league" in which:
+        league()
     print("figures written to", OUT)

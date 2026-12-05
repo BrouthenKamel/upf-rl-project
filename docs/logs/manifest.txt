@@ -56,3 +56,22 @@ marl/sp5_curr_s0
 marl/sp5_curr_nospace_s0
 marl/sp5_space_s0
 marl/pilot_nospace_sp5_s0
+
+# GPU league self-play (paper Sec. 7, Tables 5-6, Fig. 4); marl/league_*.csv: suite, tournaments, zero-shot, distillation
+marl/g3_recent_s0
+marl/g3_recent_s1
+marl/g3_recent_s2
+marl/g3_pfsp_s0
+marl/g3_pfsp_s1
+marl/g3_pfsp_s2
+marl/g3_xp_s0
+marl/g3_bots_s0
+marl/g3_league_s0
+marl/g3_pfsp_fg_s0
+marl/g3_pfsp_anneal_s0
+marl/g3_ent_pfsp_s0
+marl/g3_ent_pfsp_s1
+marl/g3_ent_pfsp_s2
+marl/g5_pfsp_s0
+marl/g5_pfsp_grow_s0
+marl/g5_ent_pfsp_s0
