@@ -40,6 +40,9 @@ def parse(argv=None):
     p.add_argument("--blocks", type=int, default=32)
     p.add_argument("--num-steps", type=int, default=64)
     p.add_argument("--game-time", type=float, default=60.0)
+    p.add_argument("--first-goal", action="store_true", help="episodes end at the first goal (the old setup); opponents "
+                   "are still re-drawn every --game-time")
+    p.add_argument("--episode-time", type=float, default=40.0, help="episode limit with --first-goal")
     p.add_argument("--p-random", type=float, default=0.3, help="games starting from random positions instead of a kickoff")
     p.add_argument("--arch", default="mlp", choices=["mlp", "entity"])
     p.add_argument("--hidden", type=int, nargs="+", default=[256, 256], help="mlp")
@@ -193,7 +196,8 @@ def main(argv=None):
     n, E, K, T = args.team_size, args.num_envs, args.blocks, args.num_steps
     Eb = E // K
     assert Eb * K == E
-    bm = BatchedMatch(n, E, dev, max_game_time=args.game_time, terminate_on_goal=False, p_random=args.p_random,
+    bm = BatchedMatch(n, E, dev, max_game_time=args.episode_time if args.first_goal else args.game_time,
+                      terminate_on_goal=args.first_goal, p_random=args.p_random,
                       reward_weights={"ball_proximity": args.proximity, "ball_progress": args.progress, "spacing": args.spacing})
     if dev.type == "cuda":
         bm.capture()
@@ -247,17 +251,20 @@ def main(argv=None):
     b_own = torch.full((T, K, 2), -1, dtype=torch.long, device=dev)
 
     raw = bm.reset()
-    stagger = torch.arange(K, device=dev).repeat_interleave(Eb) * round(args.game_time / bm.dt / K) * bm.dt
-    bm.time.copy_(stagger.to(bm.time.dtype))  # blocks end their first games at different times
+    period = round(args.game_time / bm.dt)  # steps a block keeps its opponents: one full game
+    clock = np.arange(K) * (period // K)  # staggered, so blocks re-draw at different times
+    if not args.first_goal:
+        bm.time.copy_((torch.as_tensor(clock, device=dev).repeat_interleave(Eb) * bm.dt).to(bm.time.dtype))
     obs_rms.update(raw.reshape(-1, D))
     snapshot(main_l, 0)
     for k in range(K):
         league.draw(k)
     groups = league.controllers()
     ret = z(E, P)
+    blk_res, blk_games = z(K), z(K)
     step, it, start = 0, 0, time.time()
     log_games = {"games": 0, "goals": 0.0, "passes": 0.0}
-    results = {}  # (learner, opponent kind) -> [score sum, games]
+    results = {}  # (learner, opponent kind) -> [score sum, block periods]
 
     while step < args.total_steps and time.time() - start < 3600 * args.hours:
         it += 1
@@ -282,29 +289,40 @@ def main(argv=None):
             actions = act6.transpose(1, 2).reshape(E, P, 5)
             raw, rew, term, trunc, info = bm.step(actions.clamp(-1, 1))
             obs_rms.update(raw.reshape(-1, D)[:: max(1, E * P // 8192)])
-            done = info["done"]
+            done, final = info["done"], info["final_obs"]
+            if done.any():  # results of finished games, per block
+                sc = info["episode"]["score"].float()
+                res = (sc[:, 0] > sc[:, 1]).float() + 0.5 * (sc[:, 0] == sc[:, 1]).float()
+                blk_res += (res * done).reshape(K, Eb).sum(1)
+                blk_games += done.reshape(K, Eb).float().sum(1)
+                log_games["games"] += int(done.sum())
+                log_games["goals"] += (sc.sum(1) * done).sum().item()
+                log_games["passes"] += (info["episode"]["passes"] * done).sum().item()
+            clock += 1
+            expired = np.flatnonzero(clock >= period)
+            if len(expired):  # games still running when a block re-draws (first-goal mode) are cut and bootstrapped
+                cut = torch.zeros(K, Eb, dtype=torch.bool, device=dev)
+                cut[torch.as_tensor(expired, device=dev)] = True
+                cut = cut.reshape(E) & ~done
+                if cut.any():
+                    final = torch.where(cut[:, None, None], raw, final)
+                    raw = bm.reset(cut)
+                    trunc, done = trunc | cut, done | cut
             ret = ret * args.gamma + rew
             ret_rms.update(ret.reshape(-1))
             ret = ret * (~done)[:, None]
-            r = (rew / (ret_rms.var + 1e-8).sqrt()).clamp(-10, 10)
-            r6 = view(r)
+            r6 = view((rew / (ret_rms.var + 1e-8).sqrt()).clamp(-10, 10))
             b_done[t] = done.reshape(K, Eb).float()
-            if done.any():
-                ended = torch.nonzero(done.reshape(K, Eb).all(1)).squeeze(-1).tolist()
-                fx6 = view(norm(info["final_obs"].reshape(E, 2, n, D)).reshape(E, P, din))
-                ep = info["episode"]
-                sc = ep["score"].reshape(K, Eb, 2).float()
+            if trunc.any():  # bootstrap time-limited games with the value of their final state
+                fx6, tr6 = view(norm(final.reshape(E, 2, n, D)).reshape(E, P, din)), view(trunc[:, None].expand(E, P).float())
                 with torch.no_grad():
-                    for c, (ks, ss) in groups.items():  # bootstrap truncated games with the value of the final state
-                        if c[0] != "learner":
-                            continue
-                        sel = [i for i, k in enumerate(ks.tolist()) if k in ended]
-                        if sel:
-                            sk, s_s = ks[sel], ss[sel]
-                            r6[sk, s_s] += args.gamma * league.learners[c[1]].agent.value(fx6[sk, s_s])
-                for k in ended:
-                    o, c = league.owner[k], league.side1[k]
-                    res = ((sc[k, :, 0] > sc[k, :, 1]).float() + 0.5 * (sc[k, :, 0] == sc[k, :, 1]).float()).mean().item()
+                    for c, (ks, ss) in groups.items():
+                        if c[0] == "learner":
+                            r6[ks, ss] += args.gamma * league.learners[c[1]].agent.value(fx6[ks, ss]) * tr6[ks, ss]
+            for k in expired:
+                o, c = league.owner[k], league.side1[k]
+                if blk_games[k] > 0:
+                    res = (blk_res[k] / blk_games[k]).item()
                     kind = "self" if c == ("learner", 0) and o == 0 else c[0] if c[0] != "learner" else "main"
                     acc = results.setdefault((league.learners[o].name, kind), [0.0, 0])
                     acc[0], acc[1] = acc[0] + res, acc[1] + 1
@@ -314,10 +332,9 @@ def main(argv=None):
                         sc_[name] = 0.7 * sc_.get(name, 0.5) + 0.3 * res
                     if league.learners[o].role == "mx":
                         league.learners[o].score = 0.8 * league.learners[o].score + 0.2 * res
-                    log_games["games"] += Eb
-                    log_games["goals"] += sc[k].sum().item()
-                    log_games["passes"] += ep["passes"].reshape(K, Eb)[k].float().sum().item()
-                    league.draw(k)
+                blk_res[k], blk_games[k], clock[k] = 0, 0, 0
+                league.draw(k)
+            if len(expired):
                 groups = league.controllers()
             b_rew[t] = r6
         step += E * T

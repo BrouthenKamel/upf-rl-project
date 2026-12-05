@@ -6,7 +6,7 @@ from marl.gpu_eval import torch_team
 
 
 @pytest.mark.parametrize("extra", [["--arch", "mlp", "--main-exploiters", "1", "--league-exploiters", "1", "--bots", "rusher", "--p-bot", "0.2"],
-                                   ["--arch", "entity"]])
+                                   ["--arch", "entity"], ["--first-goal", "--episode-time", "1"]])
 def test_league_trainer_runs_on_cpu_and_saves_playable_checkpoints(tmp_path, monkeypatch, extra):
     monkeypatch.chdir(tmp_path)
     train.main(["--device", "cpu", "--team-size", "2", "--num-envs", "8", "--blocks", "4", "--num-steps", "8",
