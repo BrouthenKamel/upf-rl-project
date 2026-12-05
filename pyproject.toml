@@ -17,6 +17,7 @@ dependencies = [
   "gputil>=1.4.0",
   "matplotlib",
   "pytest",
+  "scikit-learn",
 ]
 
 [build-system]
