@@ -57,6 +57,7 @@ replay a single game.
 | entity (`g3_ent_pfsp_s0`) | 0.98±0.08 | 0.48±0.06 | 3.6±0.1 | 3 | 10.5 | 12.0 | 0.01 | 0.01 | 0.68 | 2.27±0.10 | 2.75 | 0.46±0.02 | 2.32 |
 | anneal (shaping → 0 by 100M) | 1.11±0.09 | 0.36±0.05 | 3.2±0.0 | 2 | 11.0 | 12.2 | 0.00 | 0.01 | 0.69 | 3.33±0.11 | 2.67 | 0.59±0.02 | 2.20 |
 | old spacing (`sp3_space_s0`) | 0.40±0.05 | 1.16±0.06 | 8.9±0.2 | 31 | 10.9 | 15.1 | 0.00 | 0.15 | 0.69 | 0.76±0.08 | 1.04 | 0.17±0.02 | 2.80 |
+| **uniform pool + bots (`g3_bots_s0`)**, added after the analysis | 0.70 | 0.49 | **13.1** | 19 | – | – | 0.02 | **0.34** | 0.74 | 0.60 | 1.09 | 0.14 | 1.92 |
 
 In self-play mirrors the blob stays (spread 3.1-3.5 m; keeper ≤ 0.04). Games are open: pfsp mirror 1.79-2.02 goals
 per side. Touch-ons are up to 12 per game (anneal and entity mirrors) against 0.5-1.1 kicked passes.
@@ -161,6 +162,12 @@ Conclusions:
 - Caveat 1: smaller goals mean fewer goals and a sparser reward.
 - Caveat 2: the bots were tuned for the current rules, so these numbers are lower bounds for structure.
 - Not tested, because it needs engine changes: out-of-bounds with throw-ins and goal kicks instead of walls.
+
+**Exception found after the analysis:** `g3_bots_s0` (uniform pool + rusher/wall/passer training bots, 10% of
+draws, no PFSP or exploiters) is the only learned team that spreads out (13.1 m) and differentiates roles
+(R² 0.34), at a lower score (0.56 vs L2) and lower pass success (0.14). The full league with the same bots plus
+PFSP and exploiters still swarms. One seed each: diverse structured opponents may break the blob, while PFSP and
+exploiters, which concentrate training on the hardest snapshots, pull it back. Worth a seeded test.
 
 ### 2.2 The reward pays for open games (measured; a bug)
 > **Status: fixed** in `env/batched.py` and `env/environment.py`. On a goal restart the potential now stays 0, so the

@@ -4,7 +4,7 @@ A 2D football simulator for multi-agent reinforcement learning research. The env
 
 ## Status: preliminary work
 
-Report: [docs/paper/main.pdf](docs/paper/main.pdf) (4 pages: single-agent baselines, then 3v3/5v5 self-play). Background papers: [References](#references).
+Report: [docs/paper/main.pdf](docs/paper/main.pdf) (single-agent baselines, CPU self-play, then GPU league self-play and a behaviour analysis). Plans: [docs/plan/](docs/plan/). Background papers: [References](#references).
 
 | `keeper`: PPO, SAC, DDPG on the same episodes | `defender`: SAC (top), PPO (bottom) |
 |---|---|
@@ -13,7 +13,13 @@ Report: [docs/paper/main.pdf](docs/paper/main.pdf) (4 pages: single-agent baseli
 
 The striker is red; the keeper and defender are blue. Videos play at 2× real time.
 
-| 3v3 self-play (red) vs scripted team, vs itself, vs an early snapshot | 5v5: 3v3 policy grown to 5v5, after 5v5 self-play, vs itself |
+| GPU league, 3v3 (red) vs scripted: league policy, entity net | GPU league, 5v5 (red) vs scripted: grown from 3v3, entity net trained on 3v3 only |
+|---|---|
+| ![league 3v3](docs/media/league_3v3.gif) | ![league 5v5](docs/media/league_5v5.gif) |
+| [mp4](docs/media/league_3v3.mp4) | [mp4](docs/media/league_5v5.mp4) |
+
+
+| CPU self-play, 3v3 (red) vs scripted team, vs itself, vs an early snapshot | 5v5: 3v3 policy grown to 5v5, after 5v5 self-play, vs itself |
 |---|---|
 | ![3v3](docs/media/selfplay_3v3.gif) | ![5v5](docs/media/selfplay_5v5.gif) |
 | [mp4](docs/media/selfplay_3v3.mp4) | [mp4](docs/media/selfplay_5v5.mp4) |
@@ -29,7 +35,11 @@ The striker is red; the keeper and defender are blue. Videos play at 2× real ti
   - Teams beat random play (score 0.67–0.92), pass and spread out, but reach at most 0.23 (win + ½ draw) against the scripted team, whose Elo stays 250+ points higher.
   - Player IDs and the opponent pool both matter: without IDs, all players chase the ball together; pool self-play beats latest-only 0.69 at equal steps.
   - 5v5 from scratch barely learns. A 3v3 policy grown to 5v5 (`--init`) is the strongest 5v5 team, and 5v5 self-play fine-tuning made it weaker.
-- **Open:** more seeds; a league with exploiters (keeping a held-out opponent set); longer games; distilling learned teams into `gameai/` behaviour trees.
+- **GPU league self-play** ([env/batched.py](env/batched.py), [marl/train.py](marl/train.py)): the simulator as batched tensors (exact vs the reference, 1.7M steps/s on a laptop GPU) and a league trainer (PFSP, exploiters, training bots) on full games.
+  - Every configuration beats the held-out scripted team on average after 130M steps (0.48–0.65; PFSP 0.55±0.16 over 3 seeds) and rates above it in Elo; seed variance (±0.15) exceeds the differences between configurations.
+  - 5v5 self-play now improves a policy grown from 3v3 (0.34 → 0.63). An entity-attention network trained on 3v3 plays 1v1–5v5 without retraining (0.40–0.87 vs scripted).
+  - A depth-20 decision tree distilled from a league policy keeps 77% of its score vs scripted ([gameai/distill.py](gameai/distill.py)).
+- **But the teams swarm** ([behaviour analysis](docs/plan/behaviour_analysis.md)): one blob, no roles or keeper, long full-power kicks. Under the current rules kick-and-rush beats structured bots, and a goal-restart shaping bug (now fixed) paid both teams at every goal. Training with structured bots in the pool is the one setting where players spread out and take roles. Next steps: [research plan](docs/plan/research_plan.md).
 
 Logs and checkpoints of every documented run are in [docs/logs/](docs/logs/): `tensorboard --logdir docs/logs`.
 

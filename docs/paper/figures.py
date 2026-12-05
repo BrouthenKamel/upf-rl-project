@@ -221,7 +221,9 @@ def league():
     panels = [("(a) 3v3: opponent selection", {"g3_recent": ("uniform pool", "#7f8c8d", "--"), "g3_pfsp": ("PFSP", "#c0392b", "-"),
                                                  "g3_xp": ("PFSP + exploiters", "#e67e22", "-"), "g3_bots": ("pool + bots", "#2c6fbb", ":"),
                                                  "g3_league": ("PFSP + exploiters + bots", "#16a085", "-"),
-                                                 "g3_pfsp_fg": ("PFSP, first-goal episodes", "#8e44ad", "-.")}),
+                                                 "g3_pfsp_fg": ("PFSP, first-goal episodes", "#8e44ad", "-."),
+                                                 "g3_pfsp_anneal": ("PFSP, shaping annealed", "#d4ac0d", "-."),
+                                                 "g3_pfsp_fix": ("PFSP, shaping fix", "#000000", "-")}),
               ("(b) 5v5", {"g5_pfsp": ("scratch", "#7f8c8d", "--"), "g5_pfsp_grow": ("grown from 3v3", "#c0392b", "-"),
                            "g5_ent_pfsp": ("entity net, from 3v3", "#2c6fbb", "-")}),
               ("(c) 3v3: architecture", {"g3_pfsp": ("MLP + player IDs", "#c0392b", "-"), "g3_ent_pfsp": ("entity attention", "#2c6fbb", "-")})]
@@ -236,6 +238,10 @@ def league():
             if ys:
                 ys = np.array(ys)
                 band(ax, grid, ys.mean(0), ys.std(0), color, f"{label} (n={len(ys)})", ls)  # only where every seed has data
+                last = [np.flatnonzero(~np.isnan(y))[-1] for y in ys]
+                if len(ys) > 1 and max(last) - min(last) > 3:  # unequal budgets: show each seed beyond the common range
+                    for y in ys:
+                        ax.plot(grid, y, color=color, lw=0.5, alpha=0.5, ls=ls)
         ax.axhline(0.5, color="0.5", lw=0.6, ls=":")
         ax.set_title(title, fontsize=7)
         ax.set_ylim(0, 1)
@@ -243,7 +249,7 @@ def league():
         ax.set_xlabel("environment steps (M)")
         ax.xaxis.set_major_formatter(MILLIONS)
         ax.grid(alpha=0.25, lw=0.4)
-        ax.legend(frameon=False, fontsize=5.2, loc="lower right")
+        ax.legend(frameon=False, fontsize=5.2, loc="upper left", bbox_to_anchor=(-0.02, -0.3), ncol=1)
     axes[0].set_ylabel("score vs scripted team")
     fig.savefig(f"{OUT}/fig_league.pdf", bbox_inches="tight")
     fig.savefig(f"{OUT}/fig_league.png", bbox_inches="tight", dpi=200)
