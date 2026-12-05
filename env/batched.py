@@ -94,8 +94,9 @@ class BatchedMatch:
         self.length = torch.where(m, 0, self.length)
         self._restart(m, self.p_random)  # a game starts from a kickoff or a random state; goals restart at kickoff
 
-    def _restart(self, m, p_random=0.0):
-        """New spawn where m (kickoff, or random with probability p_random); keeps time and score."""
+    def _restart(self, m, p_random=0.0, rebase=True):
+        """New spawn where m (kickoff, or random with probability p_random); keeps time and score. After a goal
+        (rebase=False) the potential stays 0, so shaping telescopes to zero between goals."""
         B, P, lo, hi = self.B, self.P, self.lo, self.hi
         rand = lambda *s: torch.rand(*s, device=self.dev, dtype=self.dt_)
         rnd = rand(B) < p_random
@@ -108,7 +109,8 @@ class BatchedMatch:
         self.ang = torch.where(m1, 0.0, self.ang)
         self.last_kick = torch.where(m1, -math.inf, self.last_kick)
         self.toucher = torch.where(m, -1, self.toucher)
-        self.potential = torch.where(m2, self._potentials(), self.potential)
+        if rebase:
+            self.potential = torch.where(m2, self._potentials(), self.potential)
 
     def set_state(self, idx, pos, ori, ball, ball_vel=None):
         """Place games idx (eager mode; e.g. scenarios and tests)."""
@@ -166,7 +168,7 @@ class BatchedMatch:
         term = scored & self.terminate_on_goal
         trunc = ~term & (self.time >= self.max_time - 0.5 * self.dt)  # float32 time drifts; steps are multiples of dt
         self.score = self.score + torch.nn.functional.one_hot(scorer, 2) * scored[:, None]
-        self._restart(scored & ~term)
+        self._restart(scored & ~term, rebase=False)
         self._update_stats()  # after the restart, like the reference stats (a goal clears the last toucher)
 
         done = term | trunc

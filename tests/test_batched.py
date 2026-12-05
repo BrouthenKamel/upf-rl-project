@@ -3,6 +3,7 @@ import pytest
 import torch
 
 from env.batched import BatchedMatch
+from gameai.batched_bots import BOTS
 from gameai.scripted_team import make_scripted_team
 from marl.match import make_match_env
 
@@ -98,3 +99,18 @@ def test_cuda_graph_step_matches_eager():
         oe, re, *_ = eager.step(a)
         og, rg, *_ = graph.step(a)
         torch.testing.assert_close(og, oe), torch.testing.assert_close(rg, re)
+
+
+def test_shaping_telescopes_across_goals():
+    """With gamma = 1, shaping summed over play is phi(now) - phi(start): goals must not pay shaping to either team."""
+    torch.manual_seed(0)
+    bm = BatchedMatch(3, 64, "cpu", dtype=torch.float64, max_game_time=60.0, terminate_on_goal=False, p_random=0.0)
+    obs = bm.reset()
+    start, total = bm.potential.sum(1).clone(), torch.zeros(64, 6, dtype=torch.float64)
+    rusher = BOTS["rusher"](bm)
+    for _ in range(400):  # within one game: no auto-reset
+        act = torch.cat([rusher(obs[:, :3]), rusher(obs[:, 3:])], 1)
+        obs, r, *_ = bm.step((act + 0.1 * torch.randn_like(act)).clamp(-1, 1))
+        total += r - bm.last_components["goal"]
+    assert bm.score.sum() > 10
+    torch.testing.assert_close(total, bm.potential.sum(1) - start)

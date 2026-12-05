@@ -36,6 +36,7 @@ Logs and checkpoints of every documented run are in [docs/logs/](docs/logs/): `t
 ## Components
 
 - [env/](env/) — the continuous-physics football environment.
+  - [batched.py](env/batched.py): `BatchedMatch`, the same N-v-N game for thousands of matches at once as PyTorch tensors (CPU or GPU, one step capturable as a CUDA graph). It matches `FootballEnv` step for step (tested in float64) and restarts from a kickoff after goals.
   - [environment.py](env/environment.py): `FootballEnv`, the PettingZoo `ParallelEnv`. Supports single-team rollouts (`opponent=None`), self-play (`opponent="agents"`), and play against a fixed policy (`opponent=callable`).
   - [engine.py](env/engine.py): rigid-body player and ball dynamics with collisions, friction, kicks, and goal detection.
   - [tasks.py](env/tasks.py): single-agent Gymnasium tasks `open_goal`, `keeper` and `defender`.
@@ -50,11 +51,13 @@ Logs and checkpoints of every documented run are in [docs/logs/](docs/logs/): `t
   - The earlier RLlib-based PPO/SAC scripts were replaced; they remain in git history.
 
 - [marl/](marl/) — N-v-N self-play.
+  - [train.py](marl/train.py): GPU league trainer on `BatchedMatch`: shared-parameter PPO on full games, opponents drawn from the current policy and a snapshot pool (uniform or PFSP), optional main/league exploiters and training bots. [nets.py](marl/nets.py): MLP with player IDs, or an entity-attention network that plays any team size.
+  - [gpu_eval.py](marl/gpu_eval.py), [suite.py](marl/suite.py), [gpu_tournament.py](marl/gpu_tournament.py), [summarize.py](marl/summarize.py): batched head-to-head games, the held-out evaluation suite (scripted ladder L1–L3 and random, with behaviour metrics), Bradley–Terry Elo tournaments, and seed-aggregated training scores.
   - [selfplay.py](marl/selfplay.py): shared-parameter PPO (one-hot player IDs) against the current self (50%) or a snapshot from a pool of the latest 30 (50%); `--p-self 1` is latest-only self-play; `--init` starts from (and grows) a smaller-team checkpoint.
   - [vec.py](marl/vec.py): subprocess-vectorised matches with auto-reset and pass/turnover stats. [match.py](marl/match.py): match env, checkpoint → team policy, `head_to_head`. [transfer.py](marl/transfer.py): grows an N-v-N checkpoint to more players.
   - [curve.py](marl/curve.py), [final_eval.py](marl/final_eval.py), [tournament.py](marl/tournament.py), [video.py](marl/video.py): offline evaluation against the scripted and random teams, Bradley–Terry Elo, rendering.
 
-- [gameai/](gameai/) — [scripted_team.py](gameai/scripted_team.py): rule-based N-v-N team (keeper, chaser, lane supporters) on the standard observation, the held-out evaluation opponent.
+- [gameai/](gameai/) — [scripted_team.py](gameai/scripted_team.py): rule-based N-v-N team (keeper, chaser, lane supporters) on the standard observation, the held-out evaluation opponent. [batched_bots.py](gameai/batched_bots.py): the same team in batched form plus training-only bots (rusher, wall, passer). [distill.py](gameai/distill.py): VIPER/DAgger distillation of a learned team into a decision tree.
 
 - [tests/](tests/) — pytest suite for the environment ([test_env.py](tests/test_env.py)), self-play components ([test_marl.py](tests/test_marl.py)) and a CUDA check.
 
@@ -135,7 +138,24 @@ tensorboard --logdir runs
 - `--init <run>/model.pt` warm-starts a 1v1 policy on a task with more players (zero-weight inputs for the new players, see [rl/common/transfer.py](rl/common/transfer.py)); `--eval-env-kwargs` separates evaluation from training env settings.
 - SAC and DDPG share [rl/common/offpolicy.py](rl/common/offpolicy.py): GPU replay buffer and CUDA-graph-captured updates (`--no-cudagraph` to disable). Run `--help` on each trainer for all flags.
 
-### Self-play (3v3, 5v5)
+### GPU league self-play
+
+```sh
+python -m marl.train --team-size 3 --pfsp hard --total-steps 131e6 --run-name g3_pfsp_s0
+python -m marl.train --team-size 3 --pfsp hard --arch entity --width 32 --update-epochs 3 --minibatch-size 32768 --num-envs 2048 --run-name g3_ent_pfsp_s0
+python -m marl.train --team-size 3 --pfsp hard --main-exploiters 1 --league-exploiters 1 --bots rusher,wall,passer --p-bot 0.1 --run-name g3_league_s0
+python -m marl.train --team-size 5 --num-envs 2048 --pfsp hard --init runs/marl/g3_pfsp_s0/model.pt --run-name g5_pfsp_grow_s0
+python -m marl.summarize --runs runs/marl/g3_pfsp_s* --cap 130e6                       # mean of the last 5 evals, ± std over seeds
+python -m marl.suite --ckpt runs/marl/g3_*/model.pt --out runs/marl/league_suite3.csv   # held-out ladder, 512 games each
+python -m marl.suite --ckpt runs/marl/g3_ent_pfsp_s0/model.pt --team-size 5 --out x.csv # an entity net at another team size
+python -m marl.gpu_tournament --ckpts runs/marl/g3_*/model.pt --bots scripted rusher wall passer --team-size 3 --out runs/marl/league_elo3.csv
+python -m gameai.distill --ckpt runs/marl/g3_league_s0/model.pt --depths 8 12 16 20     # decision-tree distillation
+```
+
+- Training uses the evaluation format (60 s games, kickoff restarts); `--first-goal` ends episodes at the first goal instead. In-training evaluation plays 256 games against the held-out scripted team every 20 updates.
+- About 180k steps/s for one 3v3 run on a laptop RTX 4070; leave GPU memory headroom when running several (`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`).
+
+### Self-play (3v3, 5v5), CPU version of the first report
 
 ```sh
 python -m marl.selfplay --team-size 3 --spacing 0.25 --max-hours 4 --run-name sp3_space_s0

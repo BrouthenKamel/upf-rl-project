@@ -152,7 +152,7 @@ class FootballEnv(ParallelEnv):
         if scoring_team is not None:
             self.game_state.score[scoring_team] += 1
             if not terminated:
-                self._restart_play()
+                self._restart_play(rebase=False)
 
         obs = self._observations(self.agents)
         infos = {}
@@ -178,14 +178,17 @@ class FootballEnv(ParallelEnv):
 
     # --- game flow and rewards ---
 
-    def _restart_play(self):
+    def _restart_play(self, rebase: bool = True):
+        """rebase=False after a goal: the potential stays 0, so the next step pays phi(kickoff) - 0 and shaping
+        telescopes to zero between goals (re-basing would hand both teams -phi(kickoff) per goal)."""
         player_pos, player_ori, ball_pos, ball_vel = self._spawn(self.np_random, self)
         self.world.reset(player_pos, player_ori, ball_pos, ball_vel)
         self.world.time = self.game_state.game_time
         self.world.last_kick_time[:] = -np.inf
         self.game_state.possession = None
         self.game_state.last_toucher = None
-        self._potential = self._potentials()
+        if rebase:
+            self._potential = self._potentials()
 
     def _potentials(self) -> np.ndarray:
         """Per-player shaping potentials, shape (3, P): [ball proximity, ball progress, spacing]."""
