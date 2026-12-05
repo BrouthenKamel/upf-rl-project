@@ -169,6 +169,55 @@ def defender():
     fig.savefig(f"{OUT}/fig_defender.png", bbox_inches="tight", dpi=200)
 
 
+def marl():
+    """Self-play: score vs the held-out scripted team over training (3v3, 5v5) and tournament Elo of snapshots."""
+    import csv
+    fig, axes = plt.subplots(1, 3, figsize=(7.0, 1.8), gridspec_kw={"wspace": 0.25})
+    styles = {"sp3_space_s0": ("pool + spacing", "#c0392b", "-"), "sp3_s0": ("pool", "#e67e22", "-"),
+              "sp3_naive_s0": ("latest-only", "#7f8c8d", "--"), "pilot_noid_sp3_s0": ("pool, no IDs", "#7f8c8d", ":"),
+              "sp5_curr_s0": ("from 3v3, pool + spacing", "#2c6fbb", "-"),
+              "sp5_curr_nospace_s0": ("from 3v3, pool", "#16a085", "-"), "sp5_space_s0": ("scratch, pool + spacing", "#7f8c8d", "--"),
+              "pilot_nospace_sp5_s0": ("scratch, pool", "#7f8c8d", ":")}
+    for ax, size in zip(axes, (3, 5)):
+        for run, (label, color, ls) in styles.items():
+            path = f"{RUNS}/marl/{run}/curve.csv"
+            if f"sp{size}_" in run and os.path.exists(path):
+                rows = list(csv.DictReader(open(path)))
+                x = np.array([float(r["step"]) for r in rows])
+                y = smooth(np.array([float(r["scripted_score"]) for r in rows]), 3)
+                ax.plot(x, y, color=color, ls=ls, lw=1.1, label=label)
+        ax.axhline(0.5, color="0.5", lw=0.6, ls=":")
+        ax.set_title(f"({'ab'[size == 5]}) {size}v{size}: score vs scripted team", fontsize=7)
+        ax.set_ylim(0, 1)
+        ax.legend(frameon=False, fontsize=5.2, loc="upper left")
+    ax = axes[2]
+    for size, marker in ((3, "o"), (5, "s")):
+        path = f"{RUNS}/marl/elo{size}.csv"
+        if not os.path.exists(path):
+            continue
+        rows = list(csv.DictReader(open(path)))
+        for run, (label, color, ls) in styles.items():
+            pts = [(float(r["player"].split("@")[1][:-1]) * 1e6, float(r["elo"])) for r in rows if r["player"].startswith(run + "@")]
+            if pts:
+                x, y = np.array(sorted(pts)).T
+                ax.plot(x, y, color=color, ls=ls, marker=marker, ms=2.2, lw=1.0)
+        for r in rows:
+            if r["player"] == "scripted":
+                ax.axhline(float(r["elo"]), color=color_ref(size), lw=0.7, ls="--")
+                ax.text(0, float(r["elo"]) + (10 if size == 3 else -38), f"scripted ({size}v{size})", fontsize=5, color=color_ref(size))
+    ax.set_title("(c) tournament Elo (random team = 0)", fontsize=7)
+    for ax in axes:
+        ax.set_xlabel("environment steps (M)")
+        ax.xaxis.set_major_formatter(MILLIONS)
+        ax.grid(alpha=0.25, lw=0.4)
+    fig.savefig(f"{OUT}/fig_marl.pdf", bbox_inches="tight")
+    fig.savefig(f"{OUT}/fig_marl.png", bbox_inches="tight", dpi=200)
+
+
+def color_ref(size):
+    return "#8b0000" if size == 3 else "#1a3d6e"
+
+
 def group_runs(runs, grid, k=3):
     ys = []
     for run in runs:
@@ -181,7 +230,7 @@ def group_runs(runs, grid, k=3):
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    which = sys.argv[1:] or ["main", "ablation", "traj"]
+    which = sys.argv[1:] or ["main", "ablation", "traj", "defender", "marl"]
     if "main" in which:
         main_curves()
     if "ablation" in which:
@@ -190,4 +239,6 @@ if __name__ == "__main__":
         trajectories()
     if "defender" in which:
         defender()
+    if "marl" in which:
+        marl()
     print("figures written to", OUT)
