@@ -3,6 +3,7 @@
 \usepackage{times}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
+\usepackage{multirow}
 \usepackage{graphicx}
 \usepackage[numbers,sort]{natbib}
 \usepackage[font=small,skip=3pt]{caption}
@@ -21,7 +22,7 @@
 \setlength{\abovedisplayskip}{3pt}
 \setlength{\belowdisplayskip}{3pt}
 
-\title{\vspace{-0.9cm}\large\bfseries Single-Agent Baselines for a Continuous 2D Football Environment:\\Environment Audit, PPO, SAC and DDPG\vspace{-0.25cm}}
+\title{\vspace{-0.9cm}\large\bfseries A Continuous 2D Football Environment:\\Single-Agent Baselines and Multi-Agent Self-Play\vspace{-0.25cm}}
 \author{\normalsize marl-football-2d (preliminary report)}
 \date{\vspace{-0.9cm}}
 
@@ -29,7 +30,7 @@
 \maketitle
 
 \begin{abstract}\vspace{-4pt}\noindent
-We audit a continuous-control 2D football environment on which PPO and SAC had previously failed to learn, fix the defects responsible, and establish single-agent baselines on two tasks. In \emph{keeper}, a striker must score against a scripted goalkeeper; in \emph{defender}, a scripted goal-side defender is added. On \emph{keeper}, SAC and PPO reach $96.4{\pm}3.0\%$ and $88.2{\pm}5.6\%$ success on 500 held-out episodes (3 seeds each), compared with $49.6\%$ for a scripted striker with privileged state. DDPG needs four stabilising changes to learn at all and stays seed-dependent ($36.2{\pm}33.3\%$, 5 seeds). On \emph{defender}, all three learners trained from scratch stay below the scripted striker ($28.3\%$). SAC warm-started from its \emph{keeper} policy reaches $68.8\%$ (2 seeds). These results are preliminary: few seeds, scripted opponents and one fixed compute budget per learner.
+We audit a continuous-control 2D football environment on which PPO and SAC had previously failed to learn, fix the defects responsible, and establish single-agent baselines on two tasks. In \emph{keeper}, a striker must score against a scripted goalkeeper; in \emph{defender}, a scripted goal-side defender is added. On \emph{keeper}, SAC and PPO reach $96.4{\pm}3.0\%$ and $88.2{\pm}5.6\%$ success on 500 held-out episodes (3 seeds each), compared with $49.6\%$ for a scripted striker with privileged state. DDPG needs four stabilising changes to learn at all and stays seed-dependent ($36.2{\pm}33.3\%$, 5 seeds). On \emph{defender}, all three learners trained from scratch stay below the scripted striker ($28.3\%$). SAC warm-started from its \emph{keeper} policy reaches $68.8\%$ (2 seeds). We then train 3v3 and 5v5 teams by self-play with shared-parameter PPO and a pool of past policies, and evaluate them against a held-out scripted team and in round-robin tournaments. Self-play teams almost never lose to a random team (scores 0.67--0.92), pass the ball and spread out, and player IDs and the opponent pool each matter in head-to-head games. However, they reach at most 0.23 (win$+\frac12$draw) against the scripted team. In 5v5, a 3v3 policy transferred without retraining is stronger than 5v5 self-play from scratch and stronger than its own 5v5 fine-tuned version. All results are preliminary: few seeds and a few hours of laptop compute per run.
 \vspace{-6pt}\end{abstract}
 
 \section{Environment}
@@ -138,10 +139,73 @@ DDPG (2 seeds) & keeper & 0.8M$^\ast$ & 0\% (validation) \\
 \label{tab:defender}
 \end{table}
 
-\section{Discussion}
-Once the environment is fixed, standard PPO and SAC solve \emph{keeper}; DDPG needs stabilisers and remains seed-dependent. On \emph{defender}, learning from scratch stalls in a local optimum, and transfer from \emph{keeper} was the only intervention we tried that worked, and only for SAC.
+\textbf{Summary.} Once the environment is fixed, standard PPO and SAC solve \emph{keeper}; DDPG needs stabilisers and remains seed-dependent. On \emph{defender}, learning from scratch stalls in a local optimum, and transfer from \emph{keeper} was the only intervention we tried that worked, and only for SAC.
 
-\textbf{Limitations.} Few seeds (1--5), unequal compute budgets between conditions on \emph{defender}, single-seed ablations, scripted opponents only, and one task family. The bias of difference-form shaping was not quantified. \textbf{Next:} more seeds at equal budgets, learned opponents via self-play, and $N$v$N$ multi-agent training.
+\section{Multi-agent self-play}\label{sec:marl}
+\textbf{Setting.} Two teams of $N{\in}\{3,5\}$ learning players. The pitch grows with the number of players: $65{\times}42$\,m with 10\,m goals for 3v3, and $80{\times}52$\,m with 11\,m goals for 5v5. Each player observes every player and the ball in its team's frame (59-d for 3v3, 87-d for 5v5) and sends the 5-d action of Sec.~1. Training episodes end at the first goal or after 40\,s. Half of them start from a kickoff and half from random positions.
+
+\textbf{Reward.} Each player receives the team's goal reward ($\pm10$) and the team's ball-progress shaping (weight 5, difference form as in Sec.~2). Ball-proximity shaping uses the distance of the \emph{closest} teammate, so only one player is paid to chase. An optional per-player \emph{spacing} potential, $-0.25\sum_{j\in\text{mates}}\max(0,1-d_{ij}/0.1L)$, penalises standing within $0.1L$ of a teammate.
+
+\textbf{Learner.} One PPO policy and one value network ($256{\times}256$, tanh) are shared by all players of a team, as in MAPPO~\cite{yu2022mappo}. A one-hot player index is appended to the observation so that players can take different roles. The observation already holds the full state, so the per-player critic is effectively centralised. Each update uses 64 parallel games ${\times}$ 128 steps, 5 epochs, minibatches of 4096, learning rate $3{\cdot}10^{-4}$, $\log\sigma\ge-1.6$, observation and reward normalisation, and bootstrapping at truncation.
+
+\textbf{Self-play.} Every 40 updates (${\approx}0.33$M steps), a frozen copy of the policy joins an opponent pool. At the start of every episode in each game, the opponent is the current policy with probability $\frac12$, in which case both teams provide training data. Otherwise it is a snapshot drawn uniformly from the latest 30, and only the learner's side is trained. This is a fictitious-self-play-style mixture~\cite{heinrich2015fsp,bansal2018emergent}. It is meant to prevent the strategy cycling of training only against the latest policy (\emph{latest-only}, $p{=}1$), which we compare against.
+
+\textbf{3v3$\to$5v5 transfer.} A 3v3 checkpoint is \emph{grown} to 5v5 by remapping its input weights (self, first two mates, first three opponents, ball and goal features, player index). The four new players' inputs get zero weights, so the grown network acts on the five players as the 3v3 policy would act on the first three. The critic starts from scratch and trains alone for 10 updates.
+
+\textbf{Evaluation.} Self-play reward does not measure skill, so we evaluate against opponents that are never trained against.
+(i)~A \emph{scripted team} that reads only the standard observation. It has a keeper, a chaser (the field player closest to the ball) that runs behind the ball and dribbles or shoots toward goal, and supporters that hold lanes behind the ball. It wins every game against a random team, by 3.5 (3v3) and 3.7 (5v5) goals per game.
+(ii)~A uniformly \emph{random} team.
+Games last 60\,s with kickoff restarts after goals, and sides alternate; the score is win$+\frac12$draw. Learned teams act stochastically. Deterministic play from a kickoff against the deterministic scripted team repeats the same game, and action noise is seeded per game, because forked evaluation workers otherwise share one random stream and replay identical games. We found and fixed both effects during this work.
+(iii)~A round-robin \emph{tournament} between 8 snapshots of each run and both reference teams (10 games per pair). Ratings come from a Bradley--Terry fit on the Elo scale, with the random team fixed at 0.
+
+\begin{table}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{llccccc}
+\toprule
+ & run (pool unless noted) & steps & \multicolumn{2}{c}{vs scripted} & vs random & Elo \\
+ & & & score & goals & score & \\
+\midrule
+\multirow{5}{*}{3v3} & scripted team & -- & -- & -- & 1.00 & 674 \\
+ & + spacing & 41.6M & \textbf{.23}$\pm$.03 & 0.30--1.16 & .90 & 399 \\
+ & no spacing & 56.0M & .14$\pm$.02 & 0.22--1.25 & .90 & 334 \\
+ & latest-only & 13.4M & .10$\pm$.03 & 0.38--2.07 & .82 & 292 \\
+ & no player IDs & 7.5M & .00 & 0.01--5.61 & .90 & 324 \\
+\midrule
+\multirow{6}{*}{5v5} & scripted team & -- & -- & -- & 1.00 & 612 \\
+ & grown 3v3 (+spacing) & 0 & \textbf{.23}$\pm$.04 & 0.39--1.01 & .92 & 325 \\
+ & \quad then 5v5 self-play & 25.9M & .10$\pm$.03 & 0.35--2.39 & .84 & 227 \\
+ & grown 3v3, then 5v5$^\ast$ & 12.8M & .14$\pm$.02 & 0.23--1.28 & .75 & 225 \\
+ & scratch, + spacing & 10.8M & .05$\pm$.02 & 0.20--2.44 & .67 & 145 \\
+ & scratch & 10.5M & .08$\pm$.02 & 0.11--1.59 & .71 & 192 \\
+\bottomrule
+\end{tabular}
+\caption{Final policies, 100 games of 60\,s per opponent (score $\pm$ s.e. over 10-game blocks; goals for--against per game). Steps are 5v5 steps only for grown runs, whose 3v3 sources were trained for 12.5M (+spacing) and 30.5M steps. Elo from the tournaments (separate for 3v3 and 5v5; random team $=0$). One seed per run. $^\ast$Diverged (NaN) at 12.8M steps; see text.}
+\label{tab:marl}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.94\textwidth]{figs/fig_marl.pdf}
+\vspace{-6pt}
+\caption{Self-play. (a, b) Score of snapshots against the held-out scripted team (20 games each, 3-point moving average); for runs grown from 3v3, steps count 5v5 training only. (c) Tournament Elo of 8 snapshots per run (circles 3v3, squares 5v5; colours as in (a, b)); dashed lines: scripted team.}
+\label{fig:marl}
+\end{figure*}
+
+\section{Self-play results}
+Training ran for 1--4.6\,h per run on one laptop (12 CPU threads, one GPU), at 3.2--3.7k (3v3) and 2.5--3.2k (5v5) game steps per second with four runs in parallel. Table~\ref{tab:marl} and Fig.~\ref{fig:marl} summarise the results. All head-to-head numbers below are from 100 games, $\pm$ s.e. $\approx0.03$--$0.05$.
+
+\textbf{Self-play learns, but stays below the scripted team.} Every learned team beats the random team (scores 0.67--0.92, 0.4--1.8 goals per game). Most learned teams pass the ball more often than the scripted team (2--4 vs 0.3--1.2 completed passes per game), but none of them matches it. The best 3v3 policy wins 12\% and draws 21\% of its games against it, and the scripted team's Elo is at least 250 points above every snapshot. In 3v3, Elo rises steeply over the first ${\sim}6$M steps and then plateaus at 310--420 up to 56M steps. Over the same span, the score against the scripted team does not rise steadily (Fig.~\ref{fig:marl}a). The no-spacing run peaks at ${\approx}0.35$ around 25M steps and falls back to ${\approx}0.1$: gains against the pool do not translate into gains against an unseen opponent style.
+
+\textbf{Ablations (3v3).} \emph{Player IDs.} Without them, the shared policy sends all three players to the ball together. That policy still beats the random team (0.90), but it concedes 5.6 goals per game to the scripted team, which simply passes around the cluster; against the ID policy at equal steps it scores 0.40$\pm$0.04. \emph{Opponent pool.} At equal steps (13.4M), pool self-play beats latest-only self-play 0.69$\pm$0.03. Latest-only never exceeds 0.17 against the scripted team and scores 0 at 7 of its 15 evaluated snapshots. \emph{Spacing.} At 13.4M steps the two pool runs are level (0.50$\pm$0.05). The final spacing policy (41.6M) beats the final no-spacing policy (56M) 0.65$\pm$0.03 and has the best scripted score and Elo. Its players visibly spread out (videos in the repository). With a single seed per condition, this is suggestive only.
+
+\textbf{5v5.} From scratch, 5v5 self-play stays near the random team in Elo (145--192) and scores ${\le}0.08$ against the scripted team after ${\approx}10$M steps. The larger pitch and more players make goals rarer, and the shaping terms dominate. The grown 3v3 policy, with no 5v5 training at all, is the strongest 5v5 policy we have. It scores 0.23$\pm$0.04 against the scripted team, has an Elo of 325, and beats the final from-scratch policy 0.65$\pm$0.04. Continued 5v5 self-play from it did not help. After 25.9M steps the fine-tuned policy loses to its own starting point (0.25$\pm$0.04) and drops to 227 Elo. In the videos, the grown and fine-tuned 5v5 teams both bunch their outfield players around the ball despite the spacing term. It remains better than from-scratch training at equal steps (0.76$\pm$0.03 at 10.8M). The second grown run diverged at 12.8M steps: the PPO ratio $\exp(\log\pi-\log\pi_{\text{old}})$ overflowed, after which every weight became NaN. The trainer now clamps the log-ratio.
+
+\section{Discussion}
+Once the environment is fixed, standard PPO and SAC solve \emph{keeper}. On \emph{defender}, warm-starting from \emph{keeper} works where training from scratch does not. In $N$v$N$, shared-parameter PPO with player IDs and an opponent pool produces teams that beat random play reliably, pass, and spread out. But they plateau below a simple scripted team, and 5v5 self-play degrades a policy transferred from 3v3. Both results point to the same gap: self-play, as configured here, optimises against its own population, not toward general play. The tournament and held-out evaluations exist because the training reward cannot show this.
+
+\textbf{Limitations.} One seed per self-play configuration and unequal step counts; a single scripted reference style; training episodes end at the first goal (40\,s), while evaluation games last 60\,s with restarts; the difference-form shaping bias is unquantified; and wall-clock budgets of a few hours. \textbf{Next:} multiple seeds; a league with exploiter agents and scripted opponents in the training mix (keeping a separate held-out set)~\cite{berner2019dota}; longer games without termination on a goal; and distilling the learned teams into behaviour trees in \texttt{gameai/}.
+
 
 {\scriptsize\setlength{\bibsep}{0pt}
 \bibliographystyle{abbrvnat}

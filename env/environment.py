@@ -31,9 +31,12 @@ class FootballEnv(ParallelEnv):
             policy (observations: dict[str, ndarray]) -> dict[str, ndarray] controlling team 1.
         spawn: "kickoff", "random" or a SpawnFn; also used to restart play after a goal.
         terminate_on_goal: end the episode at the first goal instead of restarting play.
-        reward_weights: overrides for {"goal", "ball_proximity", "ball_progress", "gamma"}.
+        reward_weights: overrides for {"goal", "ball_proximity", "ball_progress", "spacing", "gamma"}. "spacing"
+            penalises each player for teammates closer than 10% of the pitch length (0 by default).
         pitch_players: number of players the pitch is sized for (defaults to the players on it).
         opponent_size: players in team 1 (defaults to team_size).
+        team_proximity: ball-proximity potential uses the team's closest player (shared by the team)
+            instead of each player's own distance, so teammates are not all drawn to the ball.
     """
 
     metadata = {"render_modes": ["human", "rgb_array"], "render_fps": C.FPS, "name": "football_2d_v1"}
@@ -49,6 +52,7 @@ class FootballEnv(ParallelEnv):
         reward_weights: Optional[Dict[str, float]] = None,
         pitch_players: Optional[float] = None,
         opponent_size: Optional[int] = None,
+        team_proximity: bool = False,
     ):
         super().__init__()
         assert render_mode is None or render_mode in self.metadata["render_modes"]
@@ -87,8 +91,9 @@ class FootballEnv(ParallelEnv):
                            for i in range(self.num_players)]
 
         self.rewards_cfg = {"goal": C.GOAL_REWARD, "ball_proximity": C.BALL_PROXIMITY_WEIGHT,
-                            "ball_progress": C.BALL_PROGRESS_WEIGHT, "gamma": C.SHAPING_GAMMA}
+                            "ball_progress": C.BALL_PROGRESS_WEIGHT, "spacing": 0.0, "gamma": C.SHAPING_GAMMA}
         self.rewards_cfg.update(reward_weights or {})
+        self.team_proximity = team_proximity
 
         names = [f"team{t}_player{i}" for t, n in enumerate((team_size, self.opponent_size)) for i in range(n)]
         self._names = names
@@ -98,7 +103,7 @@ class FootballEnv(ParallelEnv):
 
         self.np_random = np.random.default_rng()
         self.game_state: Optional[GameState] = None
-        self._potential = np.zeros((2, self.num_players))
+        self._potential = np.zeros((3, self.num_players))
         self._reward_components: List[Dict[str, float]] = []
         self._screen = None
         self._clock = None
@@ -118,7 +123,7 @@ class FootballEnv(ParallelEnv):
             self.np_random = np.random.default_rng(seed)
         self.game_state = GameState(game_time=0.0, score=[0, 0], possession=None, last_toucher=None)
         self._restart_play()
-        self._reward_components = [{"goal": 0.0, "ball_proximity": 0.0, "ball_progress": 0.0}
+        self._reward_components = [{"goal": 0.0, "ball_proximity": 0.0, "ball_progress": 0.0, "spacing": 0.0}
                                    for _ in range(self.num_players)]
         self.agents = list(self.possible_agents)
         return self._observations(self.agents), {a: {} for a in self.agents}
@@ -183,13 +188,22 @@ class FootballEnv(ParallelEnv):
         self._potential = self._potentials()
 
     def _potentials(self) -> np.ndarray:
-        """Per-player shaping potentials, shape (2, P): [ball proximity, ball progress]."""
+        """Per-player shaping potentials, shape (3, P): [ball proximity, ball progress, spacing]."""
         cfg = self.rewards_cfg
         d = self.world.pos - self.world.ball_pos
         to_ball = np.sqrt(d[:, 0] ** 2 + d[:, 1] ** 2)
+        if self.team_proximity:
+            to_ball = np.array([to_ball[self.teams == t].min() for t in range(self.teams.max() + 1)])[self.teams]
         g = self._attack_goals - self.world.ball_pos
         ball_to_goal = np.sqrt(g[:, 0] ** 2 + g[:, 1] ** 2)
-        return -np.stack([cfg["ball_proximity"] * to_ball, cfg["ball_progress"] * ball_to_goal]) / self.diagonal
+        crowding = np.zeros(self.num_players)
+        if cfg["spacing"]:
+            p = self.world.pos
+            dist = np.sqrt(((p[:, None] - p[None]) ** 2).sum(-1))
+            mates = (self.teams[:, None] == self.teams[None]) & ~np.eye(self.num_players, dtype=bool)
+            crowding = (np.maximum(0.0, 1 - dist / (0.1 * self.world.L)) * mates).sum(1)
+        return -np.stack([cfg["ball_proximity"] * to_ball / self.diagonal, cfg["ball_progress"] * ball_to_goal / self.diagonal,
+                          cfg["spacing"] * crowding])
 
     def _rewards(self, scoring_team: Optional[int]) -> np.ndarray:
         """Sparse goal reward plus potential-based shaping F = gamma * phi(s') - phi(s), with phi = 0 at a goal."""
@@ -206,6 +220,7 @@ class FootballEnv(ParallelEnv):
             rc["goal"] += goal[i]
             rc["ball_proximity"] += shaping[0, i]
             rc["ball_progress"] += shaping[1, i]
+            rc["spacing"] += shaping[2, i]
         return goal + shaping.sum(axis=0)
 
     # --- observations ---

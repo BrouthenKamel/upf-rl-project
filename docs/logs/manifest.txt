@@ -46,3 +46,13 @@ ddpg/def_s0
 ddpg/defrand_s1
 ddpg/tr_s0
 ddpg/tr_s1
+
+# self-play (paper Secs. 5-6, Table 4, Fig. 3); marl/*.csv: final eval, tournaments. Snapshot pools are not published (~100 MB)
+marl/sp3_space_s0
+marl/sp3_s0
+marl/sp3_naive_s0
+marl/pilot_noid_sp3_s0
+marl/sp5_curr_s0
+marl/sp5_curr_nospace_s0
+marl/sp5_space_s0
+marl/pilot_nospace_sp5_s0

@@ -4,7 +4,7 @@ A 2D football simulator for multi-agent reinforcement learning research. The env
 
 ## Status: preliminary work
 
-Report: [docs/paper/main.pdf](docs/paper/main.pdf) (2 pages). Background papers: [References](#references).
+Report: [docs/paper/main.pdf](docs/paper/main.pdf) (4 pages: single-agent baselines, then 3v3/5v5 self-play). Background papers: [References](#references).
 
 | `keeper`: PPO, SAC, DDPG on the same episodes | `defender`: SAC (top), PPO (bottom) |
 |---|---|
@@ -13,6 +13,11 @@ Report: [docs/paper/main.pdf](docs/paper/main.pdf) (2 pages). Background papers:
 
 The striker is red; the keeper and defender are blue. Videos play at 2× real time.
 
+| 3v3 self-play (red) vs scripted team, vs itself, vs an early snapshot | 5v5: 3v3 policy grown to 5v5, after 5v5 self-play, vs itself |
+|---|---|
+| ![3v3](docs/media/selfplay_3v3.gif) | ![5v5](docs/media/selfplay_5v5.gif) |
+| [mp4](docs/media/selfplay_3v3.mp4) | [mp4](docs/media/selfplay_5v5.mp4) |
+
 - **Environment audited and fixed.** The original version had an exploitable kick reward, `[0,1]` action bounds, non-mass-weighted collisions, broken team mirroring and time limits reported as termination. 45+ tests in [tests/](tests/) now check the physics and rules.
 - **`keeper` task** (striker vs scripted goalkeeper). Success on 500 held-out episodes: SAC 96%, PPO 88% (3 seeds each), DDPG 36% (5 seeds, unstable). A scripted striker with privileged state scores 50%.
 - **`defender` task** (keeper plus a goal-side defender). From scratch, all learners stay below the scripted striker (28%). SAC warm-started from its `keeper` policy (`--init`) reaches 69% (2 seeds); PPO stays near 20% and DDPG fails.
@@ -20,7 +25,11 @@ The striker is red; the keeper and defender are blue. Videos play at 2× real ti
   - Use difference-form shaping `Φ(s')−Φ(s)`. The γ-form pays a striker that never moves, and PPO converged to never scoring.
   - DDPG needs inverting gradients, a LayerNorm critic, 3-step returns and OU noise.
   - Bootstrap at truncation (time limit), not at termination.
-- **Open:** more seeds at equal compute budgets, learned opponents (self-play), and N-vs-N multi-agent training in [marl/](marl/).
+- **3v3 and 5v5 self-play** ([marl/](marl/)): shared-parameter PPO with player IDs, trained against itself and a pool of past snapshots, and evaluated against a held-out scripted team ([gameai/](gameai/)) and in Elo tournaments.
+  - Teams beat random play (score 0.67–0.92), pass and spread out, but reach at most 0.23 (win + ½ draw) against the scripted team, whose Elo stays 250+ points higher.
+  - Player IDs and the opponent pool both matter: without IDs, all players chase the ball together; pool self-play beats latest-only 0.69 at equal steps.
+  - 5v5 from scratch barely learns. A 3v3 policy grown to 5v5 (`--init`) is the strongest 5v5 team, and 5v5 self-play fine-tuning made it weaker.
+- **Open:** more seeds; a league with exploiters (keeping a held-out opponent set); longer games; distilling learned teams into `gameai/` behaviour trees.
 
 Logs and checkpoints of every documented run are in [docs/logs/](docs/logs/): `tensorboard --logdir docs/logs`.
 
@@ -40,15 +49,20 @@ Logs and checkpoints of every documented run are in [docs/logs/](docs/logs/): `t
   - [rl/analysis/](rl/analysis/): `final_eval`, `curves`, `trajectories`, `video`, `scripted_baseline`.
   - The earlier RLlib-based PPO/SAC scripts were replaced; they remain in git history.
 
-- [tests/](tests/) — pytest suite for the environment ([test_env.py](tests/test_env.py)) plus a CUDA availability check.
+- [marl/](marl/) — N-v-N self-play.
+  - [selfplay.py](marl/selfplay.py): shared-parameter PPO (one-hot player IDs) against the current self (50%) or a snapshot from a pool of the latest 30 (50%); `--p-self 1` is latest-only self-play; `--init` starts from (and grows) a smaller-team checkpoint.
+  - [vec.py](marl/vec.py): subprocess-vectorised matches with auto-reset and pass/turnover stats. [match.py](marl/match.py): match env, checkpoint → team policy, `head_to_head`. [transfer.py](marl/transfer.py): grows an N-v-N checkpoint to more players.
+  - [curve.py](marl/curve.py), [final_eval.py](marl/final_eval.py), [tournament.py](marl/tournament.py), [video.py](marl/video.py): offline evaluation against the scripted and random teams, Bradley–Terry Elo, rendering.
+
+- [gameai/](gameai/) — [scripted_team.py](gameai/scripted_team.py): rule-based N-v-N team (keeper, chaser, lane supporters) on the standard observation, the held-out evaluation opponent.
+
+- [tests/](tests/) — pytest suite for the environment ([test_env.py](tests/test_env.py)), self-play components ([test_marl.py](tests/test_marl.py)) and a CUDA check.
 
 - [docs/](docs/) — [paper/](docs/paper/) (LaTeX source and figures), [media/](docs/media/) (policy videos) and [logs/](docs/logs/) (published runs).
 
 - [playground/](playground/) — Jupyter notebooks for manual scripting, physics tuning, and stadium-size scaling experiments.
 
 - [gridenv/](gridenv/) — earlier grid-based prototype, kept for reference.
-
-- [marl/](marl/), [gameai/](gameai/) — placeholders for upcoming multi-agent algorithms and scripted bots.
 
 ## Environment at a glance
 
@@ -121,6 +135,20 @@ tensorboard --logdir runs
 - `--init <run>/model.pt` warm-starts a 1v1 policy on a task with more players (zero-weight inputs for the new players, see [rl/common/transfer.py](rl/common/transfer.py)); `--eval-env-kwargs` separates evaluation from training env settings.
 - SAC and DDPG share [rl/common/offpolicy.py](rl/common/offpolicy.py): GPU replay buffer and CUDA-graph-captured updates (`--no-cudagraph` to disable). Run `--help` on each trainer for all flags.
 
+### Self-play (3v3, 5v5)
+
+```sh
+python -m marl.selfplay --team-size 3 --spacing 0.25 --max-hours 4 --run-name sp3_space_s0
+python -m marl.selfplay --team-size 5 --spacing 0.25 --init runs/marl/sp3_space_s0/model.pt --critic-warmup 10 --run-name sp5_curr_s0
+python -m marl.curve --run runs/marl/sp3_space_s0 --out runs/marl/sp3_space_s0/curve.csv    # snapshots vs scripted/random
+python -m marl.final_eval --runs runs/marl/sp3_space_s0 --games 100 --out runs/marl/final_eval.csv
+python -m marl.tournament --runs runs/marl/sp3_space_s0 runs/marl/sp3_s0 --out runs/marl/elo3.csv
+SDL_VIDEODRIVER=dummy python -m marl.video --team-size 3 --games "vs scripted=runs/marl/sp3_space_s0/model.pt:scripted" --out x.mp4
+```
+
+- Rewards: team goal ±10, team ball progress, ball proximity of the closest teammate, optional teammate-crowding penalty (`--spacing`).
+- Outputs go to `runs/marl/<run>/`, with snapshots in `pool/`. In-training evaluation uses 10 games; use the offline tools for results.
+
 ### Analysis
 
 ```sh
@@ -171,3 +199,10 @@ Reward shaping:
 Implementations and environments:
 - **CleanRL**: Huang et al., *High-quality Single-file Implementations of Deep RL Algorithms*, JMLR 2022. [arXiv:2111.08819](https://arxiv.org/abs/2111.08819). The style of our trainers in `rl/`.
 - **Google Research Football**: Kurach et al., *A Novel Reinforcement Learning Environment*, AAAI 2020. [arXiv:1907.11180](https://arxiv.org/abs/1907.11180). The main related football RL environment.
+
+Multi-agent and self-play:
+- **MAPPO**: Yu et al., *The Surprising Effectiveness of PPO in Cooperative Multi-Agent Games*, NeurIPS 2022. [arXiv:2103.01955](https://arxiv.org/abs/2103.01955). Shared-parameter PPO, as in `marl/`.
+- **Fictitious self-play**: Heinrich, Lanctot & Silver, *Fictitious Self-Play in Extensive-Form Games*, ICML 2015. [PDF](http://proceedings.mlr.press/v37/heinrich15.pdf)
+- **Emergent complexity**: Bansal et al., *Emergent Complexity via Multi-Agent Competition*, ICLR 2018. [arXiv:1710.03748](https://arxiv.org/abs/1710.03748). Opponent sampling from past snapshots.
+- **Emergent coordination**: Liu et al., *Emergent Coordination Through Competition*, ICLR 2019. [arXiv:1902.07151](https://arxiv.org/abs/1902.07151). 2v2 continuous-control football with population-based training.
+- **OpenAI Five**: Berner et al., *Dota 2 with Large Scale Deep RL*, 2019. [arXiv:1912.06680](https://arxiv.org/abs/1912.06680). Large-scale self-play with past-opponent sampling.
