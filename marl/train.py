@@ -23,6 +23,7 @@ import torch.nn as nn
 from env.batched import BatchedMatch
 from gameai.batched_bots import scripted_team
 from marl.gpu_eval import play_games, random_team, torch_team
+from marl.nets import MAX_PLAYERS, EntityAgent
 from marl.transfer import grow
 from rl.common.logger import Logger, seed_everything
 from rl.ppo.train import Agent
@@ -40,7 +41,10 @@ def parse(argv=None):
     p.add_argument("--num-steps", type=int, default=64)
     p.add_argument("--game-time", type=float, default=60.0)
     p.add_argument("--p-random", type=float, default=0.3, help="games starting from random positions instead of a kickoff")
-    p.add_argument("--hidden", type=int, nargs="+", default=[256, 256])
+    p.add_argument("--arch", default="mlp", choices=["mlp", "entity"])
+    p.add_argument("--hidden", type=int, nargs="+", default=[256, 256], help="mlp")
+    p.add_argument("--width", type=int, default=128, help="entity")
+    p.add_argument("--layers", type=int, default=1, help="entity")
     p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--gamma", type=float, default=0.995)
     p.add_argument("--gae-lambda", type=float, default=0.95)
@@ -89,7 +93,10 @@ class RMS:
 class Learner:
     def __init__(self, name, role, args, din, dev):
         self.name, self.role, self.args = name, role, args
-        self.agent = Agent(din, 5, args.hidden, args.log_std_init).to(dev)
+        if args.arch == "entity":
+            self.agent = EntityAgent(5, args.log_std_init, width=args.width, layers=args.layers).to(dev)
+        else:
+            self.agent = Agent(din, 5, args.hidden, args.log_std_init).to(dev)
         self.opt = torch.optim.Adam(self.agent.parameters(), lr=args.lr, eps=1e-5)
         self.born, self.score = 0, 0.5  # update of the last (re)start; EMA score vs its target (exploiters)
 
@@ -192,19 +199,23 @@ def main(argv=None):
         bm.capture()
     base_shaping = bm.shaping.clone()
     D, P = bm.obs_dim, bm.P
-    din = D + n
-    ids = torch.eye(n, device=dev)
+    entity = args.arch == "entity"
+    din = D + (MAX_PLAYERS if entity else n)
+    ids = torch.eye(n, MAX_PLAYERS if entity else n, device=dev)
     league = League(args, din, dev, bm)
     main_l = league.learners[0]
     obs_rms, ret_rms = RMS((D,), dev), RMS((), dev)
     if args.init:
         ck = torch.load(args.init, weights_only=False)
-        ck = grow(ck, n) if ck["team_size"] != n else ck
+        ck = grow(ck, n) if ck["team_size"] != n and not entity else ck  # entity nets play any size as they are
         for l in league.learners:
             l.agent.actor.load_state_dict(ck["actor"])
             l.agent.log_std.data.copy_(ck["log_std"])
-        obs_rms.mean, obs_rms.var = (torch.as_tensor(ck["obs_rms"][k], dtype=torch.float32, device=dev) for k in ("mean", "var"))
-        obs_rms.count = min(ck["obs_rms"]["count"], 1e5)
+            if "critic" in ck:
+                l.agent.critic.load_state_dict(ck["critic"])
+        if not entity:
+            obs_rms.mean, obs_rms.var = (torch.as_tensor(ck["obs_rms"][k], dtype=torch.float32, device=dev) for k in ("mean", "var"))
+            obs_rms.count = min(ck["obs_rms"]["count"], 1e5)
     logger = Logger("marl", args.run_name, args)
     (logger.dir / "pool").mkdir(exist_ok=True)
 
@@ -212,7 +223,9 @@ def main(argv=None):
         return {"actor": copy.deepcopy(l.agent.actor).cpu().state_dict(), "log_std": l.agent.log_std.detach().cpu().clone(),
                 "obs_rms": {"mean": obs_rms.mean.cpu().numpy().astype(np.float64), "var": obs_rms.var.cpu().numpy().astype(np.float64),
                             "count": float(obs_rms.count)},
-                "obs_dim": din, "act_dim": 5, "hidden": args.hidden, "team_size": n, "agent_ids": True}
+                "obs_dim": din, "act_dim": 5, "hidden": args.hidden, "team_size": n, "agent_ids": True,
+                **({"arch": "entity", "net": {"width": args.width, "layers": args.layers},
+                    "critic": copy.deepcopy(l.agent.critic).cpu().state_dict()} if entity else {})}
 
     def snapshot(l, step):
         ck = checkpoint(l)
@@ -220,9 +233,9 @@ def main(argv=None):
         torch.save(ck, logger.dir / "pool" / f"snap_{step:011d}.pt" if l.role == "main" else logger.dir / "pool" / f"{name}.pt")
         league.pool.append({"name": name, "step": step, "fn": torch_team(ck, dev), "score": {}})
 
-    def norm(raw):  # (..., n, D) -> (..., n, D + n)
-        x = ((raw - obs_rms.mean) / (obs_rms.var + 1e-8).sqrt()).clamp(-10, 10)
-        return torch.cat([x, ids.expand(*raw.shape[:-1], n)], -1)
+    def norm(raw):  # (..., n, D) -> network input (..., n, din)
+        x = raw if entity else ((raw - obs_rms.mean) / (obs_rms.var + 1e-8).sqrt()).clamp(-10, 10)
+        return torch.cat([x, ids.expand(*raw.shape[:-1], ids.shape[1])], -1)
 
     def view(x):  # (E, P, ...) -> (K, 2, Eb, n, ...)
         return x.reshape(K, Eb, 2, n, *x.shape[2:]).transpose(1, 2)
@@ -352,8 +365,8 @@ def main(argv=None):
             m["charts/pool_score_min"] = min(p["score"].get("main", 0.5) for p in league.pool)
         if it % args.eval_every == 0:
             me = torch_team(checkpoint(main_l), dev)
-            evals = {"random": play_games(me, random_team, n, games=64, seed=1)}
-            evals["scripted"] = play_games(me, scripted_team(bm), n, games=args.eval_games, seed=2)
+            evals = {"random": play_games(me, random_team, n, games=64, device=dev, seed=1)}
+            evals["scripted"] = play_games(me, scripted_team(bm), n, games=args.eval_games, device=dev, seed=2)
             for opp, r in evals.items():
                 m.update({f"eval/{opp}_{k}": v for k, v in r.items()})
             logger.save(checkpoint(main_l), "model.pt")

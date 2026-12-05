@@ -26,20 +26,13 @@ def make_match_env(team_size: int, max_game_time: float = 40.0, terminate_on_goa
 
 def neural_actor(ckpt: dict, deterministic: bool = True) -> Callable[[np.ndarray], np.ndarray]:
     """Team observations (..., n_players, obs_dim), in player order -> actions (..., n_players, act_dim)."""
-    from rl.ppo.train import mlp
-    actor = mlp(ckpt["obs_dim"], ckpt["hidden"], ckpt["act_dim"], 0.01)
-    actor.load_state_dict(ckpt["actor"])
-    actor.eval()
-    mean, std = ckpt["obs_rms"]["mean"], np.sqrt(ckpt["obs_rms"]["var"] + 1e-8)
+    from marl.nets import build_actor, encoder
+    actor, enc = build_actor(ckpt), encoder(ckpt)
     noise = ckpt["log_std"].clamp(-5, 1).exp().numpy()
 
     def act(obs):
-        x = np.clip((obs - mean) / std, -10, 10)
-        if ckpt.get("agent_ids"):  # one-hot player index within the team
-            ids = np.broadcast_to(np.eye(obs.shape[-2]), (*obs.shape[:-1], obs.shape[-2]))
-            x = np.concatenate([x, ids], -1)
         with torch.no_grad():
-            a = actor(torch.as_tensor(x, dtype=torch.float32)).numpy()
+            a = actor(enc(torch.as_tensor(obs, dtype=torch.float32))).numpy()
         if not deterministic:
             a = a + noise * np.random.randn(*a.shape)
         return np.clip(a, -1, 1)

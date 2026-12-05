@@ -4,31 +4,22 @@ A team policy maps one side's observations (N, n, D), in player order, to action
 """
 from typing import Callable
 
-import numpy as np
 import torch
 
 from env.batched import BatchedMatch
-from rl.ppo.train import mlp
+from marl.nets import build_actor, encoder
 
 TeamFn = Callable[[torch.Tensor], torch.Tensor]
 
 
 def torch_team(ckpt: dict, device="cuda", deterministic: bool = False) -> TeamFn:
-    """Team policy from a self-play checkpoint (same format as marl.match.neural_actor)."""
-    actor = mlp(ckpt["obs_dim"], ckpt["hidden"], ckpt["act_dim"], 0.01).to(device)
-    actor.load_state_dict(ckpt["actor"])
-    actor.eval()
-    t = lambda x: torch.as_tensor(np.asarray(x), dtype=torch.float32, device=device)
-    mean, std = t(ckpt["obs_rms"]["mean"]), t(np.sqrt(ckpt["obs_rms"]["var"] + 1e-8))
+    """Team policy from a self-play checkpoint (any architecture in marl.nets)."""
+    actor, enc = build_actor(ckpt).to(device), encoder(ckpt, device)
     noise = ckpt["log_std"].clamp(-5, 1).exp().to(device)
 
     @torch.no_grad()
     def act(obs):
-        x = ((obs - mean) / std).clamp(-10, 10)
-        if ckpt.get("agent_ids"):
-            n = obs.shape[-2]
-            x = torch.cat([x, torch.eye(n, device=obs.device).expand(*obs.shape[:-1], n)], -1)
-        a = actor(x)
+        a = actor(enc(obs))
         if not deterministic:
             a = a + noise * torch.randn_like(a)
         return a.clamp(-1, 1)
