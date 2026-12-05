@@ -30,14 +30,24 @@ def random_team(obs):
     return torch.rand(*obs.shape[:-1], 5, device=obs.device) * 2 - 1
 
 
+_MATCHES = {}
+
+
+def _match(team_size, games, game_time, device):
+    """Evaluation envs are cached: each captured CUDA graph holds its own memory pool."""
+    key = (team_size, games, game_time, device)
+    if key not in _MATCHES:
+        bm = BatchedMatch(team_size, games, device, max_game_time=game_time, terminate_on_goal=False, p_random=0.0)
+        _MATCHES[key] = bm.capture() if bm.dev.type == "cuda" else bm
+    return _MATCHES[key]
+
+
 @torch.no_grad()
 def play_games(team_a: TeamFn, team_b: TeamFn, team_size: int, games: int = 256, game_time: float = 60.0,
                device="cuda", seed: int = 0) -> dict:
     """`a` vs `b`: a plays team 0 in even games and team 1 in odd games. Scores are from a's side."""
     torch.manual_seed(seed)
-    bm = BatchedMatch(team_size, games, device, max_game_time=game_time, terminate_on_goal=False, p_random=0.0)
-    if bm.dev.type == "cuda":
-        bm.capture()
+    bm = _match(team_size, games, game_time, str(device))
     n = team_size
     obs = bm.reset()
     flip = torch.arange(games, device=bm.dev) % 2 == 1
