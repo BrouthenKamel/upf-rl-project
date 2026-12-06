@@ -21,6 +21,7 @@ import torch
 import torch.nn as nn
 
 from env.batched import BatchedMatch
+from marl.curriculum import Teacher, add_drill_args
 from marl.suite import bot
 from marl.gpu_eval import add_rule_args, play_games, random_team, rules_from, torch_team
 from env.environment import PLAYER_FEATURES
@@ -84,6 +85,7 @@ def parse(argv=None):
     p.add_argument("--device", default="cuda")
     p.add_argument("--shaping-gamma", type=float, default=1.0, help="shaping discount; --gamma makes it policy-invariant")
     add_rule_args(p)
+    add_drill_args(p)
     return p.parse_args(argv)
 
 
@@ -212,6 +214,13 @@ def main(argv=None):
                       terminate_on_goal=args.first_goal, p_random=args.p_random,
                       reward_weights={"ball_proximity": args.proximity, "ball_progress": args.progress, "spacing": args.spacing,
                                       "keeper": args.keeper_shaping, "pass": args.pass_reward, "gamma": args.shaping_gamma}, rules=rules_from(args))
+    teacher = None
+    if args.drills:
+        from env.scenarios import TASKS
+        names = list(TASKS) if args.drills == "all" else args.drills.split(",")
+        teacher = Teacher(bm, names, args.drill_bank, args.teacher, seed=args.seed)
+        bm.drill.copy_((torch.arange(E, device=dev) % (E // K)) < round(args.p_drill * (E // K)))  # the first games of each block
+        teacher.assign()
     if dev.type == "cuda":
         bm.capture()
     base_shaping, base_events = bm.shaping.clone(), bm.events.clone()
@@ -300,8 +309,13 @@ def main(argv=None):
     log_games = {"games": 0, "goals": 0.0, "passes": 0.0}
     results = {}  # (learner, opponent kind) -> [score sum, block periods]
 
+    full = ~bm.drill if teacher else torch.ones(E, dtype=torch.bool, device=dev)  # games that count for results
     while step < args.total_steps and time.time() - start < 3600 * args.hours:
         it += 1
+        if teacher:
+            if it % 50 == 0:
+                teacher.refresh_bank()
+            teacher.assign()
         if args.anneal_shaping:
             f = max(args.shaping_floor, 1 - step / args.anneal_shaping)
             bm.shaping.copy_(base_shaping * f)
@@ -326,14 +340,15 @@ def main(argv=None):
             obs_rms.update(raw.reshape(-1, D)[:: max(1, E * P // 8192)])
             sync()
             done, final = info["done"], info["final_obs"]
-            if done.any():  # results of finished games, per block
+            done_full = done & full
+            if done_full.any():  # results of finished full games, per block
                 sc = info["episode"]["score"].float()
                 res = (sc[:, 0] > sc[:, 1]).float() + 0.5 * (sc[:, 0] == sc[:, 1]).float()
-                blk_res += (res * done).reshape(K, Eb).sum(1)
-                blk_games += done.reshape(K, Eb).float().sum(1)
-                log_games["games"] += int(done.sum())
-                log_games["goals"] += (sc.sum(1) * done).sum().item()
-                log_games["passes"] += (info["episode"]["passes"] * done).sum().item()
+                blk_res += (res * done_full).reshape(K, Eb).sum(1)
+                blk_games += done_full.reshape(K, Eb).float().sum(1)
+                log_games["games"] += int(done_full.sum())
+                log_games["goals"] += (sc.sum(1) * done_full).sum().item()
+                log_games["passes"] += (info["episode"]["passes"] * done_full).sum().item()
             clock += 1
             expired = np.flatnonzero(clock >= period)
             if len(expired):  # games still running when a block re-draws (first-goal mode) are cut and bootstrapped
@@ -390,6 +405,8 @@ def main(argv=None):
             rets = adv + b_val
         # an owner change inside the rollout happens only at a game end, where the done flag already cuts GAE
         m = {"charts/SPS": step / (time.time() - start), "charts/pool": len(league.pool)}
+        if teacher:
+            m.update(teacher.update())
         for i, l in enumerate(league.learners):
             sel = b_own == i
             if not sel.any():
@@ -429,7 +446,8 @@ def main(argv=None):
                   f"(W/D/L {s.get('win', 0):.2f}/{s.get('draw', 0):.2f}/{s.get('loss', 0):.2f} goals {s.get('goals_for', 0):.2f}-"
                   f"{s.get('goals_against', 0):.2f} passes {s.get('passes', 0):.1f} | spread {s.get('spread', 0):.1f}m role {s.get('role_r2', 0):.2f} "
                   f"guard {s.get('guard', 0):.2f} pass5 {s.get('pass_ok', 0):.1f}/{s.get('pass_att', 0):.1f}) | vs random {evals['random']['score']:.2f} | "
-                  f"pool {len(league.pool)} | " + " ".join(f"{k.split('/')[0]}:{k.split('_vs_')[1]}={v:.2f}" for k, v in m.items() if "_vs_" in k),
+                  f"pool {len(league.pool)} | " + " ".join(f"{k.split('_rate_')[1]}={v:.2f}" for k, v in m.items() if "goal_rate_" in k) + " | "
+                  + " ".join(f"p_{k.split('/p_')[1][:6]}={v:.2f}" for k, v in m.items() if "/p_" in k) + " | " + " ".join(f"{k.split('/')[0]}:{k.split('_vs_')[1]}={v:.2f}" for k, v in m.items() if "_vs_" in k),
                   flush=True)
         logger.log(m, step)
     logger.save(checkpoint(main_l), "model.pt")

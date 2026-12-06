@@ -102,11 +102,27 @@ class BatchedMatch:
         self.stam = torch.ones(B, P, device=self.dev, dtype=dtype)
         self.kpot, self.kicked, self.kick_from = z(B, P), torch.zeros(B, dtype=torch.bool, device=self.dev), z(B, 2)
         self.restart, self.restart_t = torch.full((B,), -1, dtype=torch.long, device=self.dev), z(B)  # team taking a set piece
+        self.drills = False
+        self.seg_start, self.seg_cap = z(B), z(B)
+        self.seg_task, self.seg_att = (torch.full((B,), -1, dtype=torch.long, device=self.dev) for _ in range(2))
+
+    def enable_drills(self, bank, n_tasks):
+        """Drill games (self.drill, set in place) restart from bank entry self.next_start (set in place) instead of a
+        kickoff, at the game start, after a goal and when the drill's time cap runs out. Finished drills accumulate
+        [count, attacker goals, defender goals] per task in self.task_stats. bank = env.scenarios.make_bank(...);
+        call before capture()."""
+        self.drills = True
+        self.bank_pos, self.bank_ori, self.bank_ball, self.bank_vel, self.bank_att, self.bank_cap = bank
+        self.bank_task = torch.arange(n_tasks, device=self.dev).repeat_interleave(len(self.bank_att) // n_tasks)
+        self.drill = torch.zeros(self.B, dtype=torch.bool, device=self.dev)
+        self.next_start = torch.zeros(self.B, dtype=torch.long, device=self.dev)
+        self.task_stats = torch.zeros(n_tasks, 3, device=self.dev, dtype=self.dt_)
 
     # --- game flow (sync-free and fixed-shape, so a step can be captured in a CUDA graph) ---
 
     STATE = ("pos", "vel", "ori", "ang", "ball", "bvel", "last_kick", "time", "score", "toucher", "potential",
-             "_stat_last", "passes", "turnovers", "length", "outs", "stam", "restart", "restart_t", "kpot", "kicked", "kick_from")
+             "_stat_last", "passes", "turnovers", "length", "outs", "stam", "restart", "restart_t", "kpot", "kicked", "kick_from",
+             "seg_start", "seg_cap", "seg_task", "seg_att")
 
     def _in_place(self, fn, *args):
         """Run fn, then write the new state into the persistent buffers (a captured graph reads fixed addresses)."""
@@ -140,9 +156,18 @@ class BatchedMatch:
         pos = torch.where(rnd[:, None, None], lo + (hi - lo) * rand(B, P, 2), self.kick_pos)
         ori = torch.where(rnd[:, None], (2 * rand(B, P) - 1) * math.pi, self.kick_ori)
         ball = torch.where(rnd[:, None], lo + (hi - lo) * rand(B, 2), self.center)
+        bvel = torch.zeros_like(ball)
         m1, m2 = m[:, None], m[:, None, None]
+        if self.drills:
+            k, d = self.next_start, self.drill
+            pos, ori = torch.where(d[:, None, None], self.bank_pos[k], pos), torch.where(d[:, None], self.bank_ori[k], ori)
+            ball, bvel = torch.where(d[:, None], self.bank_ball[k], ball), torch.where(d[:, None], self.bank_vel[k], bvel)
+            self.seg_start = torch.where(m, self.time, self.seg_start)
+            self.seg_cap = torch.where(m, self.bank_cap[k], self.seg_cap)
+            self.seg_task = torch.where(m, torch.where(d, self.bank_task[k], -1), self.seg_task)
+            self.seg_att = torch.where(m, self.bank_att[k], self.seg_att)
         self.pos, self.ori, self.ball = torch.where(m2, pos, self.pos), torch.where(m1, ori, self.ori), torch.where(m1, ball, self.ball)
-        self.vel, self.bvel = torch.where(m2, 0.0, self.vel), torch.where(m1, 0.0, self.bvel)
+        self.vel, self.bvel = torch.where(m2, 0.0, self.vel), torch.where(m1, bvel, self.bvel)
         self.ang = torch.where(m1, 0.0, self.ang)
         self.last_kick = torch.where(m1, -math.inf, self.last_kick)
         self.toucher = torch.where(m, -1, self.toucher)
@@ -166,6 +191,14 @@ class BatchedMatch:
         self.time[idx], self.length[idx], self.score[idx], self.passes[idx], self.turnovers[idx], self.outs[idx] = 0.0, 0, 0, 0, 0, 0
         self._stat_last[idx] = -1
         self.potential[idx] = self._potentials()[idx]
+
+    def _drill_end(self, scored, scorer):
+        seg = self.seg_task >= 0
+        timeout = seg & ~scored & (self.time - self.seg_start >= self.seg_cap - 0.5 * self.dt)
+        end = (seg & (scored | timeout)).to(self.dt_)
+        att = (scored & (scorer == self.seg_att)).to(self.dt_)
+        self.task_stats.index_add_(0, self.seg_task.clamp(min=0), torch.stack([end, att * end, (scored.to(self.dt_) - att) * end], 1))
+        return timeout
 
     def capture(self):
         """Record step() as a CUDA graph: one launch per step instead of thousands of small kernels."""
@@ -219,7 +252,10 @@ class BatchedMatch:
         term = scored & self.terminate_on_goal
         trunc = ~term & (self.time >= self.max_time - 0.5 * self.dt)  # float32 time drifts; steps are multiples of dt
         self.score = self.score + torch.nn.functional.one_hot(scorer, 2) * scored[:, None]
+        timeout = self._drill_end(scored, scorer) if self.drills else None
         self._restart(scored & ~term, rebase=False)
+        if self.drills:
+            self._restart(timeout & ~term, rebase=True)  # no goal: the potential rebases, the teleport earns no shaping
         self._update_stats()  # after the restart, like the reference stats (a goal clears the last toucher)
 
         done = term | trunc
