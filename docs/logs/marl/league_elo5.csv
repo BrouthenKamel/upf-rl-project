@@ -1,0 +1,13 @@
+player,elo,score_vs_scripted,goal_diff_vs_scripted
+random,0,0.00390625,-3.7578125
+scripted,508,,
+rusher,584,0.5,-0.5
+wall,477,0.25,-0.5
+passer,484,0.75,0.5
+g5_ent_pfsp_s0,544,0.4921875,-0.0234375
+g5_pfsp_grow_s0,550,0.6015625,0.34375
+g5_pfsp_s0,418,0.38671875,-0.2890625
+g3_ent_pfsp_s0@3v3,510,0.484375,0.078125
+g3_ent_pfsp_s1@3v3,410,0.2578125,-0.9609375
+g3_ent_pfsp_s2@3v3,396,0.46484375,-0.0234375
+sp3_space_grown5,293,0.30859375,-0.53125

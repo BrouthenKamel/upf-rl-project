@@ -5,7 +5,7 @@ Status (league phase done): M0 and most of M1/M2 are implemented and measured; r
 | Milestone | Outcome |
 |---|---|
 | **M0: tooling** | Done. Batched torch env exact to 1e-6 vs the reference (CUDA graph, 1.7M steps/s 3v3); GPU league trainer at 180k steps/s (35–55k with 3 runs); held-out suite (scripted L1–L3, random, behaviour metrics); GPU Elo tournament; seed summaries. |
-| **M1: beat the bot in 3v3** | Met on average: all configurations 0.48–0.65 vs L2 at 130M steps; PFSP 0.55±0.16 over 3 seeds (one seed 0.34). Seed spread ±0.15 exceeds every configuration difference (uniform pool 0.48±0.12). |
+| **M1: beat the bot in 3v3** | Met per seed with the shaping fix: PFSP 0.66±0.07 over 3 seeds, held-out L2 0.67/0.72/0.77 (512 games each). Before the fix, all configurations were 0.48–0.65 vs L2 at 130M steps and PFSP 0.55±0.16 (one seed 0.34). Seed spread ±0.15 exceeds every configuration difference (uniform pool 0.48±0.12). |
 | **M2: one policy, any size** | Partly. Entity net trained on 3v3 plays 1v1–5v5 zero-shot (0.87/0.46/0.47/0.52/0.40 vs L2); not yet ≥0.5 at 5v5. 5v5 self-play no longer degrades a transferred policy (grown MLP 0.34 → 0.63). |
 | **M3: skills and structure** | Distillation done (depth-20 tree keeps 77% of the score vs scripted, loses 0.06 head-to-head). Skill library not started. Teams swarm: see the behaviour analysis. |
 | **M4: stretch** | Not started; superseded by the research plan. |

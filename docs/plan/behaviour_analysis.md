@@ -174,7 +174,9 @@ exploiters, which concentrate training on the hardest snapshots, pull it back. W
 > next step pays Φ(kickoff) − 0 and shaping telescopes to zero between goals (`test_shaping_telescopes_across_goals`).
 > The measured slope of shaping return against goals dropped from +2.18 to −0.13 (rusher mirror, 128 games).
 > First-goal training (and the single-agent tasks) were never affected. The γ mismatch is not changed yet.
-> Retraining: `g3_pfsp_fix_s{0,1,2}`.
+> Retraining `g3_pfsp_fix_s{0,1,2}` (131M steps): training score 0.66±0.07 vs 0.55±0.16 before, held-out L2
+> 0.67/0.72/0.77, goals conceded to L2 0.27 vs 0.47 per game. Two seeds still swarm (3.1, 4.2 m); seed 2 spreads to
+> 10.8 m (role R² 0.22). No keeper in any seed.
 
 `BatchedMatch._rewards` sets the next potential to 0 on a goal (`nxt = where(scored, 0, potentials)`) and then
 restarts from the kickoff potential. When the ball goes in, the conceding team's progress potential is about
