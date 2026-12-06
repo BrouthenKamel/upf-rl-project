@@ -130,5 +130,37 @@ Method, results, the task-distribution figure and before/after videos go in this
 - **Rule flags** (`marl.gpu_eval.add_rule_args`): `--goal-width --kick-noise --kick-scale --out-of-bounds --keeper-reach --stamina --trap --kick-lockout`.
   - v2 = `--goal-width 6 --out-of-bounds`
   - v3 = `--goal-width 8 --out-of-bounds --keeper-reach 1 --stamina 1`
-- **Bots** read the reference observation layout. `gameai.batched_bots._reference_obs` strips the appended features. The entity net does not support stamina.
+- **Bots** read the reference observation layout. `gameai.batched_bots._reference_obs` strips the appended features. The entity net now takes stamina and the football features through `extra_dim`.
 - **Killing jobs:** kill training processes by PID. `pkill -f` with a pattern matching the command line also kills the calling shell.
+
+## Pre-curriculum screen: reward shaping and inductive biases (q9, 2026-12-06)
+Setup:
+- 3v3, v3 rules, bots in the pool, 100M steps, one seed per arm.
+- Metrics are from `marl.suite`, averaged over the three scripted levels, 256 games each.
+- One seed means this is a screen, not a claim.
+
+| Arm | vs scripted | W / L | GF / GA | spread (m) | guard | role R² | pass ok | shots |
+|---|---|---|---|---|---|---|---|---|
+| R0 baseline | 0.28 | .01 / .45 | .02 / .48 | 16.4 | .67 | .38 | .19 | 0.9 |
+| R1 `--spacing 1` | 0.14 | .00 / .72 | .01 / 1.06 | 22.1 | .34 | .57 | .54 | 1.0 |
+| R2 `--pass-reward 1` | 0.09 | .02 / .85 | .05 / 1.12 | 9.2 | .12 | .14 | .38 | 5.3 |
+| **R3 spacing + pass + keeper** | **0.47** | .01 / **.07** | .01 / **.07** | 24.3 | **1.00** | .65 | .15 | 2.2 |
+| N1 football features | 0.03 | .00 / .94 | .05 / 1.64 | 20.6 | .22 | .54 | .14 | 1.9 |
+| **N2 mirror-symmetric MLP** | 0.33 | .00 / .34 | .00 / .35 | **33.0** | .73 | **.68** | **.46** | 1.4 |
+| N3 entity + features | 0.15 | .00 / .70 | .00 / .96 | 13.6 | .66 | .40 | .18 | 0.5 |
+| N4 grid CNN | 0.00 | .00 / .99 | .00 / 2.82 | 13.4 | .48 | .40 | .11 | 0.3 |
+
+Readings:
+- **Nobody beats the scripted team.** Every arm scores at most 0.05 goals per game against it. The gains are all defensive, so the curriculum's attacking scenarios (break-aways, 2v1, shooting) are the gap to close.
+- **The keeper term is the key shaping term.**
+  - With it, R3 has a keeper in front of goal in 100% of frames and concedes 0.07 goals per game (R0: 0.48). It draws 92% of games.
+  - Spacing alone or pass reward alone hurts. Pass reward alone collapses into a ball-chasing scrum: spread 9 m and 5.3 shots per game at 0.1 accuracy.
+  - The keeper term frees the outfielders to spread out and pass safely.
+- **Mirror symmetry is the inductive bias that pays.** N2 has the most football-like shape: spread 33 m, role R² 0.68, and 46% pass completion. It keeps R0's strength at no extra compute.
+- **Hand-made features, the entity net and the grid CNN do not pay at 100M steps.** N1 overfits the features to the pool and loses to the held-out scripted team. N3 and N4 are slower and weaker. The obs encoder is not the bottleneck; credit for attacking is.
+- **Video:** [`docs/media/q9_best_arms_vs_scripted_3v3.mp4`](../media/q9_best_arms_vs_scripted_3v3.mp4) shows R3, then N2 (red), against scripted (blue).
+
+**Baseline for the curriculum:**
+- v3 rules + bots.
+- `--mirror --keeper-shaping 1 --spacing 1`. The pass reward stays optional, because only the combination helped.
+- Arch: MLP, no features. Before relying on the combination, check R3 + mirror and run 2 more seeds.
