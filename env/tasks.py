@@ -4,11 +4,13 @@ from typing import Optional, Union
 import gymnasium
 import numpy as np
 
-from env.environment import FootballEnv
+from env.environment import PLAYER_FEATURES, FootballEnv
 from env.opponents import defender_policy, keeper_policy, make_lineup
 
 DEFAULT_REWARDS = {"goal": 10.0, "ball_proximity": 1.0, "ball_progress": 5.0, "gamma": 1.0}
 DEFENDER_SPEED = 0.85  # default speed of the scripted defender; trained defenders get the same handicap
+# the defender's features in the striker's observation: players come self first, then the keeper, then the defender
+DEFENDER_OBS = slice(2 * PLAYER_FEATURES, 3 * PLAYER_FEATURES)
 
 
 def learned_player(run_dir: str, checkpoint: str = "model.pt", speed: float = 1.0):
@@ -60,7 +62,7 @@ class SingleAgentFootball(gymnasium.Env):
                  keeper_kwargs: Optional[dict] = None, defender_kwargs: Optional[dict] = None,
                  defender_speed_range: Optional[tuple] = None, defender_run: Union[str, list, None] = None,
                  defender_checkpoint: str = "model.pt", scripted_share: float = 0.0, defender_presence: float = 1.0,
-                 defender_start: float = 1.0):
+                 defender_start: float = 1.0, defender_wander: float = 0.0, defender_obs_noise: float = 0.0):
         self.render_mode = render_mode
         probe = FootballEnv(team_size=1, opponent=None, pitch_players=2)
         scale = (probe.diagonal, probe.physics.player_max_speed)
@@ -70,6 +72,12 @@ class SingleAgentFootball(gymnasium.Env):
         self._defender, self._defender_speed_range, self._learned = None, defender_speed_range, []
         self._defender_presence, self._benched = defender_presence, False
         self._defender_start = defender_start
+        # share of episodes in which the defender starts anywhere on the pitch and moves at random, so the striker
+        # sees defenders in places the scripted one never goes (the self-play defenders exploit exactly that)
+        self._defender_wander, self._wandering = defender_wander, False
+        # std of Gaussian noise added to what the striker sees of the defender, so it cannot rely on exact details
+        # of the defender's position and movement (which the self-play defenders exploit)
+        self._defender_obs_noise = defender_obs_noise if defender else 0.0
         if defender:
             self._defender = defender_policy(*scale, **(defender_kwargs or {}))
             # trained defenders (see DefenderSeat), as slow as the scripted one. With several, or with
@@ -94,6 +102,7 @@ class SingleAgentFootball(gymnasium.Env):
         super().reset(seed=seed)
         # progressive difficulty (rl.common.curriculum): the defender sits this episode out with prob. 1 - presence
         self._benched = self._defender_presence < 1 and self.np_random.random() >= self._defender_presence
+        self._wandering = self._defender_wander > 0 and self.np_random.random() < self._defender_wander
         obs, infos = self.env.reset(seed=None if seed is None else int(seed), options=options)
         if self._defender is not None:  # choose this episode's defender
             self._playing = self._defender
@@ -102,9 +111,11 @@ class SingleAgentFootball(gymnasium.Env):
                 self._playing = self._learned[rng.integers(len(self._learned))]
             if self._benched:
                 self._playing = stand_still
+            elif self._wandering:
+                self._playing = self._random_action
         if self._defender is not None and self._defender_speed_range is not None:
             self._defender.speed = self.env.np_random.uniform(*self._defender_speed_range)  # curriculum by randomization
-        return obs[self.agent], infos[self.agent]
+        return self._observe(obs[self.agent]), infos[self.agent]
 
     def set_defender_speed(self, speed: float):
         """Fix the defender's speed from the next reset on (used by rl.common.curriculum)."""
@@ -125,6 +136,18 @@ class SingleAgentFootball(gymnasium.Env):
         seconds to get back between the ball and the goal), in between = on the straight line between the two."""
         self._defender_start = start
 
+    def _observe(self, obs):
+        """The striker's observation, with noise on the defender's features if defender_obs_noise > 0."""
+        if self._defender_obs_noise > 0:
+            obs = obs.copy()
+            obs[DEFENDER_OBS] += self.np_random.normal(0, self._defender_obs_noise, PLAYER_FEATURES)
+            np.clip(obs, -1, 1, out=obs)
+        return obs
+
+    def _random_action(self, obs):
+        """The wandering defender: uniform random moves and kicks."""
+        return self.env.np_random.uniform(-1, 1, 5).astype(np.float32)
+
     def _spawn(self, rng, env):
         """spawn_attack, but a benched defender waits out of play in the corner behind the striker's own goal line,
         and with defender_start < 1 the defender starts out of position (see set_defender_start)."""
@@ -133,6 +156,11 @@ class SingleAgentFootball(gymnasium.Env):
             w, r = env.world, env.dimensions.player_radius
             if self._benched:
                 pos[-1] = [r, r]
+            elif self._wandering:  # anywhere, at least 3 m from the ball and the other players
+                while True:
+                    pos[-1] = rng.uniform([r, r], [w.L - r, w.W - r])
+                    if min(np.linalg.norm(pos[:-1] - pos[-1], axis=1).min(), np.linalg.norm(ball - pos[-1])) > 3:
+                        break
             elif self._defender_start < 1:
                 far_corner = np.array([w.L - r, r if ball[1] > w.W / 2 else w.W - r])
                 pos[-1] = far_corner + self._defender_start * (pos[-1] - far_corner)
@@ -143,7 +171,7 @@ class SingleAgentFootball(gymnasium.Env):
         raw = infos[self.agent]
         info = {"is_success": raw["goal_for"], "own_goal": raw["goal_against"], "kicked": raw["kicked"],
                 "game_time": raw["game_time"], **{f"reward_{k}": v for k, v in raw["reward_components"].items()}}
-        return obs[self.agent], rewards[self.agent], terms[self.agent], truncs[self.agent], info
+        return self._observe(obs[self.agent]), rewards[self.agent], terms[self.agent], truncs[self.agent], info
 
     def render(self):
         return self.env.render()
