@@ -163,6 +163,28 @@ Conclusions:
 - Caveat 2: the bots were tuned for the current rules, so these numbers are lower bounds for structure.
 - Not tested, because it needs engine changes: out-of-bounds with throw-ins and goal kicks instead of walls.
 
+**Screen on the env's rule switches** (`BatchedMatch(rules=...)`, flags `--goal-width --kick-noise --out-of-bounds`;
+bots with action noise 0.1, 512 games per pair; goal 6 m at 3v3, 7 m at 5v5; kick noise 0.47 rad at full power;
+fix = `g3_pfsp_fix_s{0,1,2}`, trained under the reference rules):
+
+| 3v3 variant | scripted / passer / wall vs rusher | fix vs rusher | fix vs scripted | goals per game | outs per game | 5v5: scripted / passer / wall vs rusher (goals) |
+|---|---|---|---|---|---|---|
+| reference | 0.21 / 0.19 / 0.38 | 0.69 | 0.73 | 2.11 | 0 | 0.23 / 0.24 / 0.28 (2.11) |
+| out of bounds | 0.34 / 0.25 / 0.48 | 0.58 | 0.73 | 1.73 | 5.2 | 0.21 / 0.18 / 0.34 (2.01) |
+| goal | 0.47 / 0.51 / 0.57 | 0.64 | 0.49 | 0.84 | 0 | 0.38 / 0.40 / 0.45 (1.21) |
+| kick noise | 0.40 / 0.40 / 0.48 | 0.67 | 0.67 | 0.87 | 0 | 0.38 / 0.41 / 0.48 (0.88) |
+| **goal + out of bounds** | **0.58 / 0.55 / 0.60** | 0.50 | 0.52 | 0.84 | 6.3 | 0.36 / 0.36 / 0.46 (1.35) |
+| goal + noise | 0.52 / 0.55 / 0.54 | 0.62 | 0.50 | 0.29 | 0 | 0.49 / 0.52 / 0.54 (0.39) |
+| goal + noise + out of bounds | 0.52 / 0.53 / 0.55 | 0.55 | 0.50 | 0.43 | 7.6 | 0.44 / 0.43 / 0.52 (0.68) |
+
+- At 3v3, goal 6 m + out of bounds is the only variant where every structured bot beats the rusher while goals stay
+  near 0.8 per game. The rusher falls from first to last in the bot round robin.
+- Kick noise adds little on top and makes goals 2-3x rarer; it is not part of rules v2.
+- The shaping-fix teams lose their edge under v2 (0.50 vs rusher, 0.52 vs scripted): what they learned exploits the
+  reference rules.
+- 5v5 does not flip with these settings (best without noise: 0.46); it needs its own goal width.
+- Even the passer bot completes only 34-39% of its kicked passes of 5 m or more; scripted 16-18%.
+
 **Exception found after the analysis:** `g3_bots_s0` (uniform pool + rusher/wall/passer training bots, 10% of
 draws, no PFSP or exploiters) is the only learned team that spreads out (13.1 m) and differentiates roles
 (R² 0.34), at a lower score (0.56 vs L2) and lower pass success (0.14). The full league with the same bots plus

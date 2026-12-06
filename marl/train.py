@@ -22,7 +22,7 @@ import torch.nn as nn
 
 from env.batched import BatchedMatch
 from gameai.batched_bots import scripted_team
-from marl.gpu_eval import play_games, random_team, torch_team
+from marl.gpu_eval import add_rule_args, play_games, random_team, rules_from, torch_team
 from marl.nets import MAX_PLAYERS, EntityAgent
 from marl.transfer import grow
 from rl.common.logger import Logger, seed_everything
@@ -78,6 +78,8 @@ def parse(argv=None):
     p.add_argument("--eval-games", type=int, default=256)
     p.add_argument("--init", default=None)
     p.add_argument("--device", default="cuda")
+    p.add_argument("--shaping-gamma", type=float, default=1.0, help="shaping discount; --gamma makes it policy-invariant")
+    add_rule_args(p)
     return p.parse_args(argv)
 
 
@@ -198,7 +200,8 @@ def main(argv=None):
     assert Eb * K == E
     bm = BatchedMatch(n, E, dev, max_game_time=args.episode_time if args.first_goal else args.game_time,
                       terminate_on_goal=args.first_goal, p_random=args.p_random,
-                      reward_weights={"ball_proximity": args.proximity, "ball_progress": args.progress, "spacing": args.spacing})
+                      reward_weights={"ball_proximity": args.proximity, "ball_progress": args.progress, "spacing": args.spacing,
+                                      "gamma": args.shaping_gamma}, rules=rules_from(args))
     if dev.type == "cuda":
         bm.capture()
     base_shaping = bm.shaping.clone()
@@ -227,7 +230,7 @@ def main(argv=None):
         return {"actor": copy.deepcopy(l.agent.actor).cpu().state_dict(), "log_std": l.agent.log_std.detach().cpu().clone(),
                 "obs_rms": {"mean": obs_rms.mean.cpu().numpy().astype(np.float64), "var": obs_rms.var.cpu().numpy().astype(np.float64),
                             "count": float(obs_rms.count)},
-                "obs_dim": din, "act_dim": 5, "hidden": args.hidden, "team_size": n, "agent_ids": True,
+                "obs_dim": din, "act_dim": 5, "hidden": args.hidden, "team_size": n, "agent_ids": True, "rules": bm.rules,
                 **({"arch": "entity", "net": {"width": args.width, "layers": args.layers},
                     "critic": copy.deepcopy(l.agent.critic).cpu().state_dict()} if entity else {})}
 
@@ -382,15 +385,17 @@ def main(argv=None):
             m["charts/pool_score_min"] = min(p["score"].get("main", 0.5) for p in league.pool)
         if it % args.eval_every == 0:
             me = torch_team(checkpoint(main_l), dev)
-            evals = {"random": play_games(me, random_team, n, games=64, device=dev, seed=1)}
-            evals["scripted"] = play_games(me, scripted_team(bm), n, games=args.eval_games, device=dev, seed=2)
+            evals = {"random": play_games(me, random_team, n, games=64, device=dev, seed=1, rules=bm.rules)}
+            evals["scripted"] = play_games(me, scripted_team(bm), n, games=args.eval_games, device=dev, seed=2, rules=bm.rules,
+                                           metrics=True)
             for opp, r in evals.items():
                 m.update({f"eval/{opp}_{k}": v for k, v in r.items()})
             logger.save(checkpoint(main_l), "model.pt")
             s = evals.get("scripted", {})
             print(f"it {it} step {step / 1e6:.0f}M sps {m['charts/SPS']:.0f} | vs scripted {s.get('score', float('nan')):.3f} "
                   f"(W/D/L {s.get('win', 0):.2f}/{s.get('draw', 0):.2f}/{s.get('loss', 0):.2f} goals {s.get('goals_for', 0):.2f}-"
-                  f"{s.get('goals_against', 0):.2f} passes {s.get('passes', 0):.1f}) | vs random {evals['random']['score']:.2f} | "
+                  f"{s.get('goals_against', 0):.2f} passes {s.get('passes', 0):.1f} | spread {s.get('spread', 0):.1f}m role {s.get('role_r2', 0):.2f} "
+                  f"guard {s.get('guard', 0):.2f} pass5 {s.get('pass_ok', 0):.1f}/{s.get('pass_att', 0):.1f}) | vs random {evals['random']['score']:.2f} | "
                   f"pool {len(league.pool)} | " + " ".join(f"{k.split('/')[0]}:{k.split('_vs_')[1]}={v:.2f}" for k, v in m.items() if "_vs_" in k),
                   flush=True)
         logger.log(m, step)

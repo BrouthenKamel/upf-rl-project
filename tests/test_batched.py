@@ -87,12 +87,13 @@ def test_terminate_on_goal_resets_and_reports_final_observation():
     assert float(bm.time[0]) == 0.0 and info["final_obs"][0, 0, -1] < 1.0 and obs[0, 0, -1] == 1.0  # time left
 
 
-def test_cuda_graph_step_matches_eager():
+@pytest.mark.parametrize("rules", [{}, {"out_of_bounds": True, "goal_width": 6.0}])
+def test_cuda_graph_step_matches_eager(rules):
     if not torch.cuda.is_available():
         pytest.skip("no GPU")
     torch.manual_seed(0)
-    eager = BatchedMatch(3, 64, device="cuda", p_random=0.0)
-    graph = BatchedMatch(3, 64, device="cuda", p_random=0.0).capture()
+    eager = BatchedMatch(3, 64, device="cuda", p_random=0.0, rules=rules)
+    graph = BatchedMatch(3, 64, device="cuda", p_random=0.0, rules=rules).capture()
     eager.reset(), graph.reset()
     for s in range(100):
         a = torch.rand(64, 6, 5, device="cuda") * 2 - 1

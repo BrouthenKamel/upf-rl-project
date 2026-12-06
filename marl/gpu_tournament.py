@@ -11,7 +11,7 @@ from pathlib import Path
 
 import torch
 
-from marl.gpu_eval import play_games, random_team, torch_team
+from marl.gpu_eval import add_rule_args, play_games, random_team, rules_from, torch_team
 from marl.suite import bot
 from marl.tournament import elo
 
@@ -39,18 +39,10 @@ def entrants(ckpts, runs, every, bots, team_size, device):
     return entries
 
 
-def _resolve(team, team_size, device):
-    """Bots need geometry from a BatchedMatch; a small throwaway instance provides it."""
-    if getattr(team, "needs_bm", False):
-        from env.batched import BatchedMatch
-        return team(BatchedMatch(team_size, 1, device))
-    return team
-
-
-def tournament(entries, team_size, games, game_time, device, seed=70_000):
+def tournament(entries, team_size, games, game_time, device, seed=70_000, rules=None):
     played = []
     for (na, a), (nb, b) in itertools.combinations(entries, 2):
-        h = play_games(_resolve(a, team_size, device), _resolve(b, team_size, device), team_size, games, game_time, device, seed)
+        h = play_games(a, b, team_size, games, game_time, device, seed, rules)
         played.append((na, nb, h))
         print(f"{na} vs {nb}: score {h['score']:.3f}")
     return played
@@ -67,12 +59,13 @@ def main():
     p.add_argument("--game-time", type=float, default=60.0)
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     p.add_argument("--out", required=True)
+    add_rule_args(p)
     args = p.parse_args()
 
     first = args.ckpts[0] if args.ckpts else next(Path(args.runs[0]).glob("pool/snap_*.pt"), None) if args.runs else None
     team_size = args.team_size or torch.load(first, weights_only=False)["team_size"]
     entries = entrants(args.ckpts, args.runs, args.every, args.bots, team_size, args.device)
-    played = tournament(entries, team_size, args.games, args.game_time, args.device)
+    played = tournament(entries, team_size, args.games, args.game_time, args.device, rules=rules_from(args))
     names = [n for n, _ in entries]
     ratings = elo(names, [(a, b, h["score"], args.games) for a, b, h in played])
     vs_scripted = {(b if a == "scripted" else a): (h, a == "scripted") for a, b, h in played if "scripted" in (a, b)}
