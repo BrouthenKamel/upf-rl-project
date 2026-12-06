@@ -20,7 +20,8 @@ REWARDS = {"goal": 10.0, "ball_proximity": 1.0, "ball_progress": 5.0, "spacing":
 # goal lines instead of bouncing off walls: a throw-in, corner or goal kick for the team that did not touch it last, taken
 # from 3 m inside the line by its nearest player (moved behind the ball, facing in) while the other team is held
 # set_distance away until the restarting team touches the ball or restart_hold seconds pass; adds a set-piece
-# observation (+1 ours, -1 theirs, 0 open play) after the reference features. keeper_reach: extra contact and kick radius (m) for slots 0 and n
+# observation (+1 ours, -1 theirs, 0 open play) after the reference features. keeper_reach: extra contact radius (m) against the ball for slots 0 and n while
+# inside their own box ("hands": a passive block, kicking reach is unchanged)
 # ("hands"). stamina: strength s in (0, 1]; speed and acceleration scale 0.5 + 0.5 stamina, effort drains it and rest
 # restores it (rates 0.05 s and 0.025 s per second), adds an own-stamina observation as the last feature (so bots and
 # the entity net, which read the reference layout, are not compatible with it). trap: the ball loses its speed
@@ -62,10 +63,10 @@ class BatchedMatch:
         self.radius = t([self.dims.player_radius] * P + [self.dims.ball_radius], dtype=dtype)
         self.inv_mass = t([1 / self.phys.player_mass] * P + [1 / self.phys.ball_mass], dtype=dtype)
         hands = t([self.rules["keeper_reach"] if i % team_size == 0 else 0.0 for i in range(P)], dtype=dtype)  # keepers: slot 0
-        self.kick_dist = self.dims.player_radius + self.dims.ball_radius + self.phys.kick_reach + hands  # (P,)
-        self.rsum = self.radius[:, None] + self.radius[None]  # contact distances; keepers reach further for the ball
-        self.rsum[:P, P] += hands
-        self.rsum[P, :P] += hands
+        self.hands = hands
+        self.box_depth, self.box_half = self.dims.penalty_area_length, self.dims.penalty_area_width / 2
+        self.kick_dist = self.dims.player_radius + self.dims.ball_radius + self.phys.kick_reach + torch.zeros_like(hands)  # (P,)
+        self.rsum = self.radius[:, None] + self.radius[None]  # contact distances
         self.opponents = self.team[:, None] != self.team[None]
         self.mates = (self.team[:, None] == self.team[None]) & ~torch.eye(P, dtype=torch.bool, device=self.dev)
         order = [[i] + [j for j in range(P) if self.team[j] == self.team[i] and j != i]
@@ -288,7 +289,7 @@ class BatchedMatch:
         further than a player is wide in one step and would pass through. It stops just inside contact, so _collide
         resolves the hit."""
         f = self.ball[:, None] - self.pos
-        reach = self.rsum[: self.P, self.P] * (1 - 1e-4)
+        reach = self._contact()[..., : self.P, self.P] * (1 - 1e-4)
         a = (step ** 2).sum(-1)[:, None]
         b = 2 * (f * step[:, None]).sum(-1)
         c = (f ** 2).sum(-1) - reach ** 2
@@ -299,11 +300,24 @@ class BatchedMatch:
         t = torch.where(inside, 0.0, t)
         return torch.where(hit, t, 1.0).min(1).values[:, None]
 
+    def _contact(self):
+        """Contact distances, (P+1, P+1) or with keeper hands (B, P+1, P+1): a keeper inside its own box blocks the
+        ball further out."""
+        if not self.rules["keeper_reach"]:
+            return self.rsum
+        x = torch.where(self.team == 0, self.pos[..., 0], self.L - self.pos[..., 0])
+        box = (x < self.box_depth) & ((self.pos[..., 1] - self.W / 2).abs() < self.box_half)
+        ext = self.hands * box
+        rs = self.rsum.expand(self.B, -1, -1).clone()
+        rs[:, : self.P, self.P] += ext
+        rs[:, self.P, : self.P] += ext
+        return rs
+
     def _collide(self):
         """Sequential pairwise disc collisions, row-major pair order, as in World._resolve_collisions."""
         pos = torch.cat([self.pos, self.ball[:, None]], 1)
         vel = torch.cat([self.vel, self.bvel[:, None]], 1)
-        ball, rsum, inv = self.P, self.rsum, self.inv_mass
+        ball, rsum, inv = self.P, self._contact(), self.inv_mass
         touched = torch.zeros(self.B, self.P + 1, dtype=torch.bool, device=self.dev)
         for _ in range(COLLISION_ITERATIONS):
             delta = pos[:, :, None] - pos[:, None]
@@ -311,7 +325,7 @@ class BatchedMatch:
             for i, j in self.pairs:
                 dx, dy = pos[:, i, 0] - pos[:, j, 0], pos[:, i, 1] - pos[:, j, 1]
                 dist = torch.hypot(dx, dy)
-                min_dist = rsum[i, j]
+                min_dist = rsum[..., i, j]
                 act = overlap[:, i, j] & (dist < min_dist)
                 ok = dist > 1e-8
                 safe = torch.where(ok, dist, 1.0)

@@ -129,17 +129,17 @@ def test_football_metrics_in_range():
     assert r["pass_ok"] <= r["pass_att"] and 0 <= r["full_power"] <= 1 and r["outs"] >= 0
 
 
-def test_keeper_reach_touches_a_shot_that_passes_beside_the_keeper():
+def test_keeper_hands_block_a_shot_beside_the_keeper_only_inside_the_box():
     touched = {}
-    for reach in (0.0, 1.0):
+    for reach, keeper_x in ((0.0, 1.0), (1.0, 1.0), (1.0, 13.0)):
         bm = _match({"keeper_reach": reach})
-        assert bm.kick_dist[bm.n] == bm.kick_dist[1] + reach and bm.rsum[bm.n, bm.P] == bm.rsum[1, bm.P] + reach
+        assert bm.kick_dist[bm.n] == bm.kick_dist[1]  # hands never reach further for a kick
         y = bm.W / 2
-        _place(bm, [bm.L - 10.0, y + 2.0], [20.0, 0.0], [[5.0, 5.0], [10.0, 10.0], [bm.L - 1.0, y], [50.0, 10.0]], toucher=0)
-        touched[reach] = False
+        _place(bm, [bm.L - keeper_x - 9.0, y + 2.0], [20.0, 0.0], [[5.0, 5.0], [10.0, 10.0], [bm.L - keeper_x, y], [50.0, 10.0]], toucher=0)
+        touched[reach, keeper_x] = False
         for _ in range(8):
-            touched[reach] |= bool(bm.step(_idle(bm))[4]["toucher"][0] == bm.n)
-    assert touched == {0.0: False, 1.0: True}
+            touched[reach, keeper_x] |= bool(bm.step(_idle(bm))[4]["toucher"][0] == bm.n)
+    assert touched == {(0.0, 1.0): False, (1.0, 1.0): True, (1.0, 13.0): False}
 
 
 def test_stamina_drains_with_effort_recovers_with_rest_and_slows_players():
