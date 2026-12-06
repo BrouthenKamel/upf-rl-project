@@ -21,7 +21,7 @@ import torch
 import torch.nn as nn
 
 from env.batched import BatchedMatch
-from gameai.batched_bots import scripted_team
+from marl.suite import bot
 from marl.gpu_eval import add_rule_args, play_games, random_team, rules_from, torch_team
 from marl.nets import MAX_PLAYERS, EntityAgent
 from marl.transfer import grow
@@ -207,6 +207,7 @@ def main(argv=None):
     base_shaping = bm.shaping.clone()
     D, P = bm.obs_dim, bm.P
     entity = args.arch == "entity"
+    assert not (entity and bm.rules["stamina"]), "the entity net reads the reference observation layout"
     din = D + (MAX_PLAYERS if entity else n)
     ids = torch.eye(n, MAX_PLAYERS if entity else n, device=dev)
     league = League(args, din, dev, bm)
@@ -386,7 +387,7 @@ def main(argv=None):
         if it % args.eval_every == 0:
             me = torch_team(checkpoint(main_l), dev)
             evals = {"random": play_games(me, random_team, n, games=64, device=dev, seed=1, rules=bm.rules)}
-            evals["scripted"] = play_games(me, scripted_team(bm), n, games=args.eval_games, device=dev, seed=2, rules=bm.rules,
+            evals["scripted"] = play_games(me, bot("scripted"), n, games=args.eval_games, device=dev, seed=2, rules=bm.rules,
                                            metrics=True)
             for opp, r in evals.items():
                 m.update({f"eval/{opp}_{k}": v for k, v in r.items()})

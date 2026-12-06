@@ -87,8 +87,12 @@ def add_rule_args(p):
     p.add_argument("--kick-noise", type=float, help="kick-angle noise std in rad at full power (rule variant)")
     p.add_argument("--kick-scale", type=float, help="kick impulse factor (rule variant)")
     p.add_argument("--out-of-bounds", action="store_true", default=None, help="throw-ins, corners and goal kicks instead of walls")
+    p.add_argument("--keeper-reach", type=float, help="extra contact and kick radius in m for the keepers (slots 0 and n)")
+    p.add_argument("--stamina", type=float, help="stamina strength (0 off, 1 default drain); adds an own-stamina observation")
+    p.add_argument("--trap", action="store_true", default=None, help="ball stops dead against a player (restitution 0)")
+    p.add_argument("--kick-lockout", type=float, help="seconds after a kick during which the other team cannot kick")
 
 
 def rules_from(args) -> dict:
-    keys = ("goal_width", "kick_noise", "kick_scale", "out_of_bounds")
+    keys = ("goal_width", "kick_noise", "kick_scale", "out_of_bounds", "keeper_reach", "stamina", "trap", "kick_lockout")
     return {k: getattr(args, k) for k in keys if getattr(args, k, None) is not None}

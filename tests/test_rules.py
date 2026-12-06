@@ -93,3 +93,65 @@ def test_football_metrics_in_range():
     r = play_games(bot("scripted"), random_team, 3, games=8, game_time=10.0, device="cpu", rules=OOB, metrics=True)
     assert 0 <= r["role_r2"] <= 1 and 0 <= r["guard"] <= 1 and 0 <= r["pass_success"] <= 1 and r["spread"] > 2
     assert r["pass_ok"] <= r["pass_att"] and 0 <= r["full_power"] <= 1 and r["outs"] >= 0
+
+
+def test_keeper_reach_touches_a_shot_that_passes_beside_the_keeper():
+    touched = {}
+    for reach in (0.0, 1.0):
+        bm = _match({"keeper_reach": reach})
+        assert bm.kick_dist[bm.n] == bm.kick_dist[1] + reach and bm.rsum[bm.n, bm.P] == bm.rsum[1, bm.P] + reach
+        y = bm.W / 2
+        _place(bm, [bm.L - 10.0, y + 2.0], [20.0, 0.0], [[5.0, 5.0], [10.0, 10.0], [bm.L - 1.0, y], [50.0, 10.0]], toucher=0)
+        touched[reach] = False
+        for _ in range(8):
+            touched[reach] |= bool(bm.step(_idle(bm))[4]["toucher"][0] == bm.n)
+    assert touched == {0.0: False, 1.0: True}
+
+
+def test_stamina_drains_with_effort_recovers_with_rest_and_slows_players():
+    bm = _match({"stamina": 1.0})
+    assert bm.obs_dim == bm.base_obs_dim + 1 and bm.observe().shape[-1] == bm.obs_dim
+    run = _idle(bm)
+    run[..., 0] = 1.0
+    bm.set_state(0, torch.tensor([[2.0, 5.0], [2.0, 15.0], [2.0, 25.0], [2.0, 35.0]], dtype=torch.float64),
+                 torch.zeros(4, dtype=torch.float64), torch.tensor([30.0, 20.0], dtype=torch.float64))
+    speeds = []
+    for _ in range(120):  # a straight run along the pitch
+        bm.step(run)
+        speeds.append(bm.vel.norm(dim=-1).max().item())
+    assert bm.stam.max() < 0.8 and speeds[-1] < 0.9 * max(speeds)
+    low = bm.stam.clone()
+    for _ in range(200):
+        bm.step(_idle(bm))
+    assert (bm.stam > low).all() and bm.observe()[0, 0, -1] == bm.stam[0, 0]
+
+
+def test_trap_removes_the_bounce_off_a_player():
+    out = {}
+    for trap in (False, True):
+        bm = _match({"trap": trap})
+        _place(bm, [20.0, 20.0], [-5.0, 0.0], [[16.0, 20.0], [5.0, 5.0], [50.0, 5.0], [55.0, 5.0]], toucher=-1)
+        for _ in range(8):
+            bm.step(_idle(bm))
+        out[trap] = (bm.ball[0, 0] - bm.pos[0, 0, 0]).item()
+    assert out[True] < out[False]
+
+
+def test_kick_lockout_blocks_the_other_team_after_a_kick():
+    bm = _match({"kick_lockout": 1.0})
+    _place(bm, [20.0, 20.0], [0.0, 0.0], [[19.0, 20.0], [5.0, 5.0], [21.0, 20.0], [55.0, 5.0]], toucher=-1)
+    bm.time[:] = 5.0
+    bm.last_kick[0, 0] = 4.9
+    can = bm.can_kick()[0]
+    assert not can[2] and can[0] is not None
+    bm.time[:] = 6.2
+    assert bm.can_kick()[0, 2]
+
+
+def test_bots_ignore_the_stamina_feature():
+    bm = BatchedMatch(3, 4, "cpu", rules={"stamina": 1.0})
+    obs = bm.reset()
+    ref = BatchedMatch(3, 4, "cpu")
+    torch.manual_seed(0)
+    a = BOTS["scripted"](bm)(obs[:, :3])
+    assert a.shape == (4, 3, 5) and torch.isfinite(a).all()

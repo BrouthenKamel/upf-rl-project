@@ -87,7 +87,8 @@ def test_terminate_on_goal_resets_and_reports_final_observation():
     assert float(bm.time[0]) == 0.0 and info["final_obs"][0, 0, -1] < 1.0 and obs[0, 0, -1] == 1.0  # time left
 
 
-@pytest.mark.parametrize("rules", [{}, {"out_of_bounds": True, "goal_width": 6.0}])
+@pytest.mark.parametrize("rules", [{}, {"out_of_bounds": True, "goal_width": 6.0},
+                                   {"out_of_bounds": True, "goal_width": 8.0, "keeper_reach": 1.0, "stamina": 1.0, "trap": True, "kick_lockout": 0.5}])
 def test_cuda_graph_step_matches_eager(rules):
     if not torch.cuda.is_available():
         pytest.skip("no GPU")

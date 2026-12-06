@@ -18,8 +18,14 @@ REWARDS = {"goal": 10.0, "ball_proximity": 1.0, "ball_progress": 5.0, "spacing":
 # Rule variants (defaults = the reference env). goal_width in m (None: reference); kick_noise: kick-angle std in rad at
 # full power, scaling with power; kick_scale: kick impulse factor; out_of_bounds: the ball leaves over touchlines and
 # goal lines (throw-in, corner, goal kick for the team that did not touch it last; the other team is pushed back to
-# set_distance) instead of bouncing off walls.
-RULES = {"goal_width": None, "kick_noise": 0.0, "kick_scale": 1.0, "out_of_bounds": False, "set_distance": 5.0}
+# set_distance) instead of bouncing off walls. keeper_reach: extra contact and kick radius (m) for slots 0 and n
+# ("hands"). stamina: strength s in (0, 1]; speed and acceleration scale 0.5 + 0.5 stamina, effort drains it and rest
+# restores it (rates 0.05 s and 0.025 s per second), adds an own-stamina observation as the last feature (so bots and
+# the entity net, which read the reference layout, are not compatible with it). trap: the ball loses its speed
+# relative to a player on contact (receiving needs no kick). kick_lockout: seconds after a kick during which the other
+# team cannot kick.
+RULES = {"goal_width": None, "kick_noise": 0.0, "kick_scale": 1.0, "out_of_bounds": False, "set_distance": 5.0,
+         "keeper_reach": 0.0, "stamina": 0.0, "trap": False, "kick_lockout": 0.0}
 
 
 def wrap(a):
@@ -45,13 +51,20 @@ class BatchedMatch:
         self.goal_lo = (self.W - self.goal_width) / 2
         self.goal_hi = self.goal_lo + self.goal_width
         self.diag = math.hypot(self.L, self.W)
-        self.obs_dim = PLAYER_FEATURES * self.P + EXTRA_FEATURES
+        self.base_obs_dim = PLAYER_FEATURES * self.P + EXTRA_FEATURES
+        self.obs_dim = self.base_obs_dim + (self.rules["stamina"] > 0)
+        self.e_ball = 0.0 if self.rules["trap"] else self.phys.restitution_player_ball
 
         P, t = self.P, lambda x, **k: torch.as_tensor(x, device=self.dev, **k)
         self.team = t(np.repeat([0, 1], team_size))
         self.radius = t([self.dims.player_radius] * P + [self.dims.ball_radius], dtype=dtype)
         self.inv_mass = t([1 / self.phys.player_mass] * P + [1 / self.phys.ball_mass], dtype=dtype)
-        self.kick_dist = self.dims.player_radius + self.dims.ball_radius + self.phys.kick_reach
+        hands = t([self.rules["keeper_reach"] if i % team_size == 0 else 0.0 for i in range(P)], dtype=dtype)  # keepers: slot 0
+        self.kick_dist = self.dims.player_radius + self.dims.ball_radius + self.phys.kick_reach + hands  # (P,)
+        self.rsum = self.radius[:, None] + self.radius[None]  # contact distances; keepers reach further for the ball
+        self.rsum[:P, P] += hands
+        self.rsum[P, :P] += hands
+        self.opponents = self.team[:, None] != self.team[None]
         self.mates = (self.team[:, None] == self.team[None]) & ~torch.eye(P, dtype=torch.bool, device=self.dev)
         order = [[i] + [j for j in range(P) if self.team[j] == self.team[i] and j != i]
                  + [j for j in range(P) if self.team[j] != self.team[i]] for i in range(P)]
@@ -78,11 +91,12 @@ class BatchedMatch:
         self.passes, self.turnovers = (torch.zeros(B, 2, dtype=torch.long, device=self.dev) for _ in range(2))
         self.length = torch.zeros(B, dtype=torch.long, device=self.dev)
         self.outs = torch.zeros(B, dtype=torch.long, device=self.dev)
+        self.stam = torch.ones(B, P, device=self.dev, dtype=dtype)
 
     # --- game flow (sync-free and fixed-shape, so a step can be captured in a CUDA graph) ---
 
     STATE = ("pos", "vel", "ori", "ang", "ball", "bvel", "last_kick", "time", "score", "toucher", "potential",
-             "_stat_last", "passes", "turnovers", "length", "outs")
+             "_stat_last", "passes", "turnovers", "length", "outs", "stam")
 
     def _in_place(self, fn, *args):
         """Run fn, then write the new state into the persistent buffers (a captured graph reads fixed addresses)."""
@@ -104,6 +118,7 @@ class BatchedMatch:
         self._stat_last = torch.where(m, -1, self._stat_last)
         self.length = torch.where(m, 0, self.length)
         self.outs = torch.where(m, 0, self.outs)
+        self.stam = torch.where(m[:, None], 1.0, self.stam)
         self._restart(m, self.p_random)  # a game starts from a kickoff or a random state; goals restart at kickoff
 
     def _restart(self, m, p_random=0.0, rebase=True):
@@ -130,6 +145,7 @@ class BatchedMatch:
         self.vel[idx], self.ang[idx] = 0.0, 0.0
         self.bvel[idx] = 0.0 if ball_vel is None else ball_vel
         self.last_kick[idx] = -math.inf
+        self.stam[idx] = 1.0
         self.toucher[idx] = -1
         self.potential[idx] = self._potentials()[idx]
 
@@ -207,7 +223,11 @@ class BatchedMatch:
 
     def can_kick(self):
         d = self.pos - self.ball[:, None]
-        return ((d ** 2).sum(-1) <= self.kick_dist ** 2) & (self.time[:, None] - self.last_kick >= self.phys.kick_cooldown)
+        ok = ((d ** 2).sum(-1) <= self.kick_dist ** 2) & (self.time[:, None] - self.last_kick >= self.phys.kick_cooldown)
+        if self.rules["kick_lockout"] > 0:
+            other = torch.where(self.opponents[None], self.last_kick[:, None, :], -math.inf).max(-1).values  # (B, P)
+            ok = ok & (self.time[:, None] - other >= self.rules["kick_lockout"])
+        return ok
 
     def _kick(self, power, angle):
         power = power.clamp(0, 1)
@@ -224,16 +244,18 @@ class BatchedMatch:
         return torch.where(any_k, torch.where(kicking, power, -1.0).argmax(1), -1)
 
     def _move_players(self, forward, lateral, turn):
-        p, dt = self.phys, self.dt
-        forward = forward * torch.where(forward > 0, 1.0, p.player_back_ratio) * p.player_max_acceleration
-        lateral = lateral * p.player_side_ratio * p.player_max_acceleration
+        p, dt, stamina = self.phys, self.dt, self.rules["stamina"]
+        f = 0.5 + 0.5 * self.stam if stamina else 1.0
+        acc, vmax = p.player_max_acceleration * f, p.player_max_speed * f
+        forward = forward * torch.where(forward > 0, 1.0, p.player_back_ratio) * acc
+        lateral = lateral * p.player_side_ratio * acc
         cos, sin = self.ori.cos(), self.ori.sin()
         vx = self.vel[..., 0] + dt * (cos * forward - sin * lateral)
         vy = self.vel[..., 1] + dt * (sin * forward + cos * lateral)
         self.ang = (self.ang + dt * turn * p.player_max_angular_acceleration).clamp(-p.player_max_angular_speed, p.player_max_angular_speed)
         v_fwd, v_lat = cos * vx + sin * vy, -sin * vx + cos * vy
-        cap_fwd = torch.where(v_fwd >= 0, 1.0, p.player_back_ratio).to(self.dt_) * p.player_max_speed  # scalar where() is float32
-        excess = (v_fwd / cap_fwd) ** 2 + (v_lat / (p.player_side_ratio * p.player_max_speed)) ** 2
+        cap_fwd = torch.where(v_fwd >= 0, 1.0, p.player_back_ratio).to(self.dt_) * vmax  # scalar where() is float32
+        excess = (v_fwd / cap_fwd) ** 2 + (v_lat / (p.player_side_ratio * vmax)) ** 2
         scale = excess.clamp(min=1.0).sqrt()
         ratio = dt / REFERENCE_DT
         vel = torch.stack([vx, vy], -1) / scale[..., None] * p.player_friction_factor ** ratio
@@ -242,6 +264,9 @@ class BatchedMatch:
         self.ang = torch.where(self.ang.abs() < VELOCITY_EPS, 0.0, self.ang)
         self.pos = self.pos + dt * self.vel
         self.ori = wrap(self.ori + dt * self.ang)
+        if stamina:
+            u = self.vel.norm(dim=-1) / p.player_max_speed
+            self.stam = (self.stam + dt * stamina * (0.025 * (1 - u).clamp(min=0) ** 2 - 0.05 * u ** 2)).clamp(0.0, 1.0)
 
     def _move_ball(self):
         v = self.bvel * self.phys.ball_friction_factor ** (self.dt / REFERENCE_DT)
@@ -254,15 +279,15 @@ class BatchedMatch:
         """Sequential pairwise disc collisions, row-major pair order, as in World._resolve_collisions."""
         pos = torch.cat([self.pos, self.ball[:, None]], 1)
         vel = torch.cat([self.vel, self.bvel[:, None]], 1)
-        ball, rad, inv = self.P, self.radius, self.inv_mass
+        ball, rsum, inv = self.P, self.rsum, self.inv_mass
         touched = torch.zeros(self.B, self.P + 1, dtype=torch.bool, device=self.dev)
         for _ in range(COLLISION_ITERATIONS):
             delta = pos[:, :, None] - pos[:, None]
-            overlap = (delta ** 2).sum(-1) < (rad[:, None] + rad[None]) ** 2
+            overlap = (delta ** 2).sum(-1) < rsum ** 2
             for i, j in self.pairs:
                 dx, dy = pos[:, i, 0] - pos[:, j, 0], pos[:, i, 1] - pos[:, j, 1]
                 dist = torch.hypot(dx, dy)
-                min_dist = rad[i] + rad[j]
+                min_dist = rsum[i, j]
                 act = overlap[:, i, j] & (dist < min_dist)
                 ok = dist > 1e-8
                 safe = torch.where(ok, dist, 1.0)
@@ -272,7 +297,7 @@ class BatchedMatch:
                 pos[:, i] += corr * inv[i]
                 pos[:, j] -= corr * inv[j]
                 closing = ((vel[:, i] - vel[:, j]) * normal).sum(-1)
-                e = self.phys.restitution_player_ball if j == ball else self.phys.restitution_player_player
+                e = self.e_ball if j == ball else self.phys.restitution_player_player
                 imp = (-(1 + e) * closing / inv_sum * (act & (closing < 0)))[:, None] * normal
                 vel[:, i] += imp * inv[i]
                 vel[:, j] -= imp * inv[j]
@@ -391,4 +416,7 @@ class BatchedMatch:
         extras = torch.stack([*ego(ball[..., 0], ball[..., 1]), (cos * rvx + sin * rvy) / vmax, (-sin * rvx + cos * rvy) / vmax,
                               *ego(self.L, self.W / 2), *ego(0.0, self.W / 2), self.can_kick().to(self.dt_),
                               (1.0 - self.time / self.max_time)[:, None].expand(B, P)], -1)
-        return torch.cat([players.flatten(2), ball * (2 / size) - 1, bvel / vmax, extras], -1).clamp(-1, 1)
+        out = [players.flatten(2), ball * (2 / size) - 1, bvel / vmax, extras]
+        if self.rules["stamina"]:
+            out.append(self.stam[..., None])
+        return torch.cat(out, -1).clamp(-1, 1)

@@ -153,4 +153,13 @@ def passer_team(bm, shoot_range=0.45, pass_power=0.6, dribble_power=0.35):
     return policy
 
 
-BOTS = {"scripted": scripted_team, "rusher": rusher_team, "wall": wall_team, "passer": passer_team}
+def _reference_obs(factory):
+    """Bots read the reference observation layout from the end: drop features appended by rule variants (stamina)."""
+    def build(bm, **knobs):
+        policy = factory(bm, **knobs)
+        return policy if bm.obs_dim == bm.base_obs_dim else (lambda obs: policy(obs[..., : bm.base_obs_dim]))
+    return build
+
+
+BOTS = {name: _reference_obs(f) for name, f in
+        {"scripted": scripted_team, "rusher": rusher_team, "wall": wall_team, "passer": passer_team}.items()}
