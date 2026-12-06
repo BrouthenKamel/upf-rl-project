@@ -1,0 +1,134 @@
+# Teaching football to RL agents with a curriculum
+
+The next research step after the league self-play work in `research_plan.md`, `behaviour_analysis.md` and `env_realism.md`.
+
+## Where we are
+
+### The behaviour problem
+League PPO self-play (`marl/train.py`) settles on swarming the ball and shooting from range, then stops improving. These are the results of the q8 queue: 3v3, 100M steps, one seed, scored with `marl.suite` against held-out opponents.
+
+| Arm | Suite score | vs scripted | Spread (m) | Role R² | Keeper guard | Passes ≥5 m completed |
+|---|---|---|---|---|---|---|
+| v2: 6 m goal, out-of-bounds | **0.57** | 0.50 | 3.5 | 0.02 | 0.00 | 27% |
+| v3: 8 m goal, out-of-bounds, keeper hands, stamina | 0.31 | 0.07 | 5.0 | 0.04 | 0.00 | 41% |
+| v3 + bots in pool | 0.41 | 0.31 | 8.9 | 0.19 | 0.00 | 39% |
+| v3 + bots + trap | 0.44 | 0.29 | 8.9 | 0.23 | 0.01 | 31% |
+| v3 + min log-std −3 | 0.41 | 0.22 | 6.9 | 0.11 | 0.00 | 38% |
+
+- **Changing the rules alone does not produce football.** Under v3, organised bots beat the rusher about 80% of the time, so the rules do make football the better strategy. Learners still do not find it in 100M steps.
+- **Bots in the pool spread the team out and give it some roles.** They are the only lever so far that does. Bots are opponents that punish swarming.
+- **No arm learns a goalkeeper or reliable passing.**
+- **Video:** `docs/media/v3bots_vs_scripted_3v3.mp4` (made with the old physics).
+
+### The hypothesis
+Football is a sparse, narrow region of joint-policy space. Its coordination only pays off when teammates do it too. Self-play is an implicit curriculum that follows whatever opponent weakness is easiest to exploit, not the skills that build into football.
+
+### Env status: ready for large training
+These changes landed in commits `eded7f3` and `e7326c0`. All 102 tests pass.
+
+- **Swept ball collisions** in `env/batched.py` (`_sweep`) and in `env/engine.py`. The ball no longer passes through players: tunnelling dropped from 0.22% of steps to 0.006%. A ball driven into a player it is already touching stops instead of passing through. Goals in crowds drop, which is realistic.
+- **Real set pieces** (`out_of_bounds`; `_out_of_bounds`, `_hold`, `_push`):
+  - The ball restarts 3 m inside the line. The restarting team's nearest player is placed behind it, facing in.
+  - The other team is held `set_distance` (5 m) away until the restart is played or `restart_hold` (3 s) passes.
+  - A set-piece observation is appended: +1 ours, −1 theirs, 0 in open play. It comes after the reference features and before stamina.
+- **Keeper hands** (`keeper_reach`, `_contact`): a passive block only, active only while the keeper is inside its own penalty area (`dims.penalty_area_*`). Kick reach is unchanged.
+- **Kickoff** (`env.environment.kickoff_positions`): team 1 mirrors team 0, and each keeper (slot 0) starts in front of its own goal.
+- **Smaller fixes:** the kick cooldown now counts whole steps, and `set_state` clears the clock and stats.
+- **Audit:** observation and action mirroring, zero-sum goals, shaping telescoping and truncation bootstrapping were all verified numerically.
+- **Effect on bots (v3):** scripted, passer and wall beat the rusher 0.81, 0.77 and 0.76 (were 0.78, 0.77, 0.67).
+- **Video:** `docs/media/set_pieces_3v3.mp4`, recorded with the game renderer.
+
+Breaking change: checkpoints trained with out-of-bounds rules before `eded7f3` have a different observation size. The q8 runs must be retrained.
+
+Known minor issues, left on purpose:
+- About 7% of random starts overlap for one step.
+- When both teams touch the ball in the same step, the last-toucher credit goes to team 0.
+- The pygame renderer draws the default goal width. Scripts override `env.dimensions` instead.
+
+## The idea: a co-evolving curriculum over scenarios and rules
+A **task** is a pair (scenario, rules):
+
+- **Scenario:** a start state placed with `BatchedMatch.set_state`, such as a 1v0 run at goal, a 2v1 counter, a 3v2 overload, a keeper facing a shot, build-up from the back under pressure, throw-ins and corners, the full kickoff, or a random start.
+- **Rules:** a point in the `env.batched.RULES` space: goal width, keeper hands, stamina, out-of-bounds, trap, kick noise.
+
+A **teacher** samples tasks for the league learners by **learning progress**: |fast EMA − slow EMA| of each task's return, as in ALP-GMM, PLR and ACCEL. It adds **target anchoring**: the share of full-game tasks (`p_target`) rises with the learner's full-game score against the pool.
+
+What is new:
+1. Prior unsupervised environment design varies layouts or physics for one agent. This varies the **rules of a multi-agent game**, and rule changes change which strategies are equilibria, not only how hard the task is.
+2. An optional **behaviour-transfer term** credits a task with the gain it brings to football metrics (spread, role R², guard, completed passes) in the full game. The curriculum targets *how* the team plays, not only whether it wins.
+3. Scenarios and rules co-evolve **inside league self-play**, where opponents also change. Google Research Football's academy scenarios, by contrast, were fixed and trained in isolation.
+
+Generality: the method only needs `reset_to(state)`, rule or physics parameters, and a few behaviour probes. Google Research Football, MuJoCo soccer and other sports simulators expose all three, and no demonstrations are needed.
+
+## Hypotheses
+- **H1:** The scenario curriculum gets keeper guard above 0.3 and over 60% completion on passes of 5 m or more. The league baseline has about 0 guard.
+- **H2:** Annealing the rules (v3 rules that favour football → target rules) beats training on the target rules directly, in both suite score and football metrics.
+- **H3:** The learning-progress teacher beats uniform task sampling and a hand-ordered curriculum.
+- **H4:** The behaviour-transfer term improves football metrics at the same suite score.
+
+## Plan
+
+### Phase A: scenario library
+New file `env/scenarios.py` with one function per scenario: `name(bm, idx, gen) -> (pos, ori, ball, ball_vel)`, fed to `set_state`. Each is randomized and fixed-shape.
+
+Scenarios: `kickoff`, `counter_2v1`, `overload_3v2`, `keeper_shot`, `build_up`, `throw_in` and `corner` (reuse the `_out_of_bounds` placement), and `random`.
+
+A scenario ends on a goal, when possession is lost past halfway, or after a short time cap.
+
+Tests go in `tests/test_scenarios.py`: shapes, everything inside the pitch, no overlaps, CUDA-graph capture.
+
+### Phase B: teacher (`marl/curriculum.py`) and per-env tasks
+- Each task keeps return EMAs. Sampling is a softmax over learning progress, mixed with ε-uniform sampling and with the full game at rate `p_target`.
+- **The one env refactor:** per-env rules, so the rule entries become `(B,)` tensors and stay fixed-shape. Fallback: change rules per block of envs (training already uses 32 blocks).
+- In `marl/train.py`, `teacher.assign(env_idx)` runs at each auto-reset.
+- Log the task distribution over time. This is a paper figure.
+- Optional H4 credit: a bandit over the change in full-game football metrics per sampled task.
+
+### Phase B': learning aids found by the env audit (ablate each)
+1. Relative features: teammate and opponent positions in the player's own frame. Also kick-cooldown time remaining (instead of a yes/no flag) and rule flags.
+2. A keeper potential: positioning between ball and goal. Today keepers are rewarded for chasing the ball through the team-minimum proximity term.
+3. Sparse event rewards: winning the ball, completing a pass, a shot on target. Anneal `ball_progress`. Keep `--shaping-gamma` at 1.0: 0.995 collapsed training, with teams that never kick.
+4. Rule domain randomization per block.
+5. Privileged critic inputs: opponent stamina and cooldowns.
+
+### Phase C: experiments
+Setup for every arm:
+- 3v3 league with bots in the pool (`--bots rusher,wall,passer --p-bot 0.1`), 3 seeds.
+- Evaluation always on the **target** rules: `marl.suite` plus football metrics.
+
+| Arm | What changes | Tests |
+|---|---|---|
+| B0 | Baseline: target rules only | — |
+| S-uni | Scenarios, uniform sampling | H1 |
+| S-hand | Scenarios, hand-ordered schedule | H3 |
+| S-LP | Scenarios, learning-progress teacher | H1, H3 |
+| R-anneal | Rule annealing only | H2 |
+| SR-LP | Scenarios and rules, learning-progress teacher (the main method) | — |
+| SR-LP+B | Main method plus the behaviour-transfer term | H4 |
+
+That is 21 runs at about 12 minutes per 100M steps, roughly 4.5 GPU hours. Next step after this: 5v5, grown with `--init`.
+
+### Phase D: write-up
+Method, results, the task-distribution figure and before/after videos go in this file and in `docs/paper/`.
+
+## Verification
+- `pytest tests/` passes, including the scenario tests and per-env rules under CUDA-graph capture.
+- Smoke tests of about 10 minutes each:
+  - On `keeper_shot`, the save rate rises.
+  - On `counter_2v1`, completed passes rise.
+- The Phase C table reports the mean ± SE over 3 seeds. A claim needs non-overlapping 95% CIs on suite score or a football metric.
+
+## Risks
+- **Scenario overfitting:** the agent plays scenarios well but the full game badly. `p_target` and target-rule evaluation guard against it.
+- **Per-env rules slow the CUDA graph.** Fall back to per-block rules.
+- **Noisy learning-progress signal with sparse goals.** Mitigation: shaped scenario returns and EMAs.
+- **Fewer goals since the swept-collision fix:** sparser reward. Mitigation: event rewards (Phase B' item 3).
+
+## Operating notes
+- **GPU:** run ONE training at a time. Each run uses about 4.5 GB, the laptop 4070 has 8 GB, and two runs together stall. One run reaches 120–175k steps/s.
+- **Queue pattern:** see `runs/_logs/queue8.sh`. It runs `marl.train` for each arm, then `marl.suite --ckpt runs/marl/<name>/model.pt`. Logs go to `runs/_logs/<name>.log`.
+- **Rule flags** (`marl.gpu_eval.add_rule_args`): `--goal-width --kick-noise --kick-scale --out-of-bounds --keeper-reach --stamina --trap --kick-lockout`.
+  - v2 = `--goal-width 6 --out-of-bounds`
+  - v3 = `--goal-width 8 --out-of-bounds --keeper-reach 1 --stamina 1`
+- **Bots** read the reference observation layout. `gameai.batched_bots._reference_obs` strips the appended features. The entity net does not support stamina.
+- **Killing jobs:** kill training processes by PID. `pkill -f` with a pattern matching the command line also kills the calling shell.
