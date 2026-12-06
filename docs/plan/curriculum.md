@@ -149,6 +149,7 @@ Setup:
 | **N2 mirror-symmetric MLP** | 0.33 | .00 / .34 | .00 / .35 | **33.0** | .73 | **.68** | **.46** | 1.4 |
 | N3 entity + features | 0.15 | .00 / .70 | .00 / .96 | 13.6 | .66 | .40 | .18 | 0.5 |
 | N4 grid CNN | 0.00 | .00 / .99 | .00 / 2.82 | 13.4 | .48 | .40 | .11 | 0.3 |
+| **R5 = R3 + mirror** (follow-up) | 0.46 | .01 / .09 | .01 / .09 | **36.3** | **1.00** | **.82** | .22 | 0.9 |
 
 Readings:
 - **Nobody beats the scripted team.** Every arm scores at most 0.05 goals per game against it. The gains are all defensive, so the curriculum's attacking scenarios (break-aways, 2v1, shooting) are the gap to close.
@@ -163,4 +164,4 @@ Readings:
 **Baseline for the curriculum:**
 - v3 rules + bots.
 - `--mirror --keeper-shaping 1 --spacing 1`. The pass reward stays optional, because only the combination helped.
-- Arch: MLP, no features. Before relying on the combination, check R3 + mirror and run 2 more seeds.
+- Arch: MLP, no features. R3 + mirror (R5) is confirmed: it keeps R3's strength (0.46) with the best shape so far (36 m spread, role R² .82). Run 2 more seeds before relying on it.
