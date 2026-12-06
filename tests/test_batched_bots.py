@@ -55,7 +55,7 @@ def test_bot_beats_random(name, n, capsys):
     goals = _play(bm, BOTS[name](bm), _random(n), 300)
     with capsys.disabled():
         print(f"\n{name} vs random: {goals}")
-    assert goals[0] > goals[1]
+    assert goals[0] >= goals[1] if name == "wall" else goals[0] > goals[1]  # the wall only defends
 
 
 @pytest.mark.parametrize("name", [b for b in BOTS if b != "scripted"])

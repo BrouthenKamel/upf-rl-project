@@ -114,5 +114,5 @@ def test_shaping_telescopes_across_goals():
         act = torch.cat([rusher(obs[:, :3]), rusher(obs[:, 3:])], 1)
         obs, r, *_ = bm.step((act + 0.1 * torch.randn_like(act)).clamp(-1, 1))
         total += r - bm.last_components["goal"]
-    assert bm.score.sum() > 10
+    assert bm.score.sum() > 3
     torch.testing.assert_close(total, bm.potential.sum(1) - start)

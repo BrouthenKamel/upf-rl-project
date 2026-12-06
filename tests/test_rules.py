@@ -26,14 +26,37 @@ def _idle(bm):
     return torch.zeros(bm.B, bm.P, 5, dtype=torch.float64)
 
 
-def test_throw_in_stops_ball_on_the_line_and_pushes_the_offending_team_back():
+def test_throw_in_places_a_taker_behind_the_ball_and_holds_the_other_team_back():
     bm = _match(OOB)
-    _place(bm, [30.0, bm.W - 0.3], [0.0, 10.0], [[30.0, bm.W - 2.0], [10.0, 10.0], [32.0, bm.W - 3.0], [50.0, 10.0]], toucher=0)
+    _place(bm, [30.0, bm.W - 0.3], [0.0, 10.0], [[30.0, bm.W - 2.0], [10.0, 10.0], [32.0, bm.W - 6.0], [50.0, 10.0]], toucher=0)
     bm.step(_idle(bm))
-    assert bm.outs[0] == 1 and bm.bvel.abs().max() == 0
-    assert 0 < bm.ball[0, 1] < bm.W and abs(bm.ball[0, 0] - 30.0) < 0.5
+    assert bm.outs[0] == 1 and bm.bvel.abs().max() == 0 and bm.restart[0] == 1
+    assert abs(bm.ball[0, 0] - 30.0) < 1e-6 and abs(bm.ball[0, 1] - (bm.W - 3.0)) < 1e-6
     d = (bm.pos[0] - bm.ball[0]).norm(dim=-1)
-    assert d[0] >= bm.rules["set_distance"] - 1.1 and d[2] < 4.0  # team 0 touched it last; team 1 may stay close
+    assert d[2] < bm.kick_dist[2] and abs(bm.ori[0, 2] + math.pi / 2) < 1e-6 and bm.can_kick()[0, 2]  # behind it, facing in
+    assert d[0] >= bm.rules["set_distance"] - 1e-6
+    obs = bm.observe()[0, :, -1]
+    assert obs.tolist() == [-1.0, -1.0, 1.0, 1.0]
+    act = _idle(bm)
+    act[0, 0, 0] = 1.0  # team 0 runs at the ball: still held back
+    for _ in range(10):
+        bm.step(act)
+    assert (bm.pos[0, 0] - bm.ball[0]).norm() >= bm.rules["set_distance"] - 1e-6 and bm.restart[0] == 1
+
+
+def test_set_piece_ends_when_taken_or_after_the_hold():
+    bm = _match(OOB)
+    _place(bm, [30.0, bm.W - 0.3], [0.0, 10.0], [[30.0, bm.W - 2.0], [10.0, 10.0], [32.0, bm.W - 6.0], [50.0, 10.0]], toucher=0)
+    bm.step(_idle(bm))
+    act = _idle(bm)
+    act[0, 2, 3] = 1.0
+    bm.step(act)
+    assert bm.restart[0] == -1 and bm.toucher[0] == 2 and bm.bvel[0].norm() > 1
+    bm = _match(OOB)
+    _place(bm, [30.0, bm.W - 0.3], [0.0, 10.0], [[30.0, bm.W - 2.0], [10.0, 10.0], [32.0, bm.W - 6.0], [50.0, 10.0]], toucher=0)
+    for _ in range(round(bm.rules["restart_hold"] / bm.dt) + 1):
+        bm.step(_idle(bm))
+    assert bm.restart[0] == -1 and bm.observe()[0, :, -1].abs().sum() == 0
 
 
 def test_goal_line_gives_corner_to_attackers_and_goal_kick_to_defenders():
@@ -41,8 +64,19 @@ def test_goal_line_gives_corner_to_attackers_and_goal_kick_to_defenders():
         bm = _match(OOB)
         _place(bm, [0.3, 3.0], [-10.0, 0.0], [[5.0, 5.0], [20.0, 20.0], [8.0, 8.0], [40.0, 20.0]], toucher=toucher)
         bm.step(_idle(bm))
-        x = float(bm.ball[0, 0])
-        assert bm.score.sum() == 0 and (x < 1.0 if corner else abs(x - 0.1 * bm.L) < 1e-6)
+        x, y = float(bm.ball[0, 0]), float(bm.ball[0, 1])
+        assert bm.score.sum() == 0 and bm.restart[0] == (1 if corner else 0)
+        assert (x, y) == ((3.0, 3.0) if corner else (0.1 * bm.L, bm.W / 2))
+        taker = 2 if corner else 0
+        assert (bm.pos[0, taker] - bm.ball[0]).norm() < bm.kick_dist[taker]
+
+
+def test_a_fast_ball_cannot_pass_through_a_player():
+    for rules in ({}, OOB):
+        bm = _match(rules)
+        _place(bm, [20.0, 20.0], [bm.phys.ball_max_speed, 0.0], [[22.5, 20.0], [5.0, 5.0], [50.0, 5.0], [50.0, 35.0]], toucher=-1)
+        bm.step(_idle(bm))
+        assert bm.ball[0, 0] < bm.pos[0, 0, 0] and bm.bvel[0, 0] < bm.phys.ball_max_speed / 2 and bm.toucher[0] == 0
 
 
 def test_walls_bounce_without_out_of_bounds():

@@ -355,13 +355,23 @@ class FootballEnv(ParallelEnv):
         disc(ox + w.ball_pos[0] * s, oy + w.ball_pos[1] * s, d.ball_radius * s, C.YELLOW)
 
 
+def kickoff_positions(sizes, L: float, W: float) -> np.ndarray:
+    """(sum(sizes), 2) kickoff spots for teams of the given sizes; team 1 mirrors team 0. In a team of 2+ slot 0 (the
+    keeper) stands in front of its goal and the others line up 3 m apart at a quarter of the pitch."""
+    def side(n):
+        x, y = np.full(n, 0.25 * L), W / 2 + (np.arange(n) - (n - 1) / 2) * 3.0
+        if n > 1:
+            x[0], y[0] = 0.06 * L, W / 2
+            y[1:] = W / 2 + (np.arange(n - 1) - (n - 2) / 2) * 3.0
+        return np.stack([x, y], 1)
+    return np.concatenate([side(n) if t == 0 else np.array([L, W]) - side(n) for t, n in enumerate(sizes)])
+
+
 def spawn_kickoff(rng: np.random.Generator, env: FootballEnv):
-    w, n = env.world, env.team_size
-    offsets = (np.arange(n) - (n - 1) / 2) * 3.0
-    xs = np.where(env.teams == 0, 0.25 * w.L, 0.75 * w.L)
-    ys = w.W / 2 + np.tile(offsets, len(env.teams) // n)
+    w = env.world
+    pos = kickoff_positions(np.bincount(env.teams), w.L, w.W)
     ori = np.where(env.teams == 0, 0.0, np.pi)
-    return np.stack([xs, ys], 1), ori, np.array([w.L / 2, w.W / 2]), np.zeros(2)
+    return pos, ori, np.array([w.L / 2, w.W / 2]), np.zeros(2)
 
 
 def spawn_random(rng: np.random.Generator, env: FootballEnv):
