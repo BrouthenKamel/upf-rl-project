@@ -189,3 +189,47 @@ def test_bots_ignore_the_stamina_feature():
     torch.manual_seed(0)
     a = BOTS["scripted"](bm)(obs[:, :3])
     assert a.shape == (4, 3, 5) and torch.isfinite(a).all()
+
+
+def test_pass_reward_pays_the_passing_team_for_a_completed_5m_pass():
+    bm = BatchedMatch(2, 1, "cpu", dtype=torch.float64, max_game_time=60.0, terminate_on_goal=False, p_random=0.0,
+                      reward_weights={"pass": 1.0})
+    bm.reset()
+    _place(bm, [20.0, 20.0], [0.0, 0.0], [[18.4, 20.0], [32.0, 20.0], [5.0, 5.0], [50.0, 35.0]], toucher=-1)
+    act = _idle(bm)
+    act[0, 0, 3] = 1.0  # player 0 kicks along +x to player 1
+    bm.step(act)
+    paid = torch.zeros(4, dtype=torch.float64)
+    for _ in range(15):
+        bm.step(_idle(bm))
+        paid += bm.last_components.get("pass_", torch.zeros(1, 4))[0]
+    assert paid.tolist() == [1.0, 1.0, 0.0, 0.0]
+
+
+def test_keeper_potential_pulls_the_keeper_home():
+    bm = BatchedMatch(3, 1, "cpu", dtype=torch.float64, p_random=0.0, reward_weights={"keeper": 1.0})
+    bm.reset()
+    assert bm._keeper_potential()[0, 0] > -0.25 and bm._keeper_potential()[0, 1] == 0  # kickoff: keeper on its spot
+    pos = bm.pos[0].clone()
+    pos[0] = torch.tensor([20.0, 20.0], dtype=torch.float64)
+    bm.set_state(0, pos, bm.ori[0], bm.ball[0])
+    assert bm._keeper_potential()[0, 0] < -1.0
+
+
+def test_football_features_and_mirror_signs_respect_the_pitch_symmetries():
+    rules = {"features": True, "out_of_bounds": True, "stamina": 1.0}
+    bm = BatchedMatch(3, 16, "cpu", dtype=torch.float64, rules=rules, p_random=1.0)
+    bm.reset()
+    for _ in range(5):
+        bm.step(torch.rand(16, 6, 5) * 2 - 1)
+    o, f = bm.observe(), bm._football_features()
+    other = BatchedMatch(3, 16, "cpu", dtype=torch.float64, rules=rules)
+    other.reset()
+    swap = torch.tensor([3, 4, 5, 0, 1, 2])
+    for i in range(16):  # the same game with the teams swapped (pitch turned by 180 degrees)
+        other.set_state(i, bm.size - bm.pos[i, swap], bm.ori[i, swap] + math.pi, bm.size - bm.ball[i])
+    assert (other._football_features() - f[:, swap]).abs().max() < 1e-9
+    signs, act_signs = bm.mirror_signs()
+    bm.pos[..., 1] = bm.W - bm.pos[..., 1]; bm.vel[..., 1] *= -1; bm.ori = -bm.ori; bm.ang = -bm.ang
+    bm.ball[:, 1] = bm.W - bm.ball[:, 1]; bm.bvel[:, 1] *= -1
+    assert (bm.observe() - signs * o).abs().max() < 1e-9 and act_signs.tolist() == [1, -1, -1, 1, -1]

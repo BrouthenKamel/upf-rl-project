@@ -1,6 +1,9 @@
 """Policy networks and their input encodings.
 
 mlp:     flat observation, normalised by running statistics, plus a one-hot player index (fixed team size).
+mirror:  any net made exactly left-right symmetric: f(x) = (g(x) + S g(Mx)) / 2, M and S the sign flips of the
+         pitch mirror on the (normalised) input and the output.
+grid:    the mlp plus a small CNN over the pitch rasterised (team frame) into teammate, opponent, self and ball cells.
 entity:  tokens for self, each teammate, each opponent and the ball, a transformer layer over them, then pooled
          per group. The same weights play any team size; the player index is a learned embedding (up to MAX_PLAYERS).
 """
@@ -32,13 +35,57 @@ class Attention(nn.Module):
         return h + self.ff(self.norm2(h))
 
 
+class Mirror(nn.Module):
+    def __init__(self, net: nn.Module, din: int, dout: int):
+        super().__init__()
+        self.net = net
+        self.register_buffer("in_sign", torch.ones(din))
+        self.register_buffer("in_shift", torch.zeros(din))  # normalised inputs: M x = sign * x + shift
+        self.register_buffer("out_sign", torch.ones(dout))
+
+    def forward(self, x):
+        return 0.5 * (self.net(x) + self.out_sign * self.net(self.in_sign * x + self.in_shift))
+
+
+class GridNet(nn.Module):
+    """The mlp on the flat input, plus a CNN over a GH x GW raster of the players and the ball (team frame, read from
+    the first 2n player blocks and the ball of the observation) with coordinate channels."""
+    GH, GW = 10, 16
+
+    def __init__(self, din: int, team_size: int, hidden, out_dim: int, out_std: float):
+        super().__init__()
+        self.n = team_size
+        self.conv = nn.Sequential(nn.Conv2d(6, 16, 3, padding=1), nn.ReLU(), nn.Conv2d(16, 32, 3, stride=2, padding=1), nn.ReLU(),
+                                  nn.Flatten(), layer(32 * (self.GH // 2) * (self.GW // 2), 128), nn.Tanh())
+        self.trunk = mlp(din + 128, hidden, out_dim, out_std)
+        ys, xs = torch.meshgrid(torch.linspace(-1, 1, self.GH), torch.linspace(-1, 1, self.GW), indexing="ij")
+        self.register_buffer("coords", torch.stack([xs, ys]))
+        self.register_buffer("raw_mean", torch.zeros(din))
+        self.register_buffer("raw_std", torch.ones(din))  # undo the input normalisation to read positions
+
+    def forward(self, x):
+        lead, n, F = x.shape[:-1], self.n, PLAYER_FEATURES
+        flat = x.reshape(-1, x.shape[-1])
+        raw = flat * self.raw_std + self.raw_mean
+        pts = torch.cat([raw[:, : 2 * n * F].reshape(-1, 2 * n, F)[..., :2], raw[:, None, 2 * n * F : 2 * n * F + 2]], 1)
+        cx = ((pts[..., 0] + 1) / 2 * self.GW).long().clamp(0, self.GW - 1)
+        cy = ((pts[..., 1] + 1) / 2 * self.GH).long().clamp(0, self.GH - 1)
+        kind = torch.tensor([0] + [1] * (n - 1) + [2] * n + [3], device=x.device)  # self, mates, opponents, ball
+        img = torch.zeros(len(flat), 4, self.GH * self.GW, device=x.device, dtype=flat.dtype)
+        img.view(len(flat), -1).index_put_((torch.arange(len(flat), device=x.device)[:, None], kind * self.GH * self.GW + cy * self.GW + cx),
+                                           torch.ones_like(cx, dtype=flat.dtype), accumulate=True)
+        img = torch.cat([img.view(-1, 4, self.GH, self.GW), self.coords.expand(len(flat), -1, -1, -1)], 1)
+        return self.trunk(torch.cat([flat, self.conv(img)], -1)).reshape(*lead, -1)
+
+
 class EntityNet(nn.Module):
-    def __init__(self, out_dim: int, width: int = 64, heads: int = 4, layers: int = 1, out_std: float = 0.01):
+    def __init__(self, out_dim: int, width: int = 64, heads: int = 4, layers: int = 1, out_std: float = 0.01,
+                 extra_dim: int = EXTRA_FEATURES - 4):
         super().__init__()
         self.embed = nn.Sequential(layer(PLAYER_FEATURES + 3 + 4, width), nn.Tanh(), layer(width, width))
         self.index = nn.Embedding(MAX_PLAYERS, width)
         nn.init.normal_(self.index.weight, std=0.1)
-        self.extra = nn.Sequential(layer(EXTRA_FEATURES - 4, width), nn.Tanh())  # EXTRA_FEATURES counts the ball
+        self.extra = nn.Sequential(layer(extra_dim, width), nn.Tanh())  # extras after the ball, rule features included
         self.blocks = nn.ModuleList(Attention(width, heads) for _ in range(layers))
         self.head = mlp(5 * width, [256], out_dim, out_std)
 
@@ -48,7 +95,7 @@ class EntityNet(nn.Module):
 
     def _forward(self, x):
         lead, D = x.shape[:-1], x.shape[-1] - MAX_PLAYERS
-        n = (D - EXTRA_FEATURES) // (2 * PLAYER_FEATURES)
+        n = (D - 4 - self.extra[0].in_features) // (2 * PLAYER_FEATURES)
         x = x.reshape(-1, x.shape[-1])
         obs, slot = x[:, :D], x[:, D:].argmax(-1)
         players = obs[:, : 2 * n * PLAYER_FEATURES].reshape(-1, 2 * n, PLAYER_FEATURES)  # self, mates, opponents
@@ -89,8 +136,12 @@ class EntityAgent(nn.Module):
 def build_actor(ckpt: dict) -> nn.Module:
     if ckpt.get("arch") == "entity":
         net = EntityNet(ckpt["act_dim"], **ckpt["net"])
+    elif ckpt.get("arch") == "grid":
+        net = GridNet(ckpt["obs_dim"], ckpt["team_size"], ckpt["hidden"], ckpt["act_dim"], 0.01)
     else:
         net = mlp(ckpt["obs_dim"], ckpt["hidden"], ckpt["act_dim"], 0.01)
+    if ckpt.get("mirror"):
+        net = Mirror(net, ckpt["obs_dim"], ckpt["act_dim"])
     net.load_state_dict(ckpt["actor"])
     return net.eval()
 

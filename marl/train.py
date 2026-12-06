@@ -23,7 +23,8 @@ import torch.nn as nn
 from env.batched import BatchedMatch
 from marl.suite import bot
 from marl.gpu_eval import add_rule_args, play_games, random_team, rules_from, torch_team
-from marl.nets import MAX_PLAYERS, EntityAgent
+from env.environment import PLAYER_FEATURES
+from marl.nets import MAX_PLAYERS, EntityAgent, GridNet, Mirror
 from marl.transfer import grow
 from rl.common.logger import Logger, seed_everything
 from rl.ppo.train import Agent
@@ -44,7 +45,8 @@ def parse(argv=None):
                    "are still re-drawn every --game-time")
     p.add_argument("--episode-time", type=float, default=40.0, help="episode limit with --first-goal")
     p.add_argument("--p-random", type=float, default=0.3, help="games starting from random positions instead of a kickoff")
-    p.add_argument("--arch", default="mlp", choices=["mlp", "entity"])
+    p.add_argument("--arch", default="mlp", choices=["mlp", "entity", "grid"])
+    p.add_argument("--mirror", action="store_true", help="exactly left-right symmetric actor and critic (mlp, grid)")
     p.add_argument("--hidden", type=int, nargs="+", default=[256, 256], help="mlp")
     p.add_argument("--width", type=int, default=128, help="entity")
     p.add_argument("--layers", type=int, default=1, help="entity")
@@ -61,6 +63,8 @@ def parse(argv=None):
     p.add_argument("--proximity", type=float, default=1.0)
     p.add_argument("--progress", type=float, default=5.0)
     p.add_argument("--spacing", type=float, default=0.0)
+    p.add_argument("--keeper-shaping", type=float, default=0.0, help="keeper positioning potential (annealed with shaping)")
+    p.add_argument("--pass-reward", type=float, default=0.0, help="team reward per completed 5 m pass (annealed with shaping)")
     p.add_argument("--anneal-shaping", type=float, default=0.0, help="env steps over which shaping decays to --shaping-floor")
     p.add_argument("--shaping-floor", type=float, default=0.0)
     p.add_argument("--p-self", type=float, default=0.5)
@@ -99,9 +103,15 @@ class Learner:
     def __init__(self, name, role, args, din, dev):
         self.name, self.role, self.args = name, role, args
         if args.arch == "entity":
-            self.agent = EntityAgent(5, args.log_std_init, width=args.width, layers=args.layers).to(dev)
+            self.agent = EntityAgent(5, args.log_std_init, width=args.width, layers=args.layers, extra_dim=args.extra_dim).to(dev)
         else:
-            self.agent = Agent(din, 5, args.hidden, args.log_std_init).to(dev)
+            self.agent = Agent(din, 5, args.hidden, args.log_std_init)
+            if args.arch == "grid":
+                self.agent.actor = GridNet(din, args.team_size, args.hidden, 5, 0.01)
+                self.agent.critic = GridNet(din, args.team_size, args.hidden, 1, 1.0)
+            if args.mirror:
+                self.agent.actor, self.agent.critic = Mirror(self.agent.actor, din, 5), Mirror(self.agent.critic, din, 1)
+            self.agent = self.agent.to(dev)
         self.opt = torch.optim.Adam(self.agent.parameters(), lr=args.lr, eps=1e-5)
         self.born, self.score = 0, 0.5  # update of the last (re)start; EMA score vs its target (exploiters)
 
@@ -201,13 +211,14 @@ def main(argv=None):
     bm = BatchedMatch(n, E, dev, max_game_time=args.episode_time if args.first_goal else args.game_time,
                       terminate_on_goal=args.first_goal, p_random=args.p_random,
                       reward_weights={"ball_proximity": args.proximity, "ball_progress": args.progress, "spacing": args.spacing,
-                                      "gamma": args.shaping_gamma}, rules=rules_from(args))
+                                      "keeper": args.keeper_shaping, "pass": args.pass_reward, "gamma": args.shaping_gamma}, rules=rules_from(args))
     if dev.type == "cuda":
         bm.capture()
-    base_shaping = bm.shaping.clone()
+    base_shaping, base_events = bm.shaping.clone(), bm.events.clone()
     D, P = bm.obs_dim, bm.P
     entity = args.arch == "entity"
-    assert not (entity and bm.rules["stamina"]), "the entity net reads the reference observation layout"
+    assert not (entity and args.mirror), "--mirror: mlp and grid"
+    args.extra_dim = D - 2 * n * PLAYER_FEATURES - 4
     din = D + (MAX_PLAYERS if entity else n)
     ids = torch.eye(n, MAX_PLAYERS if entity else n, device=dev)
     league = League(args, din, dev, bm)
@@ -232,7 +243,8 @@ def main(argv=None):
                 "obs_rms": {"mean": obs_rms.mean.cpu().numpy().astype(np.float64), "var": obs_rms.var.cpu().numpy().astype(np.float64),
                             "count": float(obs_rms.count)},
                 "obs_dim": din, "act_dim": 5, "hidden": args.hidden, "team_size": n, "agent_ids": True, "rules": bm.rules,
-                **({"arch": "entity", "net": {"width": args.width, "layers": args.layers},
+                "arch": args.arch, "mirror": args.mirror,
+                **({"arch": "entity", "net": {"width": args.width, "layers": args.layers, "extra_dim": args.extra_dim},
                     "critic": copy.deepcopy(l.agent.critic).cpu().state_dict()} if entity else {})}
 
     def snapshot(l, step):
@@ -260,6 +272,24 @@ def main(argv=None):
     if not args.first_goal:
         bm.time.copy_((torch.as_tensor(clock, device=dev).repeat_interleave(Eb) * bm.dt).to(bm.time.dtype))
     obs_rms.update(raw.reshape(-1, D))
+    flip_obs, flip_act = bm.mirror_signs()
+    flip_obs = torch.cat([flip_obs.float(), torch.ones(din - D, device=dev)])
+
+    def sync():  # nets that read raw positions or mirror normalised inputs follow the running statistics
+        std = (obs_rms.var + 1e-8).sqrt()
+        mean, std = torch.cat([obs_rms.mean, z(din - D)]), torch.cat([std, torch.ones(din - D, device=dev)])
+        for l in league.learners:
+            for net, out in ((l.agent.actor, flip_act.float()), (l.agent.critic, None)):
+                if isinstance(net, Mirror):
+                    net.in_sign.copy_(flip_obs)
+                    net.in_shift.copy_((flip_obs - 1) * mean / std)
+                    if out is not None:
+                        net.out_sign.copy_(out)
+                    net = net.net
+                if isinstance(net, GridNet):
+                    net.raw_mean.copy_(mean)
+                    net.raw_std.copy_(std)
+    sync()
     snapshot(main_l, 0)
     for k in range(K):
         league.draw(k)
@@ -275,6 +305,7 @@ def main(argv=None):
         if args.anneal_shaping:
             f = max(args.shaping_floor, 1 - step / args.anneal_shaping)
             bm.shaping.copy_(base_shaping * f)
+            bm.events.copy_(base_events * f)
         for t in range(T):
             x6, r6 = view(norm(raw.reshape(E, 2, n, D)).reshape(E, P, din)), view(raw)
             act6 = z(K, 2, Eb, n, 5)
@@ -293,6 +324,7 @@ def main(argv=None):
             actions = act6.transpose(1, 2).reshape(E, P, 5)
             raw, rew, term, trunc, info = bm.step(actions.clamp(-1, 1))
             obs_rms.update(raw.reshape(-1, D)[:: max(1, E * P // 8192)])
+            sync()
             done, final = info["done"], info["final_obs"]
             if done.any():  # results of finished games, per block
                 sc = info["episode"]["score"].float()
