@@ -1,5 +1,5 @@
 """Single-agent Gymnasium tasks built on FootballEnv."""
-from typing import Optional
+from typing import Optional, Union
 
 import gymnasium
 import numpy as np
@@ -8,6 +8,26 @@ from env.environment import FootballEnv
 from env.opponents import defender_policy, keeper_policy, make_lineup
 
 DEFAULT_REWARDS = {"goal": 10.0, "ball_proximity": 1.0, "ball_progress": 5.0, "gamma": 1.0}
+DEFENDER_SPEED = 0.85  # default speed of the scripted defender; trained defenders get the same handicap
+
+
+def learned_player(run_dir: str, checkpoint: str = "model.pt", speed: float = 1.0):
+    """A frozen trained policy as a per-player `obs -> action` function, like the scripted opponents.
+    `speed` scales its movement commands, as `speed` does for the scripted defender."""
+    from rl.common.policy import load_policy  # lazy: env does not otherwise depend on rl
+
+    act = load_policy(run_dir, checkpoint)
+
+    def play(obs: np.ndarray) -> np.ndarray:
+        action = act(obs).astype(np.float32)
+        action[:2] *= speed
+        return action
+    return play
+
+
+def stand_still(obs: np.ndarray) -> np.ndarray:
+    """A player that does nothing (no movement, no kicks)."""
+    return np.zeros(5, dtype=np.float32)
 
 
 def spawn_attack(rng: np.random.Generator, env: FootballEnv):
@@ -38,19 +58,31 @@ class SingleAgentFootball(gymnasium.Env):
     def __init__(self, keeper: bool = True, defender: bool = False, max_game_time: float = 30.0,
                  reward_weights: Optional[dict] = None, render_mode: Optional[str] = None,
                  keeper_kwargs: Optional[dict] = None, defender_kwargs: Optional[dict] = None,
-                 defender_speed_range: Optional[tuple] = None):
+                 defender_speed_range: Optional[tuple] = None, defender_run: Union[str, list, None] = None,
+                 defender_checkpoint: str = "model.pt", scripted_share: float = 0.0, defender_presence: float = 1.0,
+                 defender_start: float = 1.0):
         self.render_mode = render_mode
         probe = FootballEnv(team_size=1, opponent=None, pitch_players=2)
         scale = (probe.diagonal, probe.physics.player_max_speed)
         lineup = {}
         if keeper:
             lineup["team1_player0"] = keeper_policy(*scale, **(keeper_kwargs or {}))
-        self._defender, self._defender_speed_range = None, defender_speed_range
+        self._defender, self._defender_speed_range, self._learned = None, defender_speed_range, []
+        self._defender_presence, self._benched = defender_presence, False
+        self._defender_start = defender_start
         if defender:
-            self._defender = lineup["team1_player1"] = defender_policy(*scale, **(defender_kwargs or {}))
+            self._defender = defender_policy(*scale, **(defender_kwargs or {}))
+            # trained defenders (see DefenderSeat), as slow as the scripted one. With several, or with
+            # scripted_share > 0, each episode picks one at reset: the scripted defender with probability
+            # scripted_share, otherwise one of the trained ones at random.
+            runs = [defender_run] if isinstance(defender_run, str) else (defender_run or [])
+            self._learned = [learned_player(r, defender_checkpoint, speed=DEFENDER_SPEED) for r in runs]
+            self._scripted_share = scripted_share
+            self._playing = self._learned[0] if self._learned else self._defender
+            lineup["team1_player1"] = lambda obs: self._playing(obs)
         self.env = FootballEnv(
             team_size=1, opponent=make_lineup(lineup) if lineup else None, opponent_size=len(lineup) or None,
-            render_mode=render_mode, spawn=spawn_attack,
+            render_mode=render_mode, spawn=self._spawn,
             max_game_time=max_game_time, terminate_on_goal=True, pitch_players=2,
             reward_weights={**DEFAULT_REWARDS, **(reward_weights or {})},
         )
@@ -60,10 +92,51 @@ class SingleAgentFootball(gymnasium.Env):
 
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
+        # progressive difficulty (rl.common.curriculum): the defender sits this episode out with prob. 1 - presence
+        self._benched = self._defender_presence < 1 and self.np_random.random() >= self._defender_presence
         obs, infos = self.env.reset(seed=None if seed is None else int(seed), options=options)
+        if self._defender is not None:  # choose this episode's defender
+            self._playing = self._defender
+            rng = self.env.np_random
+            if self._learned and rng.random() >= self._scripted_share:
+                self._playing = self._learned[rng.integers(len(self._learned))]
+            if self._benched:
+                self._playing = stand_still
         if self._defender is not None and self._defender_speed_range is not None:
             self._defender.speed = self.env.np_random.uniform(*self._defender_speed_range)  # curriculum by randomization
         return obs[self.agent], infos[self.agent]
+
+    def set_defender_speed(self, speed: float):
+        """Fix the defender's speed from the next reset on (used by rl.common.curriculum)."""
+        self._defender_speed_range = (speed, speed)
+
+    def set_defender_min_speed(self, speed: float):
+        """Draw the defender's speed in [speed, DEFENDER_SPEED] every episode, from the next reset on (used by
+        rl.common.curriculum): lowering `speed` adds slower defenders without dropping the fast ones."""
+        self._defender_speed_range = (speed, DEFENDER_SPEED)
+
+    def set_defender_presence(self, presence: float):
+        """Share of episodes in which the defender plays, from the next reset on (used by rl.common.curriculum)."""
+        self._defender_presence = presence
+
+    def set_defender_start(self, start: float):
+        """Where the defender starts, from the next reset on (used by rl.common.curriculum): 1 = its normal spot,
+        0 = out of position, in the corner of its own goal line farthest from the ball (it plays, but needs a few
+        seconds to get back between the ball and the goal), in between = on the straight line between the two."""
+        self._defender_start = start
+
+    def _spawn(self, rng, env):
+        """spawn_attack, but a benched defender waits out of play in the corner behind the striker's own goal line,
+        and with defender_start < 1 the defender starts out of position (see set_defender_start)."""
+        pos, ori, ball, ball_vel = spawn_attack(rng, env)
+        if self._defender is not None:
+            w, r = env.world, env.dimensions.player_radius
+            if self._benched:
+                pos[-1] = [r, r]
+            elif self._defender_start < 1:
+                far_corner = np.array([w.L - r, r if ball[1] > w.W / 2 else w.W - r])
+                pos[-1] = far_corner + self._defender_start * (pos[-1] - far_corner)
+        return pos, ori, ball, ball_vel
 
     def step(self, action):
         obs, rewards, terms, truncs, infos = self.env.step({self.agent: action})
@@ -79,10 +152,56 @@ class SingleAgentFootball(gymnasium.Env):
         self.env.close()
 
 
+class DefenderSeat(gymnasium.Env):
+    """The `defender` task seen from the other side: the learner is the defender (team 1, next to the scripted
+    keeper) against a frozen trained striker. Same spawn, pitch, time limit and reward as `defender`; for team 1
+    the shaping pays for being near the ball and for moving it away from its own goal.
+    Success: the episode ends without conceding."""
+
+    metadata = FootballEnv.metadata
+    agent = "team1_player1"
+
+    def __init__(self, striker_run: str, striker_checkpoint: str = "model.pt", speed: float = DEFENDER_SPEED,
+                 max_game_time: float = 30.0, reward_weights: Optional[dict] = None, render_mode: Optional[str] = None):
+        self.render_mode, self.speed = render_mode, speed
+        self.env = FootballEnv(
+            team_size=1, opponent="agents", opponent_size=2, render_mode=render_mode, spawn=spawn_attack,
+            max_game_time=max_game_time, terminate_on_goal=True, pitch_players=2,
+            reward_weights={**DEFAULT_REWARDS, **(reward_weights or {})},
+        )
+        self.striker = learned_player(striker_run, striker_checkpoint)
+        self.keeper = keeper_policy(self.env.diagonal, self.env.physics.player_max_speed)
+        self.observation_space = self.env.observation_space(self.agent)
+        self.action_space = self.env.action_space(self.agent)
+
+    def reset(self, seed=None, options=None):
+        super().reset(seed=seed)
+        self._obs, infos = self.env.reset(seed=None if seed is None else int(seed), options=options)
+        return self._obs[self.agent], infos[self.agent]
+
+    def step(self, action):
+        action = np.array(action, dtype=np.float32)
+        action[:2] *= self.speed  # same handicap as the scripted defender
+        actions = {"team0_player0": self.striker(self._obs["team0_player0"]),
+                   "team1_player0": self.keeper(self._obs["team1_player0"]), self.agent: action}
+        self._obs, rewards, terms, truncs, infos = self.env.step(actions)
+        raw = infos[self.agent]
+        info = {"is_success": not raw["goal_against"], "goal_against": raw["goal_against"],
+                "game_time": raw["game_time"], **{f"reward_{k}": v for k, v in raw["reward_components"].items()}}
+        return self._obs[self.agent], rewards[self.agent], terms[self.agent], truncs[self.agent], info
+
+    def render(self):
+        return self.env.render()
+
+    def close(self):
+        self.env.close()
+
+
 TASKS = {
     "open_goal": lambda **kw: SingleAgentFootball(keeper=False, **kw),
     "keeper": lambda **kw: SingleAgentFootball(keeper=True, **kw),
     "defender": lambda **kw: SingleAgentFootball(keeper=True, defender=True, **kw),
+    "defend": lambda **kw: DefenderSeat(**kw),  # the learner is the defender; needs striker_run
 }
 
 
