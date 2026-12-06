@@ -8,6 +8,7 @@ import torch
 from gymnasium.vector import AutoresetMode, SyncVectorEnv
 
 from rl.common.cudagraph import capture
+from rl.common.curriculum import KNOBS, Curriculum
 from rl.common.envs import make_env
 from rl.common.transfer import load_padded
 from rl.common.evaluate import evaluate
@@ -42,6 +43,11 @@ def base_parser():
     p.add_argument("--eval-every", type=int, default=10_000)
     p.add_argument("--eval-episodes", type=int, default=50)
     p.add_argument("--log-every", type=int, default=5_000)
+    p.add_argument("--curriculum", type=float, nargs="+", default=None,
+                   help="levels to step through, e.g. speeds 0 0.3 0.6 0.85 (see rl.common.curriculum)")
+    p.add_argument("--curriculum-knob", choices=list(KNOBS), default="speed", help="what the levels change")
+    p.add_argument("--curriculum-threshold", type=float, default=0.7, help="training success rate to move up a level")
+    p.add_argument("--curriculum-window", type=int, default=100, help="episodes at a level before it can move up")
     return p
 
 
@@ -55,6 +61,10 @@ def train(args, algo_name, build):
     env = SyncVectorEnv([make_env(args.env_id, args.seed + i, **env_kwargs) for i in range(args.num_envs)],
                         autoreset_mode=AutoresetMode.SAME_STEP)
     obs_dim, act_dim = env.single_observation_space.shape[0], env.single_action_space.shape[0]
+    curriculum = None
+    if args.curriculum:
+        curriculum = Curriculum(env.envs, args.curriculum, args.curriculum_knob, args.curriculum_threshold,
+                                args.curriculum_window)
     buf = ReplayBuffer(args.buffer_size, obs_dim, act_dim, dev)
     adder = NStepAdder(buf, args.num_envs, args.n_step, args.gamma)
     algo = build(obs_dim, act_dim, dev, buf, args)
@@ -90,6 +100,8 @@ def train(args, algo_name, build):
         next_obs, rew, term, trunc, infos = env.step(act)
         adder.add(obs, act, rew, real_next_obs(next_obs, infos, term | trunc), term, trunc)
         tracker.update(infos)
+        if curriculum and curriculum.update(infos):
+            print(f"  curriculum@{step}: defender {curriculum.knob} -> {curriculum.value}", flush=True)
         if hasattr(algo, "end_episodes") and (term | trunc).any():
             algo.end_episodes(term | trunc)
         obs, step = next_obs, step + args.num_envs
@@ -107,6 +119,8 @@ def train(args, algo_name, build):
             sps = step / (time.time() - start)
             scalars = {**tracker.stats(), **{k: v.item() for k, v in metrics.items()}, "charts/SPS": sps,
                        "charts/updates": updates}
+            if curriculum:
+                scalars[f"curriculum/{curriculum.knob}"] = curriculum.value
             logger.log(scalars, step)
             if step % (4 * args.log_every) < args.num_envs:
                 keys = ("train/success_rate", "train/return", "q/mean", "policy/alpha")
