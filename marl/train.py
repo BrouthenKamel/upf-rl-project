@@ -253,7 +253,7 @@ def main(argv=None):
                 "obs_rms": {"mean": obs_rms.mean.cpu().numpy().astype(np.float64), "var": obs_rms.var.cpu().numpy().astype(np.float64),
                             "count": float(obs_rms.count)},
                 "obs_dim": din, "act_dim": 5, "hidden": args.hidden, "team_size": n, "agent_ids": True, "rules": bm.rules,
-                "arch": args.arch, "mirror": args.mirror,
+                "arch": args.arch, "mirror": args.mirror, "critic": copy.deepcopy(l.agent.critic).cpu().state_dict(),
                 **({"arch": "entity", "net": {"width": args.width, "layers": args.layers, "extra_dim": args.extra_dim},
                     "critic": copy.deepcopy(l.agent.critic).cpu().state_dict()} if entity else {})}
 
