@@ -165,3 +165,51 @@ Readings:
 - v3 rules + bots.
 - `--mirror --keeper-shaping 1 --spacing 1`. The pass reward stays optional, because only the combination helped.
 - Arch: MLP, no features. R3 + mirror (R5) is confirmed: it keeps R3's strength (0.46) with the best shape so far (36 m spread, role R² .82). Run 2 more seeds before relying on it.
+
+## Overnight run, 2026-12-07
+
+### Drill curriculum (`env/scenarios.py`, `marl/curriculum.py`, `--drills`)
+Five drills:
+- `shot_1v1`: one attacker against the keeper.
+- `counter_2v1`
+- `final_third`
+- `keeper_shot`: a shot already on its way to goal.
+- `build_up`: playing out from the keeper.
+
+Setup:
+- Each drill is a bank of randomized start states. Half of them are mirrored, so either team attacks.
+- The first `--p-drill` share of each block's games restarts from the bank instead of from a kickoff. That happens at the game start, after a goal, and when the drill's time cap runs out.
+- Restarts run inside the CUDA graph, with no slowdown. Drill games don't count toward PFSP results.
+- A teacher picks each drill game's next drill, either uniformly (`--teacher uniform`) or by learning progress (`--teacher lp`). Learning progress is |fast EMA − slow EMA| of the attacker goal rate minus the defender goal rate.
+
+All runs below use v3 rules, the R5 recipe, 100M steps and 768 suite games against the scripted levels.
+
+| Arm | vs scripted | GF / GA | spread | guard | role R² |
+|---|---|---|---|---|---|
+| B0 (R5), seeds 0/1/2 | 0.46 / 0.50 / 0.42 | ≤.01 / .09, .01, .19 | 36 / 27 / 21 | 1.00 | .82 / .74 / .62 |
+| S-uni (drills, uniform) | 0.23 | .01 / .76 | 29 | .99 | .65 |
+| S-LP (drills, LP teacher) | 0.23 | .01 / .64 | 37 | .98 | .74 |
+| B0 + `--shot-shaping 2` | 0.49 | .01 / .04 | 37 | 1.00 | .78 |
+
+- **H1 and H3 are not supported at 100M steps.** Drills halve full-game strength under both teachers.
+  - The drill goal rates rise slowly: `shot_1v1` goes from 0.14 to 0.25 over the run. Scripted bots score 0.48 on it.
+  - The LP teacher moves toward `shot_1v1` (60% of drills by the end) but does not beat uniform sampling.
+- **The shot potential** is neutral to positive. `--shot-shaping` is a potential: +w to the team whose attacked goal mouth the rolling ball will reach, so a saved shot gives the reward back.
+
+### Root cause of "no goals": the v3 rules
+Noisy scripted teams against each other (256 games, `goals/game` is the total for both teams):
+
+| goal width | keeper reach | scr-scr goals/game | draws | scripted vs rusher |
+|---|---|---|---|---|
+| 8 | 0 | 0.52 | .58 | 0.71 |
+| 8 | 0.5 | 0.38 | .66 | 0.76 |
+| **8 (v3)** | **1** | **0.11** | **.89** | **0.85** |
+| 11 | 0.5 | 0.88 | .39 | 0.64 |
+| **11 (v4)** | **1** | **0.58** | **.51** | **0.75** |
+| 14 | 1 | 0.88 | .40 | 0.66 |
+
+- Under v3, even the hand-written team almost never scores against itself. The learners (0.42–0.50 against scripted, at about 0.01 goals per game) are therefore already at the scripted team's level.
+- With no goals there is no attacking signal: the defend-and-draw equilibrium is a property of the rules, not a failure of the learner.
+- **v4 = 11 m goal with keeper reach 1.**
+  - Goals between competent teams rise 5× and half the games are decisive.
+  - Organised play still beats swarming (0.75).
