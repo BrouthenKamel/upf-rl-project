@@ -6,7 +6,7 @@ from typing import Callable
 
 import torch
 
-from env.batched import BatchedMatch
+from env.batched import PRESETS, BatchedMatch
 from marl.metrics import FootballMetrics
 from marl.nets import build_actor, encoder
 
@@ -25,6 +25,39 @@ def torch_team(ckpt: dict, device="cuda", deterministic: bool = False) -> TeamFn
             a = a + noise * torch.randn_like(a)
         return a.clamp(-1, 1)
     return act
+
+
+_GRAPH_POOL = None
+
+
+def graphed(fn: TeamFn) -> TeamFn:
+    """fn replayed from a CUDA graph cached per input shape: one launch instead of hundreds of tiny kernels. fn must be
+    a pure GPU function (no host copies or syncs); outputs are cloned, so graphs can share one memory pool."""
+    cache = {}
+
+    def run(x):
+        global _GRAPH_POOL
+        if x.device.type != "cuda":
+            return fn(x)
+        key = (tuple(x.shape), x.dtype)
+        if key not in cache:
+            _GRAPH_POOL = _GRAPH_POOL or torch.cuda.graph_pool_handle()
+            inp = x.clone()
+            side = torch.cuda.Stream()
+            side.wait_stream(torch.cuda.current_stream())
+            with torch.cuda.stream(side), torch.no_grad():
+                for _ in range(2):
+                    fn(inp)
+            torch.cuda.current_stream().wait_stream(side)
+            g = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(g, pool=_GRAPH_POOL), torch.no_grad():
+                out = fn(inp)
+            cache[key] = (g, inp, out)
+        g, inp, out = cache[key]
+        inp.copy_(x)
+        g.replay()
+        return out.clone()
+    return run
 
 
 def random_team(obs):
@@ -67,7 +100,8 @@ def play_games(team_a: TeamFn, team_b: TeamFn, team_size: int, games: int = 256,
             continue
         ball, prev_kick = bm.ball.clone(), bm.last_kick.clone()
         obs, _, _, _, info = bm.step(act)
-        fm.update(ball, bm.last_kick != prev_kick, act[..., 3], info)
+        kicked = (bm.last_kick != prev_kick) & torch.isfinite(bm.last_kick) & (bm.last_kick < bm.time[:, None])  # not resets or failed tackles
+        fm.update(ball, kicked, act[..., 3], info)
     assert bool(info["done"].all())
     score, passes = info["episode"]["score"], info["episode"]["team_passes"]
     mine = torch.where(flip, score[:, 1], score[:, 0]).float()
@@ -82,9 +116,18 @@ def play_games(team_a: TeamFn, team_b: TeamFn, team_size: int, games: int = 256,
 
 
 def add_rule_args(p):
-    """CLI flags for env.batched.RULES (unset flags keep the reference rules)."""
+    """CLI flags for env.batched.RULES: a preset (env.batched.PRESETS), then single rules on top (unset flags keep the
+    preset's, or the reference rules)."""
+    p.add_argument("--rules", choices=list(PRESETS), help="rule preset")
+    p.add_argument("--control", action="store_true", default=None, help="ball control: trap, carry, tackles")
+    p.add_argument("--kickoff", action="store_true", default=None, help="kickoffs as set pieces for one team")
+    p.add_argument("--tackle", type=float, help="tackle success probability (control rule; half from behind)")
+    p.add_argument("--trap-speed", type=float, help="fastest relative ball speed a player can trap (m/s, control rule)")
+    p.add_argument("--carry-speed", type=float, help="carrier speed factor (control rule)")
     p.add_argument("--goal-width", type=float, help="goal width in m (rule variant)")
     p.add_argument("--kick-noise", type=float, help="kick-angle noise std in rad at full power (rule variant)")
+    p.add_argument("--kick-noise-exp", type=float, help="kick noise grows as power ** exp (2: soft kicks stay accurate)")
+    p.add_argument("--set-shift", type=float, help="fraction of the way players jog to their role spots at a set piece")
     p.add_argument("--kick-scale", type=float, help="kick impulse factor (rule variant)")
     p.add_argument("--out-of-bounds", action="store_true", default=None, help="throw-ins, corners and goal kicks instead of walls")
     p.add_argument("--keeper-reach", type=float, help="extra contact and kick radius in m for the keepers (slots 0 and n)")
@@ -95,5 +138,7 @@ def add_rule_args(p):
 
 
 def rules_from(args) -> dict:
-    keys = ("goal_width", "kick_noise", "kick_scale", "out_of_bounds", "keeper_reach", "stamina", "trap", "kick_lockout", "features")
-    return {k: getattr(args, k) for k in keys if getattr(args, k, None) is not None}
+    keys = ("goal_width", "kick_noise", "kick_scale", "out_of_bounds", "keeper_reach", "stamina", "trap", "kick_lockout", "features",
+            "kick_noise_exp", "set_shift", "control", "kickoff", "tackle", "trap_speed", "carry_speed")
+    base = dict(PRESETS[args.rules]) if getattr(args, "rules", None) else {}
+    return {**base, **{k: getattr(args, k) for k in keys if getattr(args, k, None) is not None}}

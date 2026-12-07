@@ -8,21 +8,21 @@ Report: [docs/paper/main.pdf](docs/paper/main.pdf) (single-agent baselines, CPU 
 
 | `keeper`: PPO, SAC, DDPG on the same episodes | `defender`: SAC (top), PPO (bottom) |
 |---|---|
-| ![keeper](docs/media/compare.gif) | ![defender](docs/media/defender.gif) |
-| [mp4](docs/media/compare.mp4) | [mp4](docs/media/defender.mp4) |
+| ![keeper](docs/media/single_agent/compare.gif) | ![defender](docs/media/single_agent/defender.gif) |
+| [mp4](docs/media/single_agent/compare.mp4) | [mp4](docs/media/single_agent/defender.mp4) |
 
 The striker is red; the keeper and defender are blue. Videos play at 2× real time.
 
 | GPU league, 3v3 (red) vs scripted: league policy, entity net | GPU league, 5v5 (red) vs scripted: grown from 3v3, entity net trained on 3v3 only |
 |---|---|
-| ![league 3v3](docs/media/league_3v3.gif) | ![league 5v5](docs/media/league_5v5.gif) |
-| [mp4](docs/media/league_3v3.mp4) | [mp4](docs/media/league_5v5.mp4) |
+| ![league 3v3](docs/media/selfplay/league_3v3.gif) | ![league 5v5](docs/media/selfplay/league_5v5.gif) |
+| [mp4](docs/media/selfplay/league_3v3.mp4) | [mp4](docs/media/selfplay/league_5v5.mp4) |
 
 
 | CPU self-play, 3v3 (red) vs scripted team, vs itself, vs an early snapshot | 5v5: 3v3 policy grown to 5v5, after 5v5 self-play, vs itself |
 |---|---|
-| ![3v3](docs/media/selfplay_3v3.gif) | ![5v5](docs/media/selfplay_5v5.gif) |
-| [mp4](docs/media/selfplay_3v3.mp4) | [mp4](docs/media/selfplay_5v5.mp4) |
+| ![3v3](docs/media/selfplay/selfplay_3v3.gif) | ![5v5](docs/media/selfplay/selfplay_5v5.gif) |
+| [mp4](docs/media/selfplay/selfplay_3v3.mp4) | [mp4](docs/media/selfplay/selfplay_5v5.mp4) |
 
 - **Environment audited and fixed.** The original version had an exploitable kick reward, `[0,1]` action bounds, non-mass-weighted collisions, broken team mirroring and time limits reported as termination. 45+ tests in [tests/](tests/) now check the physics and rules.
 - **`keeper` task** (striker vs scripted goalkeeper). Success on 500 held-out episodes: SAC 96%, PPO 88% (3 seeds each), DDPG 36% (5 seeds, unstable). A scripted striker with privileged state scores 50%.
@@ -71,7 +71,7 @@ Logs and checkpoints of every documented run are in [docs/logs/](docs/logs/): `t
 
 - [tests/](tests/) — pytest suite for the environment ([test_env.py](tests/test_env.py)), self-play components ([test_marl.py](tests/test_marl.py)) and a CUDA check.
 
-- [docs/](docs/) — [paper/](docs/paper/) (LaTeX source and figures), [media/](docs/media/) (policy videos) and [logs/](docs/logs/) (published runs).
+- [docs/](docs/) — [paper/](docs/paper/) (LaTeX source and figures), [media/](docs/media/) (videos, indexed in its README) and [logs/](docs/logs/) (published runs).
 
 - [playground/](playground/) — Jupyter notebooks for manual scripting, physics tuning, and stadium-size scaling experiments.
 

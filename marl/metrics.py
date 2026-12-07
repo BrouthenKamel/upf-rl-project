@@ -5,6 +5,8 @@ our goal. role_r2: share of our positional variance explained by player slot (0:
 pass_att / pass_ok: kicked balls that travel >= 5 m before the next touch / those next touched by a teammate.
 full_power: share of our kicks at power >= 0.95. possession: share of steps whose last toucher is ours. ball_dist: our
 closest player to the ball (m). shots: our kicks whose straight-line ball path enters the opponent goal mouth.
+shot_dist / goal_dist: mean distance to the goal line of those shots / of our last kick before each of our goals (m).
+fwd_pass: completed passes that also moved the ball 5 m or more toward the opponent goal.
 """
 import torch
 
@@ -19,7 +21,9 @@ class FootballMetrics:
         self.mine = ours[:, None] * n + torch.arange(n, device=dev)  # (B, n)
         self.own_goal = torch.stack([torch.where(ours == 0, 0.0, bm.L), torch.full_like(ours, bm.W / 2, dtype=torch.float)], -1)
         z = lambda *s: torch.zeros(*s, device=dev)
-        self.sum = {k: z(B) for k in ("spread", "guard", "possession", "ball_dist", "shots", "pass_att", "pass_ok", "kicks", "full_power")}
+        self.sum = {k: z(B) for k in ("spread", "guard", "possession", "ball_dist", "shots", "pass_att", "pass_ok", "kicks", "full_power",
+                                         "shot_d", "goals", "goal_d", "fwd_pass")}
+        self.kick_dx = z(B)
         self.pos_sum, self.pos_sq = z(B, n, 2), z(B, n)
         self.owner = torch.full((B,), -1, dtype=torch.long, device=dev)
         self.owner_kick = torch.zeros(B, dtype=torch.bool, device=dev)
@@ -45,13 +49,22 @@ class FootballMetrics:
         vx, vy = bm.bvel[:, 0], bm.bvel[:, 1]
         dx = torch.where(ours == 0, bm.L - bm.ball[:, 0], -bm.ball[:, 0])
         y = bm.ball[:, 1] + vy * dx / torch.where(vx == 0, 1e-6, vx)
-        s["shots"] += (mine_k.any(1) & (dx * vx > 0) & (y > bm.goal_lo) & (y < bm.goal_hi)).float()
+        shot = mine_k.any(1) & (dx * vx > 0) & (y > bm.goal_lo) & (y < bm.goal_hi)
+        s["shots"] += shot.float()
+        s["shot_d"] += torch.where(shot, dx.abs(), 0.0)
+        self.kick_dx = torch.where(mine_k.any(1), dx.abs(), self.kick_dx)
+        scored = info["goal"] == torch.where(ours == 0, 1, -1)
+        s["goals"] += scored.float()
+        s["goal_d"] += torch.where(scored, self.kick_dx, 0.0)
 
         touch, goal = info["toucher"], info["goal"] != 0
         change = (touch >= 0) & (self.owner >= 0) & (touch != self.owner)
         attempt = change & self.owner_kick & ((ball_prev - self.owner_ball).norm(dim=-1) >= PASS_MIN) & (team_of(self.owner) == ours)
         s["pass_att"] += attempt.float()
-        s["pass_ok"] += (attempt & (team_of(touch) == ours)).float()
+        ok = attempt & (team_of(touch) == ours)
+        s["pass_ok"] += ok.float()
+        gain = (ball_prev - self.owner_ball)[:, 0] * torch.where(ours == 0, 1.0, -1.0)
+        s["fwd_pass"] += (ok & (gain >= PASS_MIN)).float()
         new = touch >= 0
         self.owner_kick = torch.where(new, torch.gather(kicked, 1, touch.clamp(min=0)[:, None])[:, 0], self.owner_kick)
         self.owner_ball = torch.where(new[:, None], ball_prev, self.owner_ball)
@@ -70,4 +83,6 @@ class FootballMetrics:
                 "pass_success": (s["pass_ok"].sum() / att.clamp(min=1)).item(),
                 "full_power": (s["full_power"].sum() / s["kicks"].sum().clamp(min=1)).item(),
                 "possession": (s["possession"] / T).mean().item(), "ball_dist": (s["ball_dist"] / T).mean().item(),
-                "shots": s["shots"].mean().item()}
+                "shots": s["shots"].mean().item(), "fwd_pass": s["fwd_pass"].mean().item(),
+                "shot_dist": (s["shot_d"].sum() / s["shots"].sum().clamp(min=1)).item(),
+                "goal_dist": (s["goal_d"].sum() / s["goals"].sum().clamp(min=1)).item()}

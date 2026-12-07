@@ -23,7 +23,7 @@ import torch.nn as nn
 from env.batched import BatchedMatch
 from marl.curriculum import Teacher, add_drill_args
 from marl.suite import bot
-from marl.gpu_eval import add_rule_args, play_games, random_team, rules_from, torch_team
+from marl.gpu_eval import add_rule_args, graphed, play_games, random_team, rules_from, torch_team
 from env.environment import PLAYER_FEATURES
 from marl.nets import MAX_PLAYERS, EntityAgent, GridNet, Mirror
 from marl.transfer import grow
@@ -84,6 +84,9 @@ def parse(argv=None):
     p.add_argument("--eval-games", type=int, default=256)
     p.add_argument("--init", default=None)
     p.add_argument("--device", default="cuda")
+    p.add_argument("--bf16", action=argparse.BooleanOptionalAction, default=True,
+                   help="bf16 network passes in the PPO update (cuda); log-probs, ratios and losses stay fp32")
+    p.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True, help="torch.compile the env step and the PPO loss (cuda; about 3 min to build)")
     p.add_argument("--shaping-gamma", type=float, default=1.0, help="shaping discount; --gamma makes it policy-invariant")
     add_rule_args(p)
     add_drill_args(p)
@@ -115,14 +118,33 @@ class Learner:
             if args.mirror:
                 self.agent.actor, self.agent.critic = Mirror(self.agent.actor, din, 5), Mirror(self.agent.critic, din, 1)
             self.agent = self.agent.to(dev)
-        self.opt = torch.optim.Adam(self.agent.parameters(), lr=args.lr, eps=1e-5)
+        self.opt = self._adam()
         self.skipped = 0
+        cuda = next(self.agent.parameters()).is_cuda
+        self.amp = torch.autocast("cuda", dtype=torch.bfloat16, enabled=args.bf16 and cuda)
+        self.loss = torch.compile(self._loss, dynamic=True) if args.compile and cuda else self._loss
         self.born, self.score = 0, 0.5  # update of the last (re)start; EMA score vs its target (exploiters)
 
     def restart_from(self, other, it):
         self.agent.load_state_dict(other.agent.state_dict())
-        self.opt = torch.optim.Adam(self.agent.parameters(), lr=self.args.lr, eps=1e-5)
+        self.opt = self._adam()
         self.born, self.score = it, 0.5
+
+    def _adam(self):
+        fused = next(self.agent.parameters()).is_cuda
+        return torch.optim.Adam(self.agent.parameters(), lr=self.args.lr, eps=1e-5, fused=fused)
+
+    def _loss(self, obs, act, logp, adv, ret):
+        a = self.args
+        with self.amp:
+            d, value = self.agent.dist(obs), self.agent.value(obs)
+        logratio = (d.log_prob(act).sum(-1) - logp).clamp(-20, 20)
+        ratio = logratio.exp()
+        adv = (adv - adv.mean()) / (adv.std() + 1e-8)
+        pg = torch.max(-adv * ratio, -adv * ratio.clamp(1 - a.clip_coef, 1 + a.clip_coef)).mean()
+        v = 0.5 * ((value.float() - ret) ** 2).mean()
+        kl, clip = ((ratio - 1) - logratio).mean(), ((ratio - 1).abs() > a.clip_coef).float().mean()
+        return pg + a.vf_coef * v, torch.stack([pg, v, kl, clip]).detach()
 
     def update(self, obs, act, logp, adv, ret):
         a, stats = self.args, []
@@ -130,22 +152,16 @@ class Learner:
             perm = torch.randperm(len(obs), device=obs.device)
             for s in range(0, len(obs), a.minibatch_size):
                 i = perm[s : s + a.minibatch_size]
-                d = self.agent.dist(obs[i])
-                logratio = (d.log_prob(act[i]).sum(-1) - logp[i]).clamp(-20, 20)
-                ratio = logratio.exp()
-                adv_i = (adv[i] - adv[i].mean()) / (adv[i].std() + 1e-8)
-                pg = torch.max(-adv_i * ratio, -adv_i * ratio.clamp(1 - a.clip_coef, 1 + a.clip_coef)).mean()
-                v = 0.5 * ((self.agent.value(obs[i]) - ret[i]) ** 2).mean()
+                loss, st = self.loss(obs[i], act[i], logp[i], adv[i], ret[i])
                 self.opt.zero_grad()
-                (pg + a.vf_coef * v).backward()
+                loss.backward()
                 gn = nn.utils.clip_grad_norm_(self.agent.parameters(), a.max_grad_norm)
                 if not torch.isfinite(gn):  # guard: drop a non-finite step instead of poisoning the weights
                     self.skipped += 1
                     continue
                 self.opt.step()
                 self.agent.log_std.data.clamp_(min=a.min_log_std)
-                with torch.no_grad():
-                    stats.append(torch.stack([pg, v, ((ratio - 1) - logratio).mean(), ((ratio - 1).abs() > a.clip_coef).float().mean()]))
+                stats.append(st)
         s = torch.stack(stats).mean(0).tolist() if stats else [0.0] * 4
         return {"policy": s[0], "value": s[1], "approx_kl": s[2], "clipfrac": s[3],
                 "action_std": self.agent.log_std.clamp(-5, 1).exp().mean().item()}
@@ -162,8 +178,11 @@ class League:
         self.pool = []  # dicts: name, step, fn, score ({learner name: EMA of its score against this entry})
         self.bots = {}
         if args.bots:
-            from gameai.batched_bots import BOTS
-            self.bots = {b: BOTS[b](bm) for b in args.bots.split(",")}
+            from gameai.batched_bots import BOTS, TRAIN_BOTS
+            names = args.bots.split(",")
+            assert set(names) <= set(TRAIN_BOTS), f"held-out or unknown bots: {set(names) - set(TRAIN_BOTS)}"
+            self.bots = {b: graphed(BOTS[b](bm)) for b in names}
+        self.bot_score = {b: 0.5 for b in self.bots}  # EMA of main's score against each bot, for PFSP
         K = args.blocks
         n_x = round(args.exploiter_blocks * K)
         self.owner = np.zeros(K, int)  # learner on side 0 of each block
@@ -192,7 +211,8 @@ class League:
             if not self.pool or u < a.p_self:
                 self.side1[k] = ("learner", 0)
             elif self.bots and u < a.p_self + a.p_bot:
-                self.side1[k] = ("bot", np.random.choice(list(self.bots)))
+                names = list(self.bots)
+                self.side1[k] = ("bot", names[self.pfsp([self.bot_score[b] for b in names])])
             else:
                 self.side1[k] = ("pool", self.pfsp([p["score"].get("main", 0.5) for p in self.pool]))
 
@@ -227,7 +247,7 @@ def main(argv=None):
         bm.drill.copy_((torch.arange(E, device=dev) % (E // K)) < round(args.p_drill * (E // K)))  # the first games of each block
         teacher.assign()
     if dev.type == "cuda":
-        bm.capture()
+        bm.capture(compile=args.compile)
     base_shaping, base_events = bm.shaping.clone(), bm.events.clone()
     D, P = bm.obs_dim, bm.P
     entity = args.arch == "entity"
@@ -265,7 +285,7 @@ def main(argv=None):
         ck = checkpoint(l)
         name = f"{l.name}_{step:011d}"
         torch.save(ck, logger.dir / "pool" / f"snap_{step:011d}.pt" if l.role == "main" else logger.dir / "pool" / f"{name}.pt")
-        league.pool.append({"name": name, "step": step, "fn": torch_team(ck, dev), "score": {}})
+        league.pool.append({"name": name, "step": step, "fn": graphed(torch_team(ck, dev)), "score": {}})
 
     def norm(raw):  # (..., n, D) -> network input (..., n, din)
         x = raw if entity else ((raw - obs_rms.mean) / (obs_rms.var + 1e-8).sqrt()).nan_to_num(0.0).clamp(-10, 10)
@@ -383,6 +403,8 @@ def main(argv=None):
                     kind = "self" if c == ("learner", 0) and o == 0 else c[0] if c[0] != "learner" else "main"
                     acc = results.setdefault((league.learners[o].name, kind), [0.0, 0])
                     acc[0], acc[1] = acc[0] + res, acc[1] + 1
+                    if c[0] == "bot" and o == 0:
+                        league.bot_score[c[1]] = 0.7 * league.bot_score[c[1]] + 0.3 * res
                     if c[0] == "pool":
                         sc_ = league.pool[c[1]]["score"]
                         name = league.learners[o].name
@@ -439,6 +461,7 @@ def main(argv=None):
                 snapshot(l, step)
                 l.born = it
         if league.pool:
+            m.update({f"bots/{b}": v for b, v in league.bot_score.items()})
             m["charts/pool_score_min"] = min(p["score"].get("main", 0.5) for p in league.pool)
         if it % args.eval_every == 0:
             me = torch_team(checkpoint(main_l), dev)

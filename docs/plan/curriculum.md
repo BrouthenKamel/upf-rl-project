@@ -18,7 +18,6 @@ League PPO self-play (`marl/train.py`) settles on swarming the ball and shooting
 - **Changing the rules alone does not produce football.** Under v3, organised bots beat the rusher about 80% of the time, so the rules do make football the better strategy. Learners still do not find it in 100M steps.
 - **Bots in the pool spread the team out and give it some roles.** They are the only lever so far that does. Bots are opponents that punish swarming.
 - **No arm learns a goalkeeper or reliable passing.**
-- **Video:** `docs/media/v3bots_vs_scripted_3v3.mp4` (made with the old physics).
 
 ### The hypothesis
 Football is a sparse, narrow region of joint-policy space. Its coordination only pays off when teammates do it too. Self-play is an implicit curriculum that follows whatever opponent weakness is easiest to exploit, not the skills that build into football.
@@ -36,7 +35,7 @@ These changes landed in commits `eded7f3` and `e7326c0`. All 102 tests pass.
 - **Smaller fixes:** the kick cooldown now counts whole steps, and `set_state` clears the clock and stats.
 - **Audit:** observation and action mirroring, zero-sum goals, shaping telescoping and truncation bootstrapping were all verified numerically.
 - **Effect on bots (v3):** scripted, passer and wall beat the rusher 0.81, 0.77 and 0.76 (were 0.78, 0.77, 0.67).
-- **Video:** `docs/media/set_pieces_3v3.mp4`, recorded with the game renderer.
+- **Video:** `docs/media/rules/set_pieces_3v3.mp4`, recorded with the game renderer.
 
 Breaking change: checkpoints trained with out-of-bounds rules before `eded7f3` have a different observation size. The q8 runs must be retrained.
 
@@ -159,7 +158,7 @@ Readings:
   - The keeper term frees the outfielders to spread out and pass safely.
 - **Mirror symmetry is the inductive bias that pays.** N2 has the most football-like shape: spread 33 m, role R² 0.68, and 46% pass completion. It keeps R0's strength at no extra compute.
 - **Hand-made features, the entity net and the grid CNN do not pay at 100M steps.** N1 overfits the features to the pool and loses to the held-out scripted team. N3 and N4 are slower and weaker. The obs encoder is not the bottleneck; credit for attacking is.
-- **Video:** [`docs/media/q9_best_arms_vs_scripted_3v3.mp4`](../media/q9_best_arms_vs_scripted_3v3.mp4) shows R3, then N2 (red), against scripted (blue).
+- **Video:** [`docs/media/selfplay/q9_best_arms_vs_scripted_3v3.mp4`](../media/selfplay/q9_best_arms_vs_scripted_3v3.mp4) shows R3, then N2 (red), against scripted (blue).
 
 **Baseline for the curriculum:**
 - v3 rules + bots.
@@ -234,7 +233,7 @@ Held-out `marl.suite`, 768 games against the scripted levels:
 - The learned team beats it about 3 to 1 in wins and scores twice as often as two scripted teams combined, while conceding almost nothing.
 - It keeps the football structure from the screen: a keeper in goal (guard ≈ 1.0), 29 m spread and stable roles (R² ≈ 0.77).
 - Score against scripted kept rising through the run: 0.53 at 79M, 0.74 at 157M, then 0.84–0.89 from about 750M steps.
-- **Video:** [`docs/media/football_v4_vs_scripted_3v3.mp4`](../media/football_v4_vs_scripted_3v3.mp4) shows two games against scripted (2–0, 2–0) and one self-play game.
+- **Video:** [`docs/media/selfplay/football_v4_vs_scripted_3v3.mp4`](../media/selfplay/football_v4_vs_scripted_3v3.mp4) shows two games against scripted (2–0, 2–0) and one self-play game.
 
 **Takeaways:**
 1. The missing ingredient was rules that let competent attacking pay off. Under v3 not even scripted teams score.
@@ -246,3 +245,16 @@ Held-out `marl.suite`, 768 games against the scripted levels:
 - More seeds of the v4 long run.
 - Grow to 5v5 with `--init`.
 - Find the root cause of the CUDA fault.
+
+## Ball control, set pieces, kickoffs and tactic bots (control preset, 4v4)
+What changed in the rules and the tooling:
+- **Kick accuracy.** Kick noise std grows with power: `kick_noise · power^kick_noise_exp`. The `control` preset uses exponent 2 and a 0.8 kick scale, so full-power shots from long range are inaccurate.
+- **Set pieces.** On a restart everyone jogs from their current position toward a role spot (`set_shift`). Defenders mark where the attackers will arrive, each attacker taken by one defender. Keepers step out on the goal–ball line.
+- **Kickoffs.** The team that kicks off at the start is random. After a goal the conceding team kicks off, and kickoffs are held like set pieces.
+- **Ball control.** A player can trap a loose ball within reach. Below `trap_speed` they always can; a keeper in their own box can trap a ball at any speed. The carrier dribbles at 0.8× speed. Tackles are an opponent's kick: success probability 0.5, halved from behind. A failed tackle adds a cooldown. A carrier who has just trapped is immune for a short time. A new observation feature tells each player who controls the ball.
+- **Tactic bots.** `tiki` (short passes), `press` (high press), `block` (low block) and `wing` (wide play), all aware of ball control. `tactical` stays held out with `scripted`.
+- **Preset.** `--rules control` = v4 + control + kickoff, 11 m goal, tackle 0.5. In a tuning sweep, goal width had a large effect: goals per game were 0.46 at 11 m and 0.78 at 14 m. Tackle strength barely mattered.
+- **Speed.** Training runs at about 107k steps/s, up from 55k. The sources: a CUDA graph for each bot and pool opponent, a `torch.compile`d env step and PPO loss, bf16 autocast for network passes, and fused Adam. Requires torch ≥ 2.6.
+- **Tools.** `python -m env.simulation --red <bot|ckpt|random> --blue ...` gives live or mp4 viewing. Media is reorganized under `docs/media/<topic>/`, indexed in `docs/media/README.md`.
+
+Round robin among the bots under 4v4 control, before kickoffs: block 0.58, press 0.58, scripted 0.53, tactical 0.47, wing 0.47, tiki 0.45, rusher 0.43. No bot dominates, which makes them a useful opponent curriculum. Videos: [`docs/media/control_4v4/`](../media/control_4v4/).

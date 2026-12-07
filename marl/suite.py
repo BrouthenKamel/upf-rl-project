@@ -18,6 +18,7 @@ HELD_OUT = {  # name -> (bot, knobs); version the suite by changing names, never
     "scripted_l1": ("scripted", {"speed": 0.8}),
     "scripted_l2": ("scripted", {}),
     "scripted_l3": ("scripted", {"speed": 1.0, "shoot_range": 0.6, "dribble_power": 0.5}),
+    "tactical": ("tactical", {}),
     "random": None,
 }
 

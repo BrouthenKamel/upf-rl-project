@@ -28,9 +28,30 @@ REWARDS = {"goal": 10.0, "ball_proximity": 1.0, "ball_progress": 5.0, "spacing":
 # restores it (rates 0.05 s and 0.025 s per second), adds an own-stamina observation as the last feature (so bots and
 # the entity net, which read the reference layout, are not compatible with it). trap: the ball loses its speed
 # relative to a player on contact (receiving needs no kick). kick_lockout: seconds after a kick during which the other
-# team cannot kick.
+# team cannot kick. kick_noise_exp: the kick-angle noise std is kick_noise * power ** kick_noise_exp (2: soft passes
+# stay accurate, blasts go wild). set_shift: at a set piece everyone else jogs this fraction of the way from where they
+# were to a role spot (see _set_targets); 0 leaves them in place. control: a player can hold the ball. A loose ball within
+# kick reach whose speed relative to the player is under trap_speed (keepers in their box: any speed) is trapped, not
+# during a set piece hold and not by a player who kicked in the last 0.3 s; the carrier runs at carry_speed with the ball
+# kept just in front, and releases it by kicking. Teammates cannot kick a held ball; an opponent's kick on it is a
+# tackle: it wins the ball with probability tackle (half that from behind) once the carrier has held it for
+# control_immunity s, and a failed tackle blocks the tackler's kicks for tackle_cooldown s. Adds a control observation
+# (1 mine, 0.5 a teammate's, -1 an opponent's, 0 loose) after the set-piece one. kickoff (needs out_of_bounds): kickoffs
+# are set pieces for one team, a random one at the start of a game and the conceding one after a goal: its first field
+# player stands behind the ball facing the opponent goal, a second one waits by the halfway line.
 RULES = {"goal_width": None, "kick_noise": 0.0, "kick_scale": 1.0, "out_of_bounds": False, "set_distance": 5.0, "restart_hold": 3.0,
-         "keeper_reach": 0.0, "stamina": 0.0, "trap": False, "kick_lockout": 0.0, "features": False}
+         "keeper_reach": 0.0, "stamina": 0.0, "trap": False, "kick_lockout": 0.0, "features": False, "kick_noise_exp": 1.0,
+         "set_shift": 0.0, "control": False, "trap_speed": 12.0, "carry_speed": 0.8, "tackle": 0.5, "tackle_cooldown": 1.0,
+         "control_immunity": 0.5, "kickoff": False}
+
+_V4 = {"goal_width": 11.0, "out_of_bounds": True, "keeper_reach": 1.0, "stamina": 1.0}
+PRESETS = {  # named rule sets (see docs/plan): v3/v4 3v3 rules, control: ball control, tackles and kickoffs
+    "reference": {},
+    "v3": {**_V4, "goal_width": 8.0},
+    "v4": _V4,
+    "control": {**_V4, "control": True, "kickoff": True, "kick_scale": 0.8, "kick_noise": 0.15, "kick_noise_exp": 2.0,
+                "set_shift": 0.5},
+}
 
 
 def wrap(a):
@@ -51,13 +72,14 @@ class BatchedMatch:
         unknown = set(rules or {}) - set(RULES)
         assert not unknown, f"unknown rules {unknown}"
         self.rules = {**RULES, **(rules or {})}
+        assert self.rules["out_of_bounds"] or not self.rules["kickoff"], "kickoff needs out_of_bounds (set-piece holds)"
         self.L, self.W = float(self.dims.stadium_length), float(self.dims.stadium_width)
         self.goal_width = float(self.rules["goal_width"] or self.dims.goal_width)
         self.goal_lo = (self.W - self.goal_width) / 2
         self.goal_hi = self.goal_lo + self.goal_width
         self.diag = math.hypot(self.L, self.W)
         self.base_obs_dim = PLAYER_FEATURES * self.P + EXTRA_FEATURES
-        self.obs_dim = (self.base_obs_dim + self.rules["out_of_bounds"] + (self.rules["stamina"] > 0)
+        self.obs_dim = (self.base_obs_dim + self.rules["out_of_bounds"] + self.rules["control"] + (self.rules["stamina"] > 0)
                         + self.rules["features"] * (2 * (self.P - 1) + 2 * (team_size - 1) + 2))
         self.e_ball = 0.0 if self.rules["trap"] else self.phys.restitution_player_ball
 
@@ -80,7 +102,7 @@ class BatchedMatch:
         self.size, self.center, self.lo, self.hi = c([self.L, self.W]), c([self.L / 2, self.W / 2]), c([r, r]), c([self.L - r, self.W - r])
         self.kick_pos = c(kickoff_positions((team_size, team_size), self.L, self.W))
         self.kick_ori = c(np.repeat([0.0, math.pi], team_size))
-        self.x_axis = c([1.0, 0.0])
+        self.x_axis, self.y_axis = c([1.0, 0.0]), c([0.0, 1.0])
         self.shaping = c([self.cfg["ball_proximity"], self.cfg["ball_progress"], self.cfg["spacing"]])  # update in place
         self.events = c([self.cfg["keeper"], self.cfg["pass"], self.cfg["shot"]])  # update in place
         self.keeper = (torch.arange(P, device=self.dev) % team_size == 0) & (team_size > 1)
@@ -102,6 +124,7 @@ class BatchedMatch:
         self.stam = torch.ones(B, P, device=self.dev, dtype=dtype)
         self.kpot, self.kicked, self.kick_from = z(B, P), torch.zeros(B, dtype=torch.bool, device=self.dev), z(B, 2)
         self.restart, self.restart_t = torch.full((B,), -1, dtype=torch.long, device=self.dev), z(B)  # team taking a set piece
+        self.owner, self.own_t = torch.full((B,), -1, dtype=torch.long, device=self.dev), z(B)  # control: carrier, since when
         self.drills = False
         self.nan_resets = torch.zeros((), device=self.dev, dtype=torch.long)  # games reset for non-finite state (guard)
         self.seg_start, self.seg_cap = z(B), z(B)
@@ -123,7 +146,7 @@ class BatchedMatch:
 
     STATE = ("pos", "vel", "ori", "ang", "ball", "bvel", "last_kick", "time", "score", "toucher", "potential",
              "_stat_last", "passes", "turnovers", "length", "outs", "stam", "restart", "restart_t", "kpot", "kicked", "kick_from",
-             "seg_start", "seg_cap", "seg_task", "seg_att")
+             "owner", "own_t", "seg_start", "seg_cap", "seg_task", "seg_att")
 
     def _in_place(self, fn, *args):
         """Run fn, then write the new state into the persistent buffers (a captured graph reads fixed addresses)."""
@@ -148,9 +171,10 @@ class BatchedMatch:
         self.stam = torch.where(m[:, None], 1.0, self.stam)
         self._restart(m, self.p_random)  # a game starts from a kickoff or a random state; goals restart at kickoff
 
-    def _restart(self, m, p_random=0.0, rebase=True):
+    def _restart(self, m, p_random=0.0, rebase=True, taker=None):
         """New spawn where m (kickoff, or random with probability p_random); keeps time and score. After a goal
-        (rebase=False) the potential stays 0, so shaping telescopes to zero between goals."""
+        (rebase=False) the potential stays 0, so shaping telescopes to zero between goals. taker (B,): the team kicking
+        off under the kickoff rule (default: a random one)."""
         B, P, lo, hi = self.B, self.P, self.lo, self.hi
         rand = lambda *s: torch.rand(*s, device=self.dev, dtype=self.dt_)
         rnd = rand(B) < p_random
@@ -159,6 +183,17 @@ class BatchedMatch:
         ball = torch.where(rnd[:, None], lo + (hi - lo) * rand(B, 2), self.center)
         bvel = torch.zeros_like(ball)
         m1, m2 = m[:, None], m[:, None, None]
+        kickoff = ~rnd & (~self.drill if self.drills else True)
+        if self.rules["kickoff"]:
+            team = (rand(B) < 0.5).long() if taker is None else taker
+            sign = (1 - 2 * team).to(self.dt_)[:, None]  # +1: team 0 attacks +x
+            f = int(self.n > 1)
+            slot = torch.arange(P, device=self.dev)
+            first, second = slot == (team * self.n + f)[:, None], (slot == (team * self.n + f + 1)[:, None]) & (self.n > 2)
+            spot = self.center - (self.dims.player_radius + self.dims.ball_radius + 0.05) * sign * self.x_axis
+            wait = self.center - 1.5 * sign * self.x_axis + 8.0 * self.y_axis
+            pos = torch.where((kickoff[:, None] & first)[..., None], spot[:, None], pos)
+            pos = torch.where((kickoff[:, None] & second)[..., None], wait[:, None], pos)
         if self.drills:
             k, d = self.next_start, self.drill
             pos, ori = torch.where(d[:, None, None], self.bank_pos[k], pos), torch.where(d[:, None], self.bank_ori[k], ori)
@@ -173,6 +208,10 @@ class BatchedMatch:
         self.last_kick = torch.where(m1, -math.inf, self.last_kick)
         self.toucher = torch.where(m, -1, self.toucher)
         self.restart = torch.where(m, -1, self.restart)
+        self.owner = torch.where(m, -1, self.owner)
+        if self.rules["kickoff"]:
+            self.restart = torch.where(m & kickoff, team, self.restart)
+            self.restart_t = torch.where(m & kickoff, self.time, self.restart_t)
         self.kicked = self.kicked & ~m
         if rebase:
             self.potential = torch.where(m2, self._potentials(), self.potential)
@@ -187,6 +226,7 @@ class BatchedMatch:
         self.stam[idx] = 1.0
         self.toucher[idx] = -1
         self.restart[idx] = -1
+        self.owner[idx] = -1
         self.kicked[idx] = False
         self.kpot[idx] = self._keeper_potential()[idx]
         self.time[idx], self.length[idx], self.score[idx], self.passes[idx], self.turnovers[idx], self.outs[idx] = 0.0, 0, 0, 0, 0, 0
@@ -201,18 +241,20 @@ class BatchedMatch:
         self.task_stats.index_add_(0, self.seg_task.clamp(min=0), torch.stack([end, att * end, (scored.to(self.dt_) - att) * end], 1))
         return timeout
 
-    def capture(self):
-        """Record step() as a CUDA graph: one launch per step instead of thousands of small kernels."""
+    def capture(self, compile=False):
+        """Record step() as a CUDA graph: one launch per step instead of thousands of small kernels. compile: fuse the
+        step's kernels with torch.compile first (slow to build, faster to run)."""
         self._act = torch.zeros(self.B, self.P, 5, device=self.dev)
+        step = torch.compile(self._step, dynamic=False) if compile else self._step
         side = torch.cuda.Stream()
         side.wait_stream(torch.cuda.current_stream())
         with torch.cuda.stream(side):
             for _ in range(2):
-                self._in_place(self._step, self._act)
+                self._in_place(step, self._act)
         torch.cuda.current_stream().wait_stream(side)
         self._graph = torch.cuda.CUDAGraph()
         with torch.cuda.graph(self._graph):
-            self._out = self._in_place(self._step, self._act)
+            self._out = self._in_place(step, self._act)
         self.reset()
         return self
 
@@ -236,7 +278,10 @@ class BatchedMatch:
         kicker = self._kick(c[..., 3], c[..., 4])
         self._move_players(c[..., 0], c[..., 1], c[..., 2])
         self._move_ball()
+        bvel_in = self.bvel
         first_toucher = self._collide()
+        if self.rules["control"]:
+            first_toucher = self._control(first_toucher, bvel_in)
         self._walls()
         goal = self._goal()
         self.time = self.time + self.dt
@@ -261,7 +306,7 @@ class BatchedMatch:
         trunc = ~term & ((self.time >= self.max_time - 0.5 * self.dt) | bad)  # float32 time drifts; steps are multiples of dt
         self.score = self.score + torch.nn.functional.one_hot(scorer, 2) * scored[:, None]
         timeout = self._drill_end(scored, scorer) if self.drills else None
-        self._restart(scored & ~term, rebase=False)
+        self._restart(scored & ~term, rebase=False, taker=1 - scorer)
         if self.drills:
             self._restart(timeout & ~term, rebase=True)  # no goal: the potential rebases, the teleport earns no shaping
         self._update_stats()  # after the restart, like the reference stats (a goal clears the last toucher)
@@ -297,20 +342,26 @@ class BatchedMatch:
     def _kick(self, power, angle):
         power = power.clamp(0, 1)
         kicking = self.can_kick() & (power > 0)
+        if self.rules["control"]:
+            kicking = self._tackle(kicking, power)
         any_k = kicking.any(1)
         direction = self.ori + angle * self.phys.kick_angle_range
         if self.rules["kick_noise"] > 0:
-            direction = direction + self.rules["kick_noise"] * power * torch.randn_like(power)
+            direction = direction + self.rules["kick_noise"] * power ** self.rules["kick_noise_exp"] * torch.randn_like(power)
         imp = (power * self.phys.player_max_kick_impulse * self.rules["kick_scale"])[..., None] * torch.stack([direction.cos(), direction.sin()], -1)
         k = kicking.to(self.dt_)
         mean = (imp * k[..., None]).sum(1) / k.sum(1, keepdim=True).clamp(min=1)
         self.bvel = torch.where(any_k[:, None], mean, self.bvel)
         self.last_kick = torch.where(kicking, self.time[:, None], self.last_kick)
+        if self.rules["control"]:
+            self.owner = torch.where(any_k, -1, self.owner)
         return torch.where(any_k, torch.where(kicking, power, -1.0).argmax(1), -1)
 
     def _move_players(self, forward, lateral, turn):
         p, dt, stamina = self.phys, self.dt, self.rules["stamina"]
         f = 0.5 + 0.5 * self.stam if stamina else 1.0
+        if self.rules["control"]:
+            f = f * torch.where(self._carrier(), self.rules["carry_speed"], 1.0)
         acc, vmax = p.player_max_acceleration * f, p.player_max_speed * f
         forward = forward * torch.where(forward > 0, 1.0, p.player_back_ratio) * acc
         lateral = lateral * p.player_side_ratio * acc
@@ -332,6 +383,57 @@ class BatchedMatch:
         if stamina:
             u = self.vel.norm(dim=-1) / p.player_max_speed
             self.stam = (self.stam + dt * stamina * (0.025 * (1 - u).clamp(min=0) ** 2 - 0.05 * u ** 2)).clamp(0.0, 1.0)
+
+    def _carrier(self):
+        """(B, P) the player holding the ball."""
+        return torch.arange(self.P, device=self.dev) == self.owner[:, None]
+
+    def _tackle(self, kicking, power):
+        """Kicks on a held ball (see RULES): only the carrier's kick counts; if it does not kick, the strongest
+        opponent's kick is a tackle that may win the ball. -> the kicks that move the ball."""
+        held = (self.owner >= 0)[:, None]
+        carrier = self._carrier()
+        mine = self.team[None] == self.team[self.owner.clamp(min=0)][:, None]
+        released = (kicking & carrier).any(1, keepdim=True)
+        tries = held & kicking & ~mine & ~released & (self.time - self.own_t >= self.rules["control_immunity"] - 0.5 * self.dt)[:, None]
+        k = torch.where(tries, power, -1.0).argmax(1, keepdim=True)
+        tackler = tries & (torch.arange(self.P, device=self.dev) == k)
+        heading = torch.stack([self.ori.cos(), self.ori.sin()], -1)
+        carrier_pos = torch.gather(self.pos, 1, self.owner.clamp(min=0)[:, None, None].expand(-1, 1, 2))
+        carrier_dir = torch.gather(heading, 1, self.owner.clamp(min=0)[:, None, None].expand(-1, 1, 2))
+        rel = self.pos - carrier_pos
+        behind = (rel * carrier_dir).sum(-1) < -0.5 * rel.norm(dim=-1)
+        p = self.rules["tackle"] * torch.where(behind, 0.5, 1.0)
+        won = tackler & (torch.rand_like(power) < p)
+        got = won.any(1)
+        self.owner = torch.where(got, won.to(torch.long).argmax(1), self.owner)
+        self.own_t = torch.where(got, self.time, self.own_t)
+        self.last_kick = torch.where(tackler & ~won, self.time[:, None] + self.rules["tackle_cooldown"] - self.phys.kick_cooldown, self.last_kick)
+        self.last_kick = torch.where(won, self.time[:, None], self.last_kick)
+        return kicking & ~(held & ~carrier)
+
+    def _control(self, first_toucher, bvel_in):
+        """Trap a loose ball (see RULES), then keep a held ball just in front of its carrier. A ball arriving too fast
+        bounces off and cannot be trapped by that player for 0.3 s. -> toucher this step."""
+        d = (self.pos - self.ball[:, None]).norm(dim=-1)
+        rel = (bvel_in[:, None] - self.vel).norm(dim=-1)
+        x = torch.where(self.team == 0, self.pos[..., 0], self.L - self.pos[..., 0])
+        catch = self.keeper & (x < self.box_depth) & ((self.pos[..., 1] - self.W / 2).abs() < self.box_half)
+        ok = (d <= self.kick_dist) & ((rel <= self.rules["trap_speed"]) | catch) & (self.time[:, None] - self.last_kick >= 0.3)
+        loose = (self.owner < 0)[:, None]
+        hot = loose & (d <= self.kick_dist) & (rel > self.rules["trap_speed"]) & ~catch
+        ok = ok & loose & (self.restart < 0)[:, None]
+        trap = ok.any(1)
+        self.owner = torch.where(trap, torch.where(ok, d, math.inf).argmin(1), self.owner)
+        self.own_t = torch.where(trap, self.time, self.own_t)
+        self.last_kick = torch.where(hot & ~ok, self.time[:, None], self.last_kick)
+        held = self.owner >= 0
+        o = self.owner.clamp(min=0)[:, None]
+        pos, ori = torch.gather(self.pos, 1, o[..., None].expand(-1, 1, 2))[:, 0], torch.gather(self.ori, 1, o)
+        front = pos + (self.dims.player_radius + self.dims.ball_radius + 0.05) * torch.cat([ori.cos(), ori.sin()], -1)
+        self.ball = torch.where(held[:, None], front, self.ball)
+        self.bvel = torch.where(held[:, None], torch.gather(self.vel, 1, o[..., None].expand(-1, 1, 2))[:, 0], self.bvel)
+        return torch.where(held, self.owner, first_toucher)
 
     def _move_ball(self):
         v = self.bvel * self.phys.ball_friction_factor ** (self.dt / REFERENCE_DT)
@@ -450,12 +552,85 @@ class BatchedMatch:
         self.pos = torch.where(taker[..., None], spot[:, None], self.pos)
         self.ori = torch.where(taker, torch.atan2(inward[:, 1], inward[:, 0])[:, None], self.ori)
         self.vel, self.ang = torch.where(taker[..., None], 0.0, self.vel), torch.where(taker, 0.0, self.ang)
+        if self.rules["set_shift"] > 0:
+            moved = out[:, None] & ~taker
+            to = self._set_targets(ball, taker, taker_team, corner, kick, ~over_goal_line)
+            jog = self.pos + self.rules["set_shift"] * (to - self.pos) + 0.5 * torch.randn_like(self.pos)
+            jog = torch.maximum(torch.minimum(jog, self.hi), self.lo)
+            edge = torch.where(taker_team == 0, self.box_depth + 1, self.L - self.box_depth - 1)[:, None]  # goal kicks: clear the box
+            x = torch.where(taker_team[:, None] == 0, jog[..., 0].maximum(edge), jog[..., 0].minimum(edge))
+            defender = (kick[:, None] & (self.team[None] != taker_team[:, None]))[..., None]
+            jog = torch.where(defender, torch.stack([x, jog[..., 1]], -1), jog)
+            self.pos = torch.where(moved[..., None], jog, self.pos)
+            self.vel = torch.where(moved[..., None], 0.0, self.vel)
         self.ball = torch.where(out[:, None], ball, self.ball)
         self.bvel = torch.where(out[:, None], 0.0, self.bvel)
         self.restart = torch.where(out, taker_team, self.restart)
+        self.owner = torch.where(out, -1, self.owner)
         self.restart_t = torch.where(out, self.time, self.restart_t)
         self.outs = self.outs + out.long()
         self._push()
+
+    def _set_targets(self, ball, taker, taker_team, corner, goal_kick, throw_in):
+        """(B, P, 2) role spots at a set piece, built in the restarting team's attacking frame (u from its own goal line,
+        mirrored back for team 1). Keepers: 2 m out on the goal-ball line. Defenders: 2 m goal-side of their nearest
+        attacker (outside the box at a goal kick). Attackers: box spots at a corner (nearest free spot, slot order), a
+        short option up the line plus a shift to the ball side at a throw-in, a wide spread in their own half at a goal
+        kick."""
+        L, W, n = self.L, self.W, self.n
+        flip = (taker_team == 1)[:, None, None]
+        frame = lambda p: torch.where(flip, torch.stack([L - p[..., 0], W - p[..., 1]], -1), p)  # involution
+        pos, b = frame(self.pos), frame(ball[:, None])  # (B, P, 2), (B, 1, 2)
+        att = self.team[None] == taker_team[:, None]  # (B, P)
+        outfield = ~self.keeper[None] & ~taker
+        unit = lambda v: v / v.norm(dim=-1, keepdim=True).clamp(min=1e-6)
+        c = lambda x, y: x * self.x_axis + y * self.y_axis  # no host-to-device copy inside a captured graph
+        home, away = c(0.0, W / 2), c(L, W / 2)  # the restarting team's goal, the goal it attacks
+        keeper = torch.where(att[..., None], home + 2 * unit(b - home), away + 2 * unit(b - away))
+
+        side = torch.sign(b[..., 1] - W / 2)[..., None]  # (B, 1, 1): the ball's half of the width
+        gw, ps, bd = self.goal_width / 2, self.dims.penalty_spot_distance, self.box_depth
+        spots = torch.stack(torch.broadcast_tensors(  # (B, 5, 2): near post, penalty spot, far post, wide edges of the box
+            away + c(-2, 0) + side * c(0, 0.6 * gw), away + c(-ps, 0), away + c(-3, 0) - side * c(0, 0.6 * gw),
+            away + c(-bd - 1, 0) - side * c(0, 0.3 * W), away + c(-bd + 2, 0) + side * c(0, 0.3 * W)), 2)[:, 0]
+        corner_to = pos.clone()
+        free = torch.ones(spots.shape[:2], dtype=torch.bool, device=self.dev)
+        for i in range(self.P):  # greedy unique assignment in slot order (P is small)
+            who = att[:, i] & outfield[:, i]
+            dist = torch.where(free, (spots - pos[:, i : i + 1]).norm(dim=-1), math.inf)
+            k = dist.argmin(1)
+            corner_to[:, i] = torch.where(who[:, None], spots[torch.arange(len(ball), device=self.dev), k], corner_to[:, i])
+            free = free & ~(who[:, None] & (torch.arange(spots.shape[1], device=self.dev) == k[:, None]))
+
+        lane = torch.where(outfield & att, (pos - b).norm(dim=-1), math.inf)
+        support = torch.arange(self.P, device=self.dev) == lane.argmin(1, keepdim=True)  # nearest outfielder comes short
+        short = b + c(6.0, 0) - side * c(0, 3.0)
+        shifted = torch.stack([pos[..., 0], pos[..., 1] + 0.4 * (b[..., 1] - pos[..., 1])], -1)
+        throw_to = torch.where(support[..., None], short.expand_as(pos), shifted)
+        lanes = (torch.arange(self.P, device=self.dev) % n) / n * W  # (P,): slot i of a team takes width lane i / n
+        spread = torch.stack(torch.broadcast_tensors(pos[..., 0].clamp(0.25 * L, 0.4 * L), lanes), -1)
+
+        typed = lambda cn, th, gk: torch.where(corner[:, None, None], cn, torch.where(throw_in[:, None, None], th, gk))
+        attack = typed(corner_to, throw_to, spread)
+
+        # defenders mark where the attackers are heading (greedy unique, slot order); spare ones guard the ball-goal line
+        arrive = pos + self.rules["set_shift"] * (attack - pos)
+        free = att & outfield  # (B, P) attackers still unmarked
+        rows = torch.arange(len(ball), device=self.dev)
+        zone = away + 0.4 * (b - away)
+        defend = zone.expand_as(pos).clone()
+        for i in range(self.P):
+            who = ~att[:, i] & ~self.keeper[i]
+            d = torch.where(free, (arrive - pos[:, i : i + 1]).norm(dim=-1), math.inf)
+            k = d.argmin(1)
+            some = free.any(1) & who
+            target = arrive[rows, k]
+            defend[:, i] = torch.where(some[:, None], target + 2 * unit(away - target), defend[:, i])
+            free = free & ~(some[:, None] & (torch.arange(self.P, device=self.dev) == k[:, None]))
+        out_of_box = torch.stack([defend[..., 0].clamp(min=self.box_depth + 2), defend[..., 1]], -1)
+        defend = torch.where(goal_kick[:, None, None], out_of_box, defend)
+        to = torch.where(self.keeper[None, :, None], keeper, torch.where(att[..., None], attack, defend))
+        return frame(to)
 
     def _hold(self, touch):
         """End a set piece once the restarting team touches the ball or restart_hold passes, else keep the other
@@ -553,7 +728,7 @@ class BatchedMatch:
         """(obs_dim,), (5,) sign flips under the pitch's left-right (y) mirror, a symmetry of the game."""
         player, ball = [1, -1, 1, -1, 1, -1, -1], [1, -1, 1, -1]
         extras = [1, -1, 1, 1, -1, 1, -1, 1, 1, -1, 1, 1, 1]  # ego ball (3), relative ball velocity (2), 2 ego goals, kick, time
-        obs = player * self.P + ball + extras + [1] * self.rules["out_of_bounds"]
+        obs = player * self.P + ball + extras + [1] * self.rules["out_of_bounds"] + [1] * self.rules["control"]
         if self.rules["features"]:
             obs += [1, -1] * (self.P - 1) + [1] * (2 * self.n)
         obs += [1] * (self.rules["stamina"] > 0)
@@ -618,6 +793,10 @@ class BatchedMatch:
         if self.rules["out_of_bounds"]:
             mine = self.restart[:, None] == self.team[None]
             out.append(torch.where(self.restart[:, None] < 0, 0.0, torch.where(mine, 1.0, -1.0)).to(self.dt_)[..., None])
+        if self.rules["control"]:
+            ours = self.team[self.owner.clamp(min=0)][:, None] == self.team[None]
+            flag = torch.where(self._carrier(), 1.0, torch.where(ours, 0.5, -1.0))
+            out.append(torch.where((self.owner >= 0)[:, None], flag, 0.0).to(self.dt_)[..., None])
         if self.rules["features"]:
             out.append(self._football_features())
         if self.rules["stamina"]:

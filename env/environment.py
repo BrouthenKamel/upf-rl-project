@@ -107,6 +107,7 @@ class FootballEnv(ParallelEnv):
         self._reward_components: List[Dict[str, float]] = []
         self._screen = None
         self._clock = None
+        self.keeper_reach = 0.0  # render only: draw the keepers' extra blocking reach (the batched keeper_reach rule)
 
     @functools.lru_cache(maxsize=None)
     def observation_space(self, agent: str) -> spaces.Box:
@@ -347,6 +348,16 @@ class FootballEnv(ParallelEnv):
         rect(ox - d.goal_depth * s + 1, goal_top, d.goal_depth * s, d.goal_width * s, C.RED)
         rect(ox + field_l - 1, goal_top, d.goal_depth * s, d.goal_width * s, C.BLUE)
 
+        if self.keeper_reach > 0 and self.team_size > 1:
+            for i in (0, self.team_size):  # slot 0 of each team, while its hands work: inside its own box
+                x = w.pos[i, 0] if self.teams[i] == 0 else w.L - w.pos[i, 0]
+                if x < d.penalty_area_length and abs(w.pos[i, 1] - w.W / 2) < d.penalty_area_width / 2:
+                    color = C.RED if self.teams[i] == 0 else C.BLUE
+                    r = int((d.player_radius + self.keeper_reach) * s)
+                    halo = pygame.Surface((2 * r + 2, 2 * r + 2), pygame.SRCALPHA)
+                    pygame.draw.circle(halo, (*color, 100), (r + 1, r + 1), r)
+                    pygame.draw.circle(halo, (*color, 255), (r + 1, r + 1), r, 2)
+                    screen.blit(halo, (ox + w.pos[i, 0] * s - r - 1, oy + w.pos[i, 1] * s - r - 1))
         for i in range(self.num_players):
             px, py = ox + w.pos[i, 0] * s, oy + w.pos[i, 1] * s
             disc(px, py, d.player_radius * s, C.RED if self.teams[i] == 0 else C.BLUE)

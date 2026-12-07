@@ -47,18 +47,22 @@ def _random(n):
     return lambda obs: torch.rand(obs.shape[0], n, 5) * 2 - 1
 
 
+CONTROL_BOTS = ("tiki", "press", "block", "wing")  # play under the control rule
+
+
 @pytest.mark.parametrize("name", list(BOTS))
 @pytest.mark.parametrize("n", [3])
 def test_bot_beats_random(name, n, capsys):
     torch.manual_seed(0)
-    bm = BatchedMatch(n, 32, max_game_time=30.0, terminate_on_goal=False)
+    rules = {"control": True, "out_of_bounds": True} if name in CONTROL_BOTS else None
+    bm = BatchedMatch(n, 32, max_game_time=30.0, terminate_on_goal=False, rules=rules)
     goals = _play(bm, BOTS[name](bm), _random(n), 300)
     with capsys.disabled():
         print(f"\n{name} vs random: {goals}")
-    assert goals[0] >= goals[1] if name == "wall" else goals[0] > goals[1]  # the wall only defends
+    assert goals[0] >= goals[1] if name in ("wall", "bus") else goals[0] > goals[1]  # the wall and the bus only defend
 
 
-@pytest.mark.parametrize("name", [b for b in BOTS if b != "scripted"])
+@pytest.mark.parametrize("name", [b for b in BOTS if b != "scripted" and b not in CONTROL_BOTS])
 def test_style_vs_scripted(name, capsys):
     torch.manual_seed(0)
     bm = BatchedMatch(3, 32, max_game_time=30.0, terminate_on_goal=False)

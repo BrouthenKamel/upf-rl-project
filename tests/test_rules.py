@@ -244,3 +244,118 @@ def test_shot_potential_on_target():
     bm.ball[:] = torch.tensor([15.0, 21.0])
     bm.bvel[:] = torch.tensor([[-20.0, 0.0], [-20.0, 0.0], [-20.0, 0.0]])
     assert (bm._on_target()[:, 3] == 1.0).all()
+
+
+def test_kick_noise_exponent_keeps_soft_kicks_accurate():
+    def spread(power):
+        bm = _match({"kick_noise": 0.5, "kick_noise_exp": 2.0}, games=256)
+        bm.pos[:], bm.ori[:] = torch.tensor([[30.0, 20.0], [10.0, 10.0], [50.0, 10.0], [55.0, 15.0]], dtype=torch.float64), 0.0
+        bm.ball[:] = torch.tensor([31.5, 20.0], dtype=torch.float64)
+        act = _idle(bm)
+        act[:, 0, 3] = power
+        bm.step(act)
+        return torch.atan2(bm.bvel[:, 1], bm.bvel[:, 0]).std().item()
+    assert spread(0.3) < 0.15 * spread(1.0)
+
+
+def _set_piece(swap, kind, games=512):
+    """3v3 set piece for team 0 (or its point mirror for team 1 if swap); returns mean positions in team 0's frame."""
+    bm = BatchedMatch(3, games, "cpu", dtype=torch.float64, max_game_time=60.0, terminate_on_goal=False, p_random=0.0,
+                      rules={**OOB, "set_shift": 0.6})
+    bm.reset()
+    L, W = bm.L, bm.W
+    ball, vel, toucher = {"corner": ([L - 0.3, 6.0], [10.0, 0.0], 4), "throw": ([40.0, W - 0.3], [0.0, 10.0], 4),
+                          "goal_kick": ([0.3, 6.0], [-10.0, 0.0], 4)}[kind]
+    players = torch.tensor([[3.0, W / 2], [45.0, 15.0], [30.0, 30.0], [L - 3.0, W / 2], [50.0, 20.0], [20.0, 10.0]], dtype=torch.float64)
+    ball, vel = torch.tensor(ball, dtype=torch.float64), torch.tensor(vel, dtype=torch.float64)
+    mirror = lambda p: torch.tensor([L, W], dtype=torch.float64) - p
+    if swap:
+        players, ball, vel, toucher = mirror(players).roll(3, 0), mirror(ball), -vel, (toucher + 3) % 6
+    bm.pos[:], bm.ori[:], bm.ball[:], bm.bvel[:], bm.toucher[:] = players, 0.0, ball, vel, toucher
+    bm.step(_idle(bm))
+    assert (bm.pos >= bm.lo - 1e-9).all() and (bm.pos <= bm.hi + 1e-9).all()
+    opp = slice(0, 3) if swap else slice(3, 6)
+    assert ((bm.pos[:, opp] - bm.ball[:, None]).norm(dim=-1) >= bm.rules["set_distance"] - 1e-6).all()
+    pos = bm.pos.mean(0)
+    return mirror(pos).roll(3, 0) if swap else pos
+
+
+def test_set_pieces_move_everyone_plausibly_and_mirror_between_teams():
+    for kind in ("corner", "throw", "goal_kick"):
+        a, b = _set_piece(False, kind), _set_piece(True, kind)
+        assert (a - b).abs().max() < 0.2, kind
+    bm = BatchedMatch(3, 1, "cpu")
+    assert (_set_piece(False, "goal_kick")[3:, 0] >= bm.box_depth + 1 - 1e-6).all()  # opponents clear the box
+    a, L = _set_piece(False, "corner"), bm.L
+    assert a[1, 0] > 45.0 and a[2, 0] > 30.0 and a[3, 0] > L - 4.0  # attackers move toward the box, their keeper stays home
+
+
+CONTROL = {"control": True}
+
+
+def test_control_traps_a_slow_ball_carries_it_and_releases_it_on_a_kick():
+    bm = _match(CONTROL)
+    _place(bm, [33.0, 20.0], [-5.0, 0.0], [[30.0, 20.0], [10.0, 10.0], [50.0, 10.0], [55.0, 15.0]], toucher=-1)
+    for _ in range(4):
+        bm.step(_idle(bm))
+    assert bm.owner[0] == 0 and bm.observe()[0, :, -1].tolist() == [1.0, 0.5, -1.0, -1.0]
+    act = _idle(bm)
+    act[0, 0, 0] = 1.0
+    for _ in range(20):
+        bm.step(act)
+    lead = (bm.ball[0] - bm.pos[0, 0]).norm()
+    assert bm.owner[0] == 0 and bm.pos[0, 0, 0] > 33.0 and abs(lead - 1.55) < 1e-6
+    assert bm.vel[0, 0, 0] <= bm.rules["carry_speed"] * bm.phys.player_max_speed + 1e-6
+    act[0, 0, 3] = 0.6
+    bm.step(act)
+    assert bm.owner[0] == -1 and bm.bvel[0, 0] > 5.0
+    bm.step(_idle(bm))
+    assert bm.owner[0] == -1  # the kicker cannot trap its own kick at once
+
+
+def test_control_lets_a_fast_ball_bounce_off():
+    bm = _match(CONTROL)
+    _place(bm, [33.0, 20.0], [-20.0, 0.0], [[30.0, 20.0], [10.0, 10.0], [50.0, 10.0], [55.0, 15.0]], toucher=-1)
+    for _ in range(3):
+        bm.step(_idle(bm))
+    assert bm.owner[0] == -1 and bm.bvel[0, 0] > 0
+
+
+def test_tackles_win_the_ball_or_cost_a_cooldown():
+    for p, wins in ((1.0, True), (0.0, False)):
+        bm = _match({**CONTROL, "tackle": p})
+        _place(bm, [31.6, 20.0], [0.0, 0.0], [[30.0, 20.0], [10.0, 10.0], [33.2, 20.0], [55.0, 15.0]], toucher=-1)
+        bm.ori[0, 2] = math.pi  # facing the carrier
+        bm.step(_idle(bm))
+        assert bm.owner[0] == 0
+        for _ in range(5):
+            bm.step(_idle(bm))
+        act = _idle(bm)
+        act[0, 2, 3] = 1.0
+        act[0, 1, 3] = 1.0  # the carrier's teammate cannot kick a held ball
+        bm.step(act)
+        assert bm.owner[0] == (2 if wins else 0) and bm.bvel[0].norm() < 1.0
+        if not wins:
+            assert not bm.can_kick()[0, 2]
+
+
+def test_control_observation_mirrors():
+    bm = BatchedMatch(4, 8, "cpu", rules={**CONTROL, "out_of_bounds": True})
+    flip_obs, _ = bm.mirror_signs()
+    assert len(flip_obs) == bm.observe().shape[-1]
+
+
+def test_kickoff_goes_to_a_random_team_then_to_the_conceding_one():
+    bm = BatchedMatch(3, 256, "cpu", dtype=torch.float64, max_game_time=60.0, terminate_on_goal=False, p_random=0.0,
+                      rules={"out_of_bounds": True, "kickoff": True})
+    bm.reset()
+    share = (bm.restart == 0).double().mean()
+    assert (bm.restart >= 0).all() and 0.35 < share < 0.65
+    taker = bm.restart * 3 + 1
+    assert ((bm.pos[torch.arange(256), taker] - bm.ball).norm(dim=-1) < bm.kick_dist[1]).all()
+    bm.pos[:, :, 1] = 1.0  # everyone out of the way: shoot into team 1's goal
+    bm.ball[:] = torch.tensor([bm.L - 0.5, bm.W / 2], dtype=torch.float64)
+    bm.bvel[:] = torch.tensor([20.0, 0.0], dtype=torch.float64)
+    bm.restart[:] = -1
+    _, _, _, _, info = bm.step(torch.zeros(256, 6, 5, dtype=torch.float64))
+    assert (info["goal"] == 1).all() and (bm.restart == 1).all()  # team 1 conceded and kicks off

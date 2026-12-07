@@ -2,7 +2,7 @@
 
 SDL_VIDEODRIVER=dummy python -m marl.video --team-size 3 \
     --games "self-play vs scripted=runs/marl/sp3_s0/model.pt:scripted" "self-play mirror=runs/marl/sp3_s0/model.pt:runs/marl/sp3_s0/model.pt" \
-    --out docs/media/selfplay_3v3.mp4
+    --out docs/media/selfplay/selfplay_3v3.mp4
 """
 import argparse
 import os

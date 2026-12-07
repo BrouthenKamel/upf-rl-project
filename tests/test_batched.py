@@ -88,7 +88,9 @@ def test_terminate_on_goal_resets_and_reports_final_observation():
 
 
 @pytest.mark.parametrize("rules", [{}, {"out_of_bounds": True, "goal_width": 6.0},
-                                   {"out_of_bounds": True, "goal_width": 8.0, "keeper_reach": 1.0, "stamina": 1.0, "trap": True, "kick_lockout": 0.5}])
+                                   {"out_of_bounds": True, "goal_width": 8.0, "keeper_reach": 1.0, "stamina": 1.0, "trap": True, "kick_lockout": 0.5},
+                                   {"out_of_bounds": True, "set_shift": 0.5, "kick_scale": 0.8},
+                                   {"out_of_bounds": True, "control": True, "keeper_reach": 1.0, "stamina": 1.0}])
 def test_cuda_graph_step_matches_eager(rules):
     if not torch.cuda.is_available():
         pytest.skip("no GPU")
@@ -116,3 +118,16 @@ def test_shaping_telescopes_across_goals():
         total += r - bm.last_components["goal"]
     assert bm.score.sum() > 3
     torch.testing.assert_close(total, bm.potential.sum(1) - start)
+
+
+def test_cuda_graph_runs_random_kickoffs():
+    if not torch.cuda.is_available():
+        pytest.skip("no GPU")
+    torch.manual_seed(0)
+    bm = BatchedMatch(4, 256, device="cuda", p_random=0.0, rules={"out_of_bounds": True, "control": True, "kickoff": True}).capture()
+    obs = bm.reset()
+    first = bm.restart.clone()
+    assert (first >= 0).all() and 0.3 < (first == 0).float().mean() < 0.7
+    for _ in range(50):
+        obs, *_ = bm.step(torch.rand(256, 8, 5, device="cuda") * 2 - 1)
+    assert torch.isfinite(obs).all() and ((bm.restart >= -1) & (bm.restart <= 1)).all()
