@@ -86,6 +86,7 @@ def parse(argv=None):
     p.add_argument("--device", default="cuda")
     p.add_argument("--bf16", action=argparse.BooleanOptionalAction, default=True,
                    help="bf16 network passes in the PPO update (cuda); log-probs, ratios and losses stay fp32")
+    p.add_argument("--continue-step", action="store_true", help="with --init: continue the step counter of the checkpoint (resumed legs plot as one curve)")
     p.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True, help="torch.compile the env step and the PPO loss (cuda; about 3 min to build)")
     p.add_argument("--shaping-gamma", type=float, default=1.0, help="shaping discount; --gamma makes it policy-invariant")
     add_rule_args(p)
@@ -258,8 +259,10 @@ def main(argv=None):
     league = League(args, din, dev, bm)
     main_l = league.learners[0]
     obs_rms, ret_rms = RMS((D,), dev), RMS((), dev)
+    step0 = 0
     if args.init:
         ck = torch.load(args.init, weights_only=False)
+        step0 = ck.get("step", 0) if args.continue_step else 0
         ck = grow(ck, n) if ck["team_size"] != n and not entity else ck  # entity nets play any size as they are
         for l in league.learners:
             l.agent.actor.load_state_dict(ck["actor"])
@@ -330,7 +333,7 @@ def main(argv=None):
     groups = league.controllers()
     ret = z(E, P)
     blk_res, blk_games = z(K), z(K)
-    step, it, start = 0, 0, time.time()
+    step, it, start = step0, 0, time.time()
     log_games = {"games": 0, "goals": 0.0, "passes": 0.0}
     results = {}  # (learner, opponent kind) -> [score sum, block periods]
 
@@ -432,7 +435,7 @@ def main(argv=None):
                 last = adv[t] = delta + args.gamma * args.gae_lambda * nd * last
             rets = adv + b_val
         # an owner change inside the rollout happens only at a game end, where the done flag already cuts GAE
-        m = {"charts/SPS": step / (time.time() - start), "charts/pool": len(league.pool)}
+        m = {"charts/SPS": (step - step0) / (time.time() - start), "charts/pool": len(league.pool)}
         if teacher:
             m.update(teacher.update())
         m["charts/nan_resets"], m["charts/skipped_steps"] = bm.nan_resets.item(), main_l.skipped
@@ -468,19 +471,22 @@ def main(argv=None):
             evals = {"random": play_games(me, random_team, n, games=64, device=dev, seed=1, rules=bm.rules)}
             evals["scripted"] = play_games(me, bot("scripted"), n, games=args.eval_games, device=dev, seed=2, rules=bm.rules,
                                            metrics=True)
+            evals["tactical"] = play_games(me, bot("tactical"), n, games=args.eval_games, device=dev, seed=3, rules=bm.rules,
+                                           metrics=True)
             for opp, r in evals.items():
                 m.update({f"eval/{opp}_{k}": v for k, v in r.items()})
-            logger.save(checkpoint(main_l), "model.pt")
+            logger.save({**checkpoint(main_l), "step": step}, "model.pt")
             s = evals.get("scripted", {})
             print(f"it {it} step {step / 1e6:.0f}M sps {m['charts/SPS']:.0f} | vs scripted {s.get('score', float('nan')):.3f} "
                   f"(W/D/L {s.get('win', 0):.2f}/{s.get('draw', 0):.2f}/{s.get('loss', 0):.2f} goals {s.get('goals_for', 0):.2f}-"
                   f"{s.get('goals_against', 0):.2f} passes {s.get('passes', 0):.1f} | spread {s.get('spread', 0):.1f}m role {s.get('role_r2', 0):.2f} "
-                  f"guard {s.get('guard', 0):.2f} pass5 {s.get('pass_ok', 0):.1f}/{s.get('pass_att', 0):.1f}) | vs random {evals['random']['score']:.2f} | "
+                  f"guard {s.get('guard', 0):.2f} pass5 {s.get('pass_ok', 0):.1f}/{s.get('pass_att', 0):.1f} shot {s.get('shot_dist', 0):.0f}m) | "
+                  f"vs tactical {evals['tactical']['score']:.3f} | vs random {evals['random']['score']:.2f} | "
                   f"pool {len(league.pool)} nan {m['charts/nan_resets']}/{m['charts/skipped_steps']} | " + " ".join(f"{k.split('_rate_')[1]}={v:.2f}" for k, v in m.items() if "goal_rate_" in k) + " | "
                   + " ".join(f"p_{k.split('/p_')[1][:6]}={v:.2f}" for k, v in m.items() if "/p_" in k) + " | " + " ".join(f"{k.split('/')[0]}:{k.split('_vs_')[1]}={v:.2f}" for k, v in m.items() if "_vs_" in k),
                   flush=True)
         logger.log(m, step)
-    logger.save(checkpoint(main_l), "model.pt")
+    logger.save({**checkpoint(main_l), "step": step}, "model.pt")
     for l in league.learners[1:]:
         logger.save(checkpoint(l), f"{l.name}.pt")
     logger.close()
