@@ -213,3 +213,36 @@ Noisy scripted teams against each other (256 games, `goals/game` is the total fo
 - **v4 = 11 m goal with keeper reach 1.**
   - Goals between competent teams rise 5× and half the games are decisive.
   - Organised play still beats swarming (0.75).
+
+### Long run on v4: a team that plays football and wins
+Recipe:
+- v4 rules: `--goal-width 11 --out-of-bounds --keeper-reach 1 --stamina 1`, with bots in the pool.
+- R5: `--mirror --keeper-shaping 1 --spacing 1 --pass-reward 1`, plus `--shot-shaping 2`.
+- No drills. Trained from scratch for about 1.07B steps over 4.3 h.
+
+The run crashed twice with a CUDA illegal memory access inside `torch.normal`, at 190M and 126M steps. It resumed each time from the last checkpoint through the `runs/_logs/queue12.sh` auto-resume loop. Checkpoints now keep the critic. After the non-finite guards were added (env state reset in the graph, skipped non-finite PPO steps, `nan_to_num` on network input), there were no crashes for 3 h and the guards never fired (0 / 0). The cause is still unknown.
+
+Held-out `marl.suite`, 768 games against the scripted levels:
+
+| Checkpoint | vs scripted | W / D / L | GF / GA | spread | guard | role R² | shots | vs random |
+|---|---|---|---|---|---|---|---|---|
+| 184M (first leg) | 0.67 | .39 / .56 / .05 | 0.46 / 0.07 | 29.3 | .995 | .77 | 1.3 | 0.93 |
+| **≈890M (`long_v4_best`, snap 577M of the last leg)** | **0.85** | **.72 / .26 / .02** | **1.26 / 0.03** | 28.8 | .996 | .77 | 3.3 | 0.96 |
+| final (≈1.07B) | 0.82 | .67 / .30 / .03 | 1.09 / 0.06 | 29.9 | .998 | .76 | 3.7 | 0.95 |
+
+- For reference, the scripted team scores 0.50 against itself under v4, at 0.58 goals per game.
+- The learned team beats it about 3 to 1 in wins and scores twice as often as two scripted teams combined, while conceding almost nothing.
+- It keeps the football structure from the screen: a keeper in goal (guard ≈ 1.0), 29 m spread and stable roles (R² ≈ 0.77).
+- Score against scripted kept rising through the run: 0.53 at 79M, 0.74 at 157M, then 0.84–0.89 from about 750M steps.
+- **Video:** [`docs/media/football_v4_vs_scripted_3v3.mp4`](../media/football_v4_vs_scripted_3v3.mp4) shows two games against scripted (2–0, 2–0) and one self-play game.
+
+**Takeaways:**
+1. The missing ingredient was rules that let competent attacking pay off. Under v3 not even scripted teams score.
+2. The R5 shaping and mirror symmetry give the structure: keeper, spacing, roles.
+3. Scale does the rest: most of the attacking skill arrives after 400M steps.
+4. Drills did not help at 100M steps. They are worth re-testing on v4 and at 500M+ steps, where attacking is learnable at all.
+
+**Next:**
+- More seeds of the v4 long run.
+- Grow to 5v5 with `--init`.
+- Find the root cause of the CUDA fault.
