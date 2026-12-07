@@ -14,7 +14,7 @@ from env.engine import COLLISION_ITERATIONS, REFERENCE_DT, VELOCITY_EPS
 from env.environment import EXTRA_FEATURES, PLAYER_FEATURES, kickoff_positions
 from env.utils import get_dimensions, get_physics, get_simulation
 
-REWARDS = {"goal": 10.0, "ball_proximity": 1.0, "ball_progress": 5.0, "spacing": 0.0, "gamma": 1.0, "keeper": 0.0, "pass": 0.0}
+REWARDS = {"goal": 10.0, "ball_proximity": 1.0, "ball_progress": 5.0, "spacing": 0.0, "gamma": 1.0, "keeper": 0.0, "pass": 0.0, "shot": 0.0}
 # keeper: potential pulling slot 0 (n > 1) to 2 m in front of its goal on the goal-ball line, per 10 m (it also leaves the
 # team ball-proximity term); pass: event reward to the passing team for a teammate receiving a kick that travelled 5 m.
 # Rule variants (defaults = the reference env). goal_width in m (None: reference); kick_noise: kick-angle std in rad at
@@ -82,7 +82,7 @@ class BatchedMatch:
         self.kick_ori = c(np.repeat([0.0, math.pi], team_size))
         self.x_axis = c([1.0, 0.0])
         self.shaping = c([self.cfg["ball_proximity"], self.cfg["ball_progress"], self.cfg["spacing"]])  # update in place
-        self.events = c([self.cfg["keeper"], self.cfg["pass"]])  # update in place
+        self.events = c([self.cfg["keeper"], self.cfg["pass"], self.cfg["shot"]])  # update in place
         self.keeper = (torch.arange(P, device=self.dev) % team_size == 0) & (team_size > 1)
         self.own_goal = t([[0.0 if k == 0 else self.L, self.W / 2] for k in self.team.tolist()], dtype=dtype)
         self.pairs = [(i, j) for i in range(P + 1) for j in range(i + 1, P + 1)]  # row-major, like np.argwhere(triu)
@@ -491,7 +491,24 @@ class BatchedMatch:
         """(B, P): minus the keeper's distance (per 10 m, capped at 2) to 2 m in front of its goal towards the ball."""
         d = self.ball[:, None] - self.own_goal
         spot = self.own_goal + 2.0 * d / d.norm(dim=-1, keepdim=True).clamp(min=1e-6)
-        return -self.events[0] * self.keeper * ((self.pos - spot).norm(dim=-1) / 10.0).clamp(max=2.0)
+        keeper = -self.events[0] * self.keeper * ((self.pos - spot).norm(dim=-1) / 10.0).clamp(max=2.0)
+        return keeper + self.events[2] * self._on_target()
+
+    def _on_target(self):
+        """(B, P): +1 for the team whose attacked goal the rolling ball reaches between the posts, -1 for the other team
+        (a potential: the reward of a shot is given back if it is saved or misses)."""
+        f = self.phys.ball_friction_factor ** (self.dt / REFERENCE_DT)
+        reach = self.bvel.norm(dim=-1) * self.dt / (1 - f)
+        vx = self.bvel[:, 0]
+        right = self._heading(self.L - self.ball[:, 0], vx, reach)
+        left = self._heading(self.ball[:, 0], -vx, reach)
+        s = right.to(self.dt_) - left.to(self.dt_)
+        return torch.where(self.team == 0, s[:, None], -s[:, None])
+
+    def _heading(self, dx, vx, reach):
+        t = dx / vx.clamp(min=1e-6)
+        y = self.ball[:, 1] + self.bvel[:, 1] * t
+        return (vx > 0.5) & (dx * self.bvel.norm(dim=-1) <= reach * vx) & (y > self.goal_lo) & (y < self.goal_hi)
 
     def _potentials(self):
         """(B, 3, P) potentials: ball proximity, ball progress, spacing; weights in self.shaping (annealable)."""
@@ -514,7 +531,7 @@ class BatchedMatch:
         self.potential = nxt
         reward = goal + shaping.sum(1)
         self.last_components = {"goal": goal, "ball_proximity": shaping[:, 0], "ball_progress": shaping[:, 1], "spacing": shaping[:, 2]}
-        if cfg["keeper"] or cfg["pass"]:
+        if cfg["keeper"] or cfg["pass"] or cfg["shot"]:
             knxt = torch.where(scored[:, None], 0.0, self._keeper_potential())
             keeper, self.kpot = cfg["gamma"] * knxt - self.kpot, knxt
             pas = self.events[1] * (self.team[None] == passed[:, None])

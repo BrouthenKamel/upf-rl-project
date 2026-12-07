@@ -66,6 +66,7 @@ def parse(argv=None):
     p.add_argument("--spacing", type=float, default=0.0)
     p.add_argument("--keeper-shaping", type=float, default=0.0, help="keeper positioning potential (annealed with shaping)")
     p.add_argument("--pass-reward", type=float, default=0.0, help="team reward per completed 5 m pass (annealed with shaping)")
+    p.add_argument("--shot-shaping", type=float, default=0.0, help="on-target potential: +w while the ball rolls into the attacked goal mouth")
     p.add_argument("--anneal-shaping", type=float, default=0.0, help="env steps over which shaping decays to --shaping-floor")
     p.add_argument("--shaping-floor", type=float, default=0.0)
     p.add_argument("--p-self", type=float, default=0.5)
@@ -213,7 +214,7 @@ def main(argv=None):
     bm = BatchedMatch(n, E, dev, max_game_time=args.episode_time if args.first_goal else args.game_time,
                       terminate_on_goal=args.first_goal, p_random=args.p_random,
                       reward_weights={"ball_proximity": args.proximity, "ball_progress": args.progress, "spacing": args.spacing,
-                                      "keeper": args.keeper_shaping, "pass": args.pass_reward, "gamma": args.shaping_gamma}, rules=rules_from(args))
+                                      "keeper": args.keeper_shaping, "pass": args.pass_reward, "shot": args.shot_shaping, "gamma": args.shaping_gamma}, rules=rules_from(args))
     teacher = None
     if args.drills:
         from env.scenarios import TASKS

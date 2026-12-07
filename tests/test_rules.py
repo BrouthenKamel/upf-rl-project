@@ -233,3 +233,14 @@ def test_football_features_and_mirror_signs_respect_the_pitch_symmetries():
     bm.pos[..., 1] = bm.W - bm.pos[..., 1]; bm.vel[..., 1] *= -1; bm.ori = -bm.ori; bm.ang = -bm.ang
     bm.ball[:, 1] = bm.W - bm.ball[:, 1]; bm.bvel[:, 1] *= -1
     assert (bm.observe() - signs * o).abs().max() < 1e-9 and act_signs.tolist() == [1, -1, -1, 1, -1]
+
+
+def test_shot_potential_on_target():
+    bm = BatchedMatch(3, 3, rules={"goal_width": 8.0, "out_of_bounds": True}, reward_weights={"shot": 1.0})
+    bm.reset()
+    bm.ball[:] = torch.tensor([50.0, 21.0])
+    bm.bvel[:] = torch.tensor([[20.0, 0.0], [2.0, 0.0], [20.0, 15.0]])  # on target, too slow, wide
+    assert bm._on_target()[:, 0].tolist() == [1.0, 0.0, 0.0] and bm._on_target()[0, 3] == -1.0
+    bm.ball[:] = torch.tensor([15.0, 21.0])
+    bm.bvel[:] = torch.tensor([[-20.0, 0.0], [-20.0, 0.0], [-20.0, 0.0]])
+    assert (bm._on_target()[:, 3] == 1.0).all()
