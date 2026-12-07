@@ -103,6 +103,7 @@ class BatchedMatch:
         self.kpot, self.kicked, self.kick_from = z(B, P), torch.zeros(B, dtype=torch.bool, device=self.dev), z(B, 2)
         self.restart, self.restart_t = torch.full((B,), -1, dtype=torch.long, device=self.dev), z(B)  # team taking a set piece
         self.drills = False
+        self.nan_resets = torch.zeros((), device=self.dev, dtype=torch.long)  # games reset for non-finite state (guard)
         self.seg_start, self.seg_cap = z(B), z(B)
         self.seg_task, self.seg_att = (torch.full((B,), -1, dtype=torch.long, device=self.dev) for _ in range(2))
 
@@ -249,8 +250,15 @@ class BatchedMatch:
         scored = goal != 0
         scorer = torch.where(goal > 0, 0, 1)
         reward = self._rewards(scored, scorer, passed)
+        bad = ~(torch.isfinite(self.pos).all((1, 2)) & torch.isfinite(self.vel).all((1, 2)) & torch.isfinite(self.ball).all(1)
+                & torch.isfinite(self.bvel).all(1) & torch.isfinite(reward).all(1))
+        self.nan_resets += bad.sum()
+        for k in ("pos", "vel", "ball", "bvel", "potential", "kpot"):
+            setattr(self, k, torch.nan_to_num(getattr(self, k), 0.0, 0.0, 0.0))
+        reward = torch.where(bad[:, None], 0.0, reward)
+        scored = scored & ~bad
         term = scored & self.terminate_on_goal
-        trunc = ~term & (self.time >= self.max_time - 0.5 * self.dt)  # float32 time drifts; steps are multiples of dt
+        trunc = ~term & ((self.time >= self.max_time - 0.5 * self.dt) | bad)  # float32 time drifts; steps are multiples of dt
         self.score = self.score + torch.nn.functional.one_hot(scorer, 2) * scored[:, None]
         timeout = self._drill_end(scored, scorer) if self.drills else None
         self._restart(scored & ~term, rebase=False)

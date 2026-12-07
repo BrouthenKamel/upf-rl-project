@@ -116,6 +116,7 @@ class Learner:
                 self.agent.actor, self.agent.critic = Mirror(self.agent.actor, din, 5), Mirror(self.agent.critic, din, 1)
             self.agent = self.agent.to(dev)
         self.opt = torch.optim.Adam(self.agent.parameters(), lr=args.lr, eps=1e-5)
+        self.skipped = 0
         self.born, self.score = 0, 0.5  # update of the last (re)start; EMA score vs its target (exploiters)
 
     def restart_from(self, other, it):
@@ -137,12 +138,15 @@ class Learner:
                 v = 0.5 * ((self.agent.value(obs[i]) - ret[i]) ** 2).mean()
                 self.opt.zero_grad()
                 (pg + a.vf_coef * v).backward()
-                nn.utils.clip_grad_norm_(self.agent.parameters(), a.max_grad_norm)
+                gn = nn.utils.clip_grad_norm_(self.agent.parameters(), a.max_grad_norm)
+                if not torch.isfinite(gn):  # guard: drop a non-finite step instead of poisoning the weights
+                    self.skipped += 1
+                    continue
                 self.opt.step()
                 self.agent.log_std.data.clamp_(min=a.min_log_std)
                 with torch.no_grad():
                     stats.append(torch.stack([pg, v, ((ratio - 1) - logratio).mean(), ((ratio - 1).abs() > a.clip_coef).float().mean()]))
-        s = torch.stack(stats).mean(0).tolist()
+        s = torch.stack(stats).mean(0).tolist() if stats else [0.0] * 4
         return {"policy": s[0], "value": s[1], "approx_kl": s[2], "clipfrac": s[3],
                 "action_std": self.agent.log_std.clamp(-5, 1).exp().mean().item()}
 
@@ -264,7 +268,7 @@ def main(argv=None):
         league.pool.append({"name": name, "step": step, "fn": torch_team(ck, dev), "score": {}})
 
     def norm(raw):  # (..., n, D) -> network input (..., n, din)
-        x = raw if entity else ((raw - obs_rms.mean) / (obs_rms.var + 1e-8).sqrt()).clamp(-10, 10)
+        x = raw if entity else ((raw - obs_rms.mean) / (obs_rms.var + 1e-8).sqrt()).nan_to_num(0.0).clamp(-10, 10)
         return torch.cat([x, ids.expand(*raw.shape[:-1], ids.shape[1])], -1)
 
     def view(x):  # (E, P, ...) -> (K, 2, Eb, n, ...)
@@ -338,6 +342,7 @@ def main(argv=None):
             b_act[t] = act6
             actions = act6.transpose(1, 2).reshape(E, P, 5)
             raw, rew, term, trunc, info = bm.step(actions.clamp(-1, 1))
+            raw = raw.nan_to_num(0.0, 0.0, 0.0)
             obs_rms.update(raw.reshape(-1, D)[:: max(1, E * P // 8192)])
             sync()
             done, final = info["done"], info["final_obs"]
@@ -408,6 +413,7 @@ def main(argv=None):
         m = {"charts/SPS": step / (time.time() - start), "charts/pool": len(league.pool)}
         if teacher:
             m.update(teacher.update())
+        m["charts/nan_resets"], m["charts/skipped_steps"] = bm.nan_resets.item(), main_l.skipped
         for i, l in enumerate(league.learners):
             sel = b_own == i
             if not sel.any():
@@ -447,7 +453,7 @@ def main(argv=None):
                   f"(W/D/L {s.get('win', 0):.2f}/{s.get('draw', 0):.2f}/{s.get('loss', 0):.2f} goals {s.get('goals_for', 0):.2f}-"
                   f"{s.get('goals_against', 0):.2f} passes {s.get('passes', 0):.1f} | spread {s.get('spread', 0):.1f}m role {s.get('role_r2', 0):.2f} "
                   f"guard {s.get('guard', 0):.2f} pass5 {s.get('pass_ok', 0):.1f}/{s.get('pass_att', 0):.1f}) | vs random {evals['random']['score']:.2f} | "
-                  f"pool {len(league.pool)} | " + " ".join(f"{k.split('_rate_')[1]}={v:.2f}" for k, v in m.items() if "goal_rate_" in k) + " | "
+                  f"pool {len(league.pool)} nan {m['charts/nan_resets']}/{m['charts/skipped_steps']} | " + " ".join(f"{k.split('_rate_')[1]}={v:.2f}" for k, v in m.items() if "goal_rate_" in k) + " | "
                   + " ".join(f"p_{k.split('/p_')[1][:6]}={v:.2f}" for k, v in m.items() if "/p_" in k) + " | " + " ".join(f"{k.split('/')[0]}:{k.split('_vs_')[1]}={v:.2f}" for k, v in m.items() if "_vs_" in k),
                   flush=True)
         logger.log(m, step)
