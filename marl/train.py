@@ -66,6 +66,8 @@ def parse(argv=None):
     p.add_argument("--spacing", type=float, default=0.0)
     p.add_argument("--keeper-shaping", type=float, default=0.0, help="keeper positioning potential (annealed with shaping)")
     p.add_argument("--pass-reward", type=float, default=0.0, help="team reward per completed 5 m pass (annealed with shaping)")
+    p.add_argument("--win-reward", type=float, default=0.0, help="points rule, in goals: +w to the winners, -w to the losers at the final whistle")
+    p.add_argument("--draw-penalty", type=float, default=0.0, help="points rule, in goals: -d to both teams at a draw (3-1-0: d > 0)")
     p.add_argument("--support-shaping", type=float, default=0.0, help="potential: share of open passing options while holding the ball")
     p.add_argument("--xt-shaping", type=float, default=0.0, help="possession-aware threat potential (weight on --xt-table, reward units)")
     p.add_argument("--xt-table", default=None, help=".npy (7 states, x bins, |y| bins) of state values in reward units")
@@ -261,7 +263,8 @@ def main(argv=None):
     bm = BatchedMatch(n, E, dev, max_game_time=args.episode_time if args.first_goal else args.game_time,
                       terminate_on_goal=args.first_goal, p_random=args.p_random,
                       reward_weights={"ball_proximity": args.proximity, "ball_progress": args.progress, "spacing": args.spacing,
-                                      "keeper": args.keeper_shaping, "pass": args.pass_reward, "shot": args.shot_shaping, "gamma": args.shaping_gamma, "xt": args.xt_shaping, "support": args.support_shaping}, rules=rules_from(args),
+                                      "keeper": args.keeper_shaping, "pass": args.pass_reward, "shot": args.shot_shaping, "gamma": args.shaping_gamma, "xt": args.xt_shaping, "support": args.support_shaping,
+                                      "win": args.win_reward, "draw": args.draw_penalty}, rules=rules_from(args),
                       xt_table=np.load(args.xt_table) if args.xt_table else None,
                       anneal={k: PRESETS[args.anneal_to][k] for k in ANNEALED} if args.anneal_to else None)
     eval_rules = {**RULES, **PRESETS[args.anneal_to]} if args.anneal_to else bm.rules

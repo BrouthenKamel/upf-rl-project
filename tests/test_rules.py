@@ -491,3 +491,39 @@ def test_rules_curriculum_interpolates():
     for name in ("scripted", "tactical", "pro_possession", "pro_press"):
         bm.reset()
         assert BOTS[name](bm)(bm.observe()[:, :4]).isfinite().all()
+
+
+@pytest.mark.parametrize("score,expect", [((1, 0), (2.0, -2.0)), ((0, 2), (-2.0, 2.0)), ((1, 1), (-1.0, -1.0))])
+def test_points_reward_at_the_final_whistle_only(score, expect):
+    w = {"goal": 1.0, "ball_proximity": 0.0, "ball_progress": 0.0, "win": 2.0, "draw": 1.0}
+    bm = BatchedMatch(2, 3, "cpu", max_game_time=1.0, terminate_on_goal=False, p_random=0.0, reward_weights=w, rules=PRESETS["real"])
+    bm.reset()
+    act = torch.zeros(3, 4, 5)
+    total = torch.zeros(3, 4)
+    for t in range(10):
+        if t == 5:
+            bm.score[:] = torch.tensor(score)
+        _, r, _, trunc, _ = bm.step(act)
+        total += r
+        assert bool(trunc.all()) == (t == 9)
+    assert torch.allclose(total, torch.tensor([expect[0]] * 2 + [expect[1]] * 2).expand(3, 4))
+    bm2 = BatchedMatch(2, 3, "cpu", max_game_time=1.0, terminate_on_goal=True, p_random=0.0, reward_weights=w, rules=PRESETS["real"])
+    bm2.reset()
+    assert sum(bm2.step(act)[1].abs().sum() for _ in range(10)) == 0
+
+
+def test_keeper_dives_only_at_a_shot_with_dive_on_shot():
+    def keeper_speed(rolling_on_target):
+        bm = BatchedMatch(2, 1, "cpu", max_game_time=10.0, terminate_on_goal=False, p_random=0.0,
+                          rules={**PRESETS["real"], "keeper_speed": 2.0, "dive_on_shot": True})
+        bm.reset()
+        pos = torch.tensor([[[2.0, bm.W / 2], [30.0, 5.0], [60.0, 5.0], [60.0, 40.0]]])
+        ball = torch.tensor([[12.0, bm.W / 2 + 1.0]])
+        vel = torch.tensor([[-15.0, 0.0]]) if rolling_on_target else torch.tensor([[0.0, 15.0]])
+        bm.set_state(torch.tensor([0]), pos, torch.zeros(1, 4), ball, vel)
+        act = torch.zeros(1, 4, 5)
+        act[0, 0, 1] = 1.0  # keeper runs sideways at full effort
+        for _ in range(3):
+            bm.step(act)
+        return bm.vel[0, 0].norm().item()
+    assert keeper_speed(True) > 1.5 * keeper_speed(False)

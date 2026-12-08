@@ -273,3 +273,20 @@ Round robin among the bots under 4v4 control, before kickoffs: block 0.58, press
   python -m marl.real_table R6=docs/logs/marl/real_r6_curriculum_r2/model.pt > table.csv                 # the final table
   ```
 - **Videos:** `docs/media/learned_4v4/r6_1B_*.mp4`.
+
+## Attacking team and demo (Dec 8, afternoon)
+- **ATK** (`atk_real2_long`): R6 fine-tuned 400M steps on the recalibrated `real2` rules. Close chances convert like real football; long shots stay near-worthless.
+- **Results under `real2`:**
+  - 0.60 vs scripted and tactical (0.22 goals for, 0.01–0.02 against);
+  - 0.38–0.42 vs the four pro bots (R6: 0.26–0.29), scoring 0.10–0.13 per game.
+  - Why `real` stopped every attack, the recalibration, and the table: `docs/plan/checkpoint_2026_12_07.md`, "Attack".
+- **Demo:**
+  ```
+  python -m env.simulation --red docs/logs/marl/atk_real2_long/model.pt --blue scripted --seed 20    # live window, `real2` rules, a 1-0
+  python -m env.simulation --red docs/logs/marl/atk_real2_long/model.pt --blue pro_direct --seed 11  # defends, then scores on the counter
+  python -m env.simulation --red docs/logs/marl/atk_real2_long/model.pt --blue pro_possession --seed 13  # 1-0 vs the strongest bot
+  python -m marl.real_table --rules=real2 ATK=docs/logs/marl/atk_real2_long/model.pt > table.csv     # the final table
+  python -m marl.funnel ATK=docs/logs/marl/atk_real2_long/model.pt                                   # attack funnel (`real` rules)
+  ```
+- **Videos:** `docs/media/learned_4v4/atk_real2_*.mp4`.
+

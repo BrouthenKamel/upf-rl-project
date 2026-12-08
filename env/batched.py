@@ -14,9 +14,13 @@ from env.engine import COLLISION_ITERATIONS, REFERENCE_DT, VELOCITY_EPS
 from env.environment import EXTRA_FEATURES, PLAYER_FEATURES, kickoff_positions
 from env.utils import get_dimensions, get_physics, get_simulation
 
-REWARDS = {"goal": 10.0, "ball_proximity": 1.0, "ball_progress": 5.0, "spacing": 0.0, "gamma": 1.0, "keeper": 0.0, "pass": 0.0, "shot": 0.0, "xt": 0.0, "support": 0.0}
+REWARDS = {"goal": 10.0, "ball_proximity": 1.0, "ball_progress": 5.0, "spacing": 0.0, "gamma": 1.0, "keeper": 0.0, "pass": 0.0, "shot": 0.0, "xt": 0.0, "support": 0.0,
+           "win": 0.0, "draw": 0.0}
 # keeper: potential pulling slot 0 (n > 1) to 2 m in front of its goal on the goal-ball line, per 10 m (it also leaves the
 # team ball-proximity term); pass: event reward to the passing team for a teammate receiving a kick that travelled 5 m.
+# win / draw (in goal units, full-length games only): at the final whistle +win to the winners and -win to the losers,
+# -draw to both teams at a draw: football's points rule (3-1-0: a draw is worth less than half a win). Not shaping: it
+# changes the objective (and makes self-play general-sum).
 # Rule variants (defaults = the reference env). goal_width in m (None: reference); kick_noise: kick-angle std in rad at
 # full power, scaling with power; kick_scale: kick impulse factor; out_of_bounds: the ball leaves over touchlines and
 # goal lines instead of bouncing off walls: a throw-in, corner or goal kick for the team that did not touch it last, taken
@@ -42,11 +46,14 @@ REWARDS = {"goal": 10.0, "ball_proximity": 1.0, "ball_progress": 5.0, "spacing":
 # per-step probability that a keeper inside its own box takes a ball an opponent carries within its reach (a smother);
 # keeper_speed: speed and acceleration factor of a keeper inside its own box (a dive), so its coverage grows with the
 # ball's flight time and long shots stop paying.
+# dive_on_shot: the keeper_speed factor applies only while a loose ball rolls on target into the keeper's goal (a
+# dive at a shot, not a sprint at a carrier).
 ANNEALED = ("goal_width", "keeper_speed", "keeper_claim")
 RULES = {"goal_width": None, "kick_noise": 0.0, "kick_scale": 1.0, "out_of_bounds": False, "set_distance": 5.0, "restart_hold": 3.0,
          "keeper_reach": 0.0, "stamina": 0.0, "trap": False, "kick_lockout": 0.0, "features": False, "kick_noise_exp": 1.0,
          "set_shift": 0.0, "control": False, "trap_speed": 12.0, "carry_speed": 0.8, "tackle": 0.5, "tackle_cooldown": 1.0,
-         "control_immunity": 0.5, "kickoff": False, "keeper_claim": 0.0, "keeper_speed": 1.0}
+         "control_immunity": 0.5, "kickoff": False, "keeper_claim": 0.0, "keeper_speed": 1.0,
+         "dive_on_shot": False}
 
 _V4 = {"goal_width": 11.0, "out_of_bounds": True, "keeper_reach": 1.0, "stamina": 1.0}
 PRESETS = {  # named rule sets (see docs/plan): v3/v4 3v3 rules, control: ball control, tackles and kickoffs
@@ -59,6 +66,10 @@ PRESETS = {  # named rule sets (see docs/plan): v3/v4 3v3 rules, control: ball c
 # real: control with shooting calibrated to real football (unpressured shot success by distance, scaled to the pitch;
 # docs/plan/checkpoint_2026_12_07.md) and keepers that smother carried balls
 PRESETS["real"] = {**PRESETS["control"], "goal_width": 8.0, "keeper_speed": 1.75, "keeper_claim": 0.3}
+# real2: calibrated on in-game goals per on-target shot by distance (marl.metrics shots_b / goals_b, learned teams and bots):
+# 0.26 / 0.10 / 0.03 within 12 / 12-20 / beyond 20 m (real football, scaled: about 0.3 / 0.15 / 0.03-0.05). `real` was fitted
+# to best-case unpressured shots, a max over noisy estimates: in games it converts 0.05 / 0.03 / 0.001 and nobody can finish.
+PRESETS["real2"] = {**PRESETS["control"], "goal_width": 10.0, "kick_noise": 0.25}
 
 
 def wrap(a):
@@ -336,6 +347,8 @@ class BatchedMatch:
         term = scored & self.terminate_on_goal
         trunc = ~term & ((self.time >= self.max_time - 0.5 * self.dt) | bad)  # float32 time drifts; steps are multiples of dt
         self.score = self.score + torch.nn.functional.one_hot(scorer, 2) * scored[:, None]
+        if (self.cfg["win"] or self.cfg["draw"]) and not self.terminate_on_goal:
+            reward = reward + self._result(trunc & ~bad & ~(self.drill if self.drills else False))
         self._restart(scored & ~term, rebase=False, taker=1 - scorer)
         if self.drills:
             self._restart(timeout & ~scored & ~term, rebase=False)  # like a goal: the next segment's shaping starts from 0
@@ -393,7 +406,10 @@ class BatchedMatch:
         if self.rules["control"]:
             f = f * torch.where(self._carrier(), self.rules["carry_speed"], 1.0)
         if self._dive:
-            f = f * torch.where(self.keeper & self._in_box(), self.keeper_speed, 1.0)
+            dive = self.keeper & self._in_box()
+            if self.rules["dive_on_shot"]:
+                dive = dive & self._shot_at()
+            f = f * torch.where(dive, self.keeper_speed, 1.0)
         acc, vmax = p.player_max_acceleration * f, p.player_max_speed * f
         forward = forward * torch.where(forward > 0, 1.0, p.player_back_ratio) * acc
         lateral = lateral * p.player_side_ratio * acc
@@ -780,6 +796,15 @@ class BatchedMatch:
         s = right.to(self.dt_) - left.to(self.dt_)
         return torch.where(self.team == 0, s[:, None], -s[:, None])
 
+    def _shot_at(self):
+        """(B, P): a loose ball is rolling on target into this player's own goal (a shot to save)."""
+        f = self.phys.ball_friction_factor ** (self.dt / REFERENCE_DT)
+        reach = self.bvel.norm(dim=-1) * self.dt / (1 - f)
+        loose = self.owner < 0
+        at0 = loose & self._heading(self.ball[:, 0], -self.bvel[:, 0], reach)  # into team 0's goal (x = 0)
+        at1 = loose & self._heading(self.L - self.ball[:, 0], self.bvel[:, 0], reach)
+        return torch.where(self.team == 0, at0[:, None], at1[:, None])
+
     def _heading(self, dx, vx, reach):
         t = dx / vx.clamp(min=1e-6)
         y = self.ball[:, 1] + self.bvel[:, 1] * t
@@ -816,6 +841,12 @@ class BatchedMatch:
             reward = reward + keeper + pas
             self.last_components.update(keeper=keeper, pass_=pas)
         return reward
+
+    def _result(self, end):
+        """(B, P) points reward at the final whistle of the games in `end`."""
+        margin = (self.score[:, 0] - self.score[:, 1]).sign().to(self.dt_)[:, None] * (1 - 2 * self.team.to(self.dt_))
+        points = torch.where(margin == 0, -self.cfg["draw"], self.cfg["win"] * margin)
+        return self.cfg["goal"] * points * end[:, None]
 
     # --- observations (FootballEnv._team_frame / _agent_obs) ---
 

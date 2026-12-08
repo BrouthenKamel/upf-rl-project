@@ -83,3 +83,7 @@ marl/g5_ent_pfsp_s0
 marl/real_r6_curriculum_r0
 marl/real_r6_curriculum_r1
 marl/real_r6_curriculum_r2
+# 4v4 attacking team: R6 fine-tuned on the recalibrated real2 rules (60M probes, then 400M; docs/plan/checkpoint_2026_12_07.md)
+marl/atk_p0_plain
+marl/atk_p1_points
+marl/atk_real2_long

@@ -3,6 +3,16 @@
 Newest first. Red is team 0 (attacks right), blue is team 1.
 
 ## learned_4v4/: RL teams trained from scratch (4v4, Dec 7-8)
+Attacking team, ATK (`atk_real2_long`): R6 fine-tuned 400M steps on the recalibrated `real2` rules (10 m goal, no keeper
+dive: close chances convert like real football, long shots stay near-worthless). Games picked from wins; it wins about
+21% of games vs scripted/tactical and about 10% vs the pro bots, most others are draws.
+| Video | Match |
+|---|---|
+| [atk_real2_vs_pro_possession.mp4](learned_4v4/atk_real2_vs_pro_possession.mp4) | ATK vs held-out pro_possession (the strongest bot), 1-0: defends its box, wins the ball, carries it through the middle and scores |
+| [atk_real2_vs_scripted.mp4](learned_4v4/atk_real2_vs_scripted.mp4) | ATK (red) vs held-out scripted, 1-0: a worked move into the box and a close-range finish, keeper home all game |
+| [atk_real2_vs_pro_direct.mp4](learned_4v4/atk_real2_vs_pro_direct.mp4) | ATK vs held-out pro_direct, 1-0: absorbs sustained pressure in its own box, then a counter carried into the box |
+| [atk_real2_vs_tactical.mp4](learned_4v4/atk_real2_vs_tactical.mp4) | ATK vs held-out tactical, 1-0 |
+
 Final team, R6 (`real_r6_curriculum`): 1B steps from scratch, rules curriculum control -> real, every game below under the
 `real` rules (8 m goal, keeper dive, smother). Shaded disc: keeper reach; white ring: ball carrier.
 | Video | Match |
