@@ -394,7 +394,8 @@ def tactical_team(bm):
     return policy
 
 
-TRAIN_BOTS = ("rusher", "wall", "passer", "presser", "bus", "possession", "tiki", "press", "block", "wing")  # scripted and tactical are held out
+TRAIN_BOTS = ("rusher", "wall", "passer", "presser", "bus", "possession", "tiki", "press", "block", "wing",
+              "pro_possession", "pro_direct", "pro_counter", "pro_press")  # scripted and tactical are held out
 
 
 def _reference_obs(factory):
@@ -409,3 +410,12 @@ BOTS = {name: _reference_obs(f) for name, f in
         {"scripted": scripted_team, "rusher": rusher_team, "wall": wall_team, "passer": passer_team,
          "presser": presser_team, "bus": bus_team, "possession": possession_team, "tactical": tactical_team,
          "tiki": tiki_team, "press": press_team, "block": block_team, "wing": wing_team}.items()}
+
+
+def _register_strong():
+    from gameai import strong_bots  # imports this module's helpers, so registered after they exist
+    BOTS.update({"pro_possession": strong_bots.pro_possession_team, "pro_direct": strong_bots.pro_direct_team,
+                 "pro_counter": strong_bots.pro_counter_team, "pro_press": strong_bots.pro_press_team})
+
+
+_register_strong()

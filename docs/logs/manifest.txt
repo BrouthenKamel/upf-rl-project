@@ -78,3 +78,8 @@ marl/g3_ent_pfsp_s2
 marl/g5_pfsp_s0
 marl/g5_pfsp_grow_s0
 marl/g5_ent_pfsp_s0
+
+# 4v4 final team: rules curriculum control -> real, 1B steps (three legs; docs/plan/checkpoint_2026_12_07.md)
+marl/real_r6_curriculum_r0
+marl/real_r6_curriculum_r1
+marl/real_r6_curriculum_r2

@@ -1,8 +1,9 @@
 import math
 
+import pytest
 import torch
 
-from env.batched import BatchedMatch
+from env.batched import PRESETS, BatchedMatch
 from gameai.batched_bots import BOTS
 from marl.gpu_eval import play_games, random_team
 from marl.suite import bot
@@ -359,3 +360,134 @@ def test_kickoff_goes_to_a_random_team_then_to_the_conceding_one():
     bm.restart[:] = -1
     _, _, _, _, info = bm.step(torch.zeros(256, 6, 5, dtype=torch.float64))
     assert (info["goal"] == 1).all() and (bm.restart == 1).all()  # team 1 conceded and kicks off
+
+
+def test_xt_potential_states_and_mirror():
+    import numpy as np
+    table = np.arange(7 * 12 * 3, dtype=np.float32).reshape(7, 12, 3)
+    bm = BatchedMatch(2, 2, rules=PRESETS["control"], reward_weights={"xt": 1.0}, xt_table=table)
+    bm.reset()
+    bm.ball[0], bm.ball[1] = torch.tensor([0.12 * bm.L, bm.W / 2]), torch.tensor([0.88 * bm.L, bm.W / 2])
+    bm.bvel[:] = 0.0
+    bm.restart[:] = -1
+    bm.owner[:] = torch.tensor([0, 2])  # game 0: team 0 carries at its own end; game 1: team 1, mirrored
+    phi = bm._xt()
+    assert phi[0, 0] == table[0, 1, 0] and phi[0, 2] == table[3, 10, 0]  # ours-control near our goal / theirs near their goal
+    assert torch.equal(phi[0], phi[1].roll(2))  # the mirrored game swaps the teams' values
+    bm.owner[:] = -1
+    bm.toucher[:] = torch.tensor([0, 2])
+    bm.ball[0] = torch.tensor([0.96 * bm.L, bm.W / 2])
+    bm.bvel[0] = torch.tensor([20.0, 0.0])
+    phi = bm._xt()
+    assert phi[0, 0] == table[5, 11, 0] and phi[0, 2] == table[6, 0, 0]  # a rolling shot: ours / theirs
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="cuda")
+def test_xt_potential_in_cuda_graph():
+    import numpy as np
+    bm = BatchedMatch(4, 64, "cuda", rules=PRESETS["control"], terminate_on_goal=False,
+                      reward_weights={"xt": 1.0, "ball_progress": 0.0, "ball_proximity": 0.0}, xt_table=np.random.randn(7, 12, 3))
+    bm.capture()
+    bm.reset()
+    for _ in range(100):
+        _, r, *_ = bm.step(torch.rand(64, 8, 5, device="cuda") * 2 - 1)
+        assert torch.isfinite(r).all()
+
+
+def _carry_toward_keeper(claim):
+    bm = BatchedMatch(4, 256, rules={**PRESETS["control"], "keeper_claim": claim})
+    bm.reset()
+    pos = bm.pos.clone()
+    pos[:, 4] = torch.tensor([bm.L - 3.0, bm.W / 2])  # team 1's keeper on its line
+    pos[:, 1] = torch.tensor([bm.L - 8.0, bm.W / 2])  # team 0's carrier inside the box, running at it
+    ori = torch.zeros(256, 8)
+    ori[:, 4] = math.pi
+    bm.set_state(torch.arange(256), pos, ori, pos[:, 1] + torch.tensor([0.7, 0.0]))
+    bm.owner[:] = 1
+    bm.restart[:] = -1
+    act = torch.zeros(256, 8, 5)
+    act[:, 1, 0] = 1.0
+    act[:, 4, 0] = 1.0
+    for _ in range(20):
+        bm.step(act)
+    return bm
+
+
+def test_keeper_claims_carried_ball_in_box():
+    assert (_carry_toward_keeper(0.0).owner == 4).float().mean() < 0.05
+    assert (_carry_toward_keeper(0.3).owner == 4).float().mean() > 0.8
+
+
+def test_keeper_faster_in_box():
+    out = []
+    for ks in (1.0, 1.75):
+        bm = BatchedMatch(4, 1, rules={**PRESETS["control"], "keeper_speed": ks})
+        bm.reset()
+        pos = bm.pos.clone()
+        pos[0, 4] = torch.tensor([bm.L - 2.0, bm.W / 2 - 2.0])
+        ori = torch.zeros(1, 8)
+        ori[0, 4] = math.pi / 2
+        bm.set_state(torch.arange(1), pos, ori, torch.tensor([[bm.L / 2, 5.0]]))
+        bm.restart[:] = -1
+        act = torch.zeros(1, 8, 5)
+        act[0, 4, 0] = 1.0
+        for _ in range(5):
+            bm.step(act)
+        out.append(bm.pos[0, 4, 1].item())
+    assert out[1] - (bm.W / 2 - 2.0) > 1.5 * (out[0] - (bm.W / 2 - 2.0))
+
+
+def test_support_potential_counts_open_teammates():
+    bm = BatchedMatch(4, 1, rules=PRESETS["control"], reward_weights={"support": 1.0})
+    bm.reset()
+    W = bm.W
+    pos = torch.tensor([[[3.0, W / 2], [30.0, W / 2], [40.0, 8.0], [40.0, W - 8.0],
+                         [bm.L - 3.0, W / 2], [39.0, 9.5], [60.0, W / 2], [60.0, 10.0]]])
+    bm.set_state(torch.arange(1), pos, torch.zeros(1, 8), pos[:, 1] + torch.tensor([0.7, 0.0]))
+    bm.owner[:] = 1
+    bm.restart[:] = -1
+    phi = bm._support()
+    assert abs(phi[0, 0].item() - 1 / 3) < 1e-6 and (phi[0, 4:] == 0).all()  # player 3 open, player 2 marked
+
+
+def _rollout(bm, steps=300, seed=0):
+    torch.manual_seed(seed)
+    bm.reset()
+    red, blue = BOTS["scripted"](bm), BOTS["pro_direct"](bm)
+    obs, goals = bm.observe(), 0
+    for _ in range(steps):
+        act = torch.cat([red(obs[:, :bm.n]), blue(obs[:, bm.n:])], 1)
+        obs, _, _, _, info = bm.step(act)
+        goals += int((info["goal"] != 0).sum())
+    return bm.pos.clone(), bm.ball.clone(), goals
+
+
+@pytest.mark.parametrize("dev", ["cpu"] + (["cuda"] if torch.cuda.is_available() else []))
+def test_rules_curriculum_endpoints_match_presets(dev):
+    anneal = {k: PRESETS["real"][k] for k in ("goal_width", "keeper_speed", "keeper_claim")}
+    mk = lambda rules, **k: BatchedMatch(4, 32, dev, rules=rules, terminate_on_goal=False, max_game_time=20.0, **k)
+    cur = mk(PRESETS["control"], anneal=anneal)
+    if dev == "cuda":
+        cur.capture()
+    cur.set_alpha(1.0)  # after capture: the graph reads the live values
+    real = mk(PRESETS["real"])
+    if dev == "cuda":
+        real.capture()
+    a, b = _rollout(cur), _rollout(real)
+    assert torch.equal(a[0], b[0]) and torch.equal(a[1], b[1])
+    cur.set_alpha(0.0)
+    ctrl = mk({**PRESETS["control"], "keeper_claim": 1e-30})  # same random draws as the smother, never smothers
+    if dev == "cuda":
+        ctrl.capture()
+    a, b = _rollout(cur), _rollout(ctrl)
+    assert torch.allclose(a[0], b[0]) and torch.allclose(a[1], b[1])
+
+
+def test_rules_curriculum_interpolates():
+    bm = BatchedMatch(4, 2, rules=PRESETS["control"], anneal={"goal_width": 8.0, "keeper_speed": 1.75, "keeper_claim": 0.3})
+    bm.set_alpha(0.5)
+    assert bm.goal_width.item() == pytest.approx(9.5) and bm.keeper_speed.item() == pytest.approx(1.375)
+    assert bm.keeper_claim.item() == pytest.approx(0.15) and bm.goal_hi.item() - bm.goal_lo.item() == pytest.approx(9.5)
+    for name in ("scripted", "tactical", "pro_possession", "pro_press"):
+        bm.reset()
+        assert BOTS[name](bm)(bm.observe()[:, :4]).isfinite().all()

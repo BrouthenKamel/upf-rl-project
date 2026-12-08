@@ -8,7 +8,7 @@ import torch
 
 from env.batched import PRESETS, BatchedMatch
 from marl.metrics import FootballMetrics
-from marl.nets import build_actor, encoder
+from marl.nets import hybrid_to_env, build_actor, encoder
 
 TeamFn = Callable[[torch.Tensor], torch.Tensor]
 
@@ -18,9 +18,15 @@ def torch_team(ckpt: dict, device="cuda", deterministic: bool = False) -> TeamFn
     actor, enc = build_actor(ckpt).to(device), encoder(ckpt, device)
     noise = ckpt["log_std"].clamp(-5, 1).exp().to(device)
 
+    hybrid = ckpt.get("hybrid", False)
+
     @torch.no_grad()
     def act(obs):
         a = actor(enc(obs))
+        if hybrid:
+            k = (a[..., 3] > 0).float() if deterministic else torch.bernoulli(torch.sigmoid(a[..., 3]))
+            a = a if deterministic else a + noise * torch.randn_like(a)
+            return hybrid_to_env(torch.cat([a[..., :3], k[..., None], a[..., 4:]], -1))
         if not deterministic:
             a = a + noise * torch.randn_like(a)
         return a.clamp(-1, 1)
@@ -100,7 +106,7 @@ def play_games(team_a: TeamFn, team_b: TeamFn, team_size: int, games: int = 256,
             continue
         ball, prev_kick = bm.ball.clone(), bm.last_kick.clone()
         obs, _, _, _, info = bm.step(act)
-        kicked = (bm.last_kick != prev_kick) & torch.isfinite(bm.last_kick) & (bm.last_kick < bm.time[:, None])  # not resets or failed tackles
+        kicked = (bm.last_kick != prev_kick) & torch.isfinite(bm.last_kick) & (bm.last_kick < bm.time[:, None]) & (act[..., 3] > 0)  # not resets, failed tackles or trap lockouts
         fm.update(ball, kicked, act[..., 3], info)
     assert bool(info["done"].all())
     score, passes = info["episode"]["score"], info["episode"]["team_passes"]
@@ -125,6 +131,8 @@ def add_rule_args(p):
     p.add_argument("--trap-speed", type=float, help="fastest relative ball speed a player can trap (m/s, control rule)")
     p.add_argument("--carry-speed", type=float, help="carrier speed factor (control rule)")
     p.add_argument("--goal-width", type=float, help="goal width in m (rule variant)")
+    p.add_argument("--keeper-claim", type=float, help="per-step chance a keeper in its box smothers a carried ball in reach")
+    p.add_argument("--keeper-speed", type=float, help="speed factor of a keeper inside its own box (a dive)")
     p.add_argument("--kick-noise", type=float, help="kick-angle noise std in rad at full power (rule variant)")
     p.add_argument("--kick-noise-exp", type=float, help="kick noise grows as power ** exp (2: soft kicks stay accurate)")
     p.add_argument("--set-shift", type=float, help="fraction of the way players jog to their role spots at a set piece")

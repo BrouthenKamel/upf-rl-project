@@ -20,12 +20,12 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from env.batched import BatchedMatch
+from env.batched import ANNEALED, PRESETS, RULES, BatchedMatch
 from marl.curriculum import Teacher, add_drill_args
 from marl.suite import bot
 from marl.gpu_eval import add_rule_args, graphed, play_games, random_team, rules_from, torch_team
 from env.environment import PLAYER_FEATURES
-from marl.nets import MAX_PLAYERS, EntityAgent, GridNet, Mirror
+from marl.nets import HYBRID_DIM, MAX_PLAYERS, EntityAgent, GridNet, Mirror, hybrid_log_prob, hybrid_out_sign, hybrid_sample, hybrid_to_env
 from marl.transfer import grow
 from rl.common.logger import Logger, seed_everything
 from rl.ppo.train import Agent
@@ -66,6 +66,22 @@ def parse(argv=None):
     p.add_argument("--spacing", type=float, default=0.0)
     p.add_argument("--keeper-shaping", type=float, default=0.0, help="keeper positioning potential (annealed with shaping)")
     p.add_argument("--pass-reward", type=float, default=0.0, help="team reward per completed 5 m pass (annealed with shaping)")
+    p.add_argument("--support-shaping", type=float, default=0.0, help="potential: share of open passing options while holding the ball")
+    p.add_argument("--xt-shaping", type=float, default=0.0, help="possession-aware threat potential (weight on --xt-table, reward units)")
+    p.add_argument("--xt-table", default=None, help=".npy (7 states, x bins, |y| bins) of state values in reward units")
+    p.add_argument("--anneal-to", default=None, help="rules curriculum: preset the annealed rules (goal width, keeper dive, "
+                   "smother) move to from --rules; evaluation always uses it")
+    p.add_argument("--alpha-start", type=float, default=100e6, help="env steps at which the rules start moving")
+    p.add_argument("--alpha-end", type=float, default=600e6, help="env steps at which the rules reach --anneal-to (ungated)")
+    p.add_argument("--alpha-gate", type=float, default=0.0, help="the rules move only while training games average at least "
+                   "this many goals")
+    p.add_argument("--alpha-force", type=float, default=800e6, help="env steps by which the rules reach --anneal-to regardless")
+    p.add_argument("--eval-bot", default="tactical", help="second held-out evaluation opponent (next to scripted)")
+    p.add_argument("--noise-rho", type=float, default=0.0, help="AR(1) correlation of the exploration noise per step (0: iid; "
+                   "0.82: about 0.5 s), so holding the ball and committing to kicks are both explored")
+    p.add_argument("--hybrid-kick", type=float, default=0.0, help="kick as a Bernoulli decision with this initial per-step "
+                   "probability when the ball is in reach (expected hold 1/p steps); 0: kick power > 0 kicks")
+    p.add_argument("--kick-bias", type=float, default=None, help="initial kick-power mean: < 0 makes holding the ball the default")
     p.add_argument("--shot-shaping", type=float, default=0.0, help="on-target potential: +w while the ball rolls into the attacked goal mouth")
     p.add_argument("--anneal-shaping", type=float, default=0.0, help="env steps over which shaping decays to --shaping-floor")
     p.add_argument("--shaping-floor", type=float, default=0.0)
@@ -88,10 +104,13 @@ def parse(argv=None):
                    help="bf16 network passes in the PPO update (cuda); log-probs, ratios and losses stay fp32")
     p.add_argument("--continue-step", action="store_true", help="with --init: continue the step counter of the checkpoint (resumed legs plot as one curve)")
     p.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True, help="torch.compile the env step and the PPO loss (cuda; about 3 min to build)")
-    p.add_argument("--shaping-gamma", type=float, default=1.0, help="shaping discount; --gamma makes it policy-invariant")
+    p.add_argument("--shaping-gamma", type=float, default=None, help="shaping discount (default --gamma: potential-based shaping, policy-invariant)")
     add_rule_args(p)
     add_drill_args(p)
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    args.shaping_gamma = args.gamma if args.shaping_gamma is None else args.shaping_gamma
+    args.act_dim = HYBRID_DIM if args.hybrid_kick else 5
+    return args
 
 
 class RMS:
@@ -110,14 +129,16 @@ class Learner:
     def __init__(self, name, role, args, din, dev):
         self.name, self.role, self.args = name, role, args
         if args.arch == "entity":
+            assert not args.hybrid_kick, "hybrid kick: mlp/grid actors only"
             self.agent = EntityAgent(5, args.log_std_init, width=args.width, layers=args.layers, extra_dim=args.extra_dim).to(dev)
         else:
-            self.agent = Agent(din, 5, args.hidden, args.log_std_init)
+            A = args.act_dim
+            self.agent = Agent(din, A, args.hidden, args.log_std_init)
             if args.arch == "grid":
-                self.agent.actor = GridNet(din, args.team_size, args.hidden, 5, 0.01)
+                self.agent.actor = GridNet(din, args.team_size, args.hidden, A, 0.01)
                 self.agent.critic = GridNet(din, args.team_size, args.hidden, 1, 1.0)
             if args.mirror:
-                self.agent.actor, self.agent.critic = Mirror(self.agent.actor, din, 5), Mirror(self.agent.critic, din, 1)
+                self.agent.actor, self.agent.critic = Mirror(self.agent.actor, din, A), Mirror(self.agent.critic, din, 1)
             self.agent = self.agent.to(dev)
         self.opt = self._adam()
         self.skipped = 0
@@ -135,11 +156,12 @@ class Learner:
         fused = next(self.agent.parameters()).is_cuda
         return torch.optim.Adam(self.agent.parameters(), lr=self.args.lr, eps=1e-5, fused=fused)
 
-    def _loss(self, obs, act, logp, adv, ret):
+    def _loss(self, obs, act, logp, adv, ret, mask):
         a = self.args
         with self.amp:
             d, value = self.agent.dist(obs), self.agent.value(obs)
-        logratio = (d.log_prob(act).sum(-1) - logp).clamp(-20, 20)
+        new = hybrid_log_prob(d, act, mask) if a.hybrid_kick else d.log_prob(act).sum(-1)
+        logratio = (new - logp).clamp(-20, 20)
         ratio = logratio.exp()
         adv = (adv - adv.mean()) / (adv.std() + 1e-8)
         pg = torch.max(-adv * ratio, -adv * ratio.clamp(1 - a.clip_coef, 1 + a.clip_coef)).mean()
@@ -147,13 +169,13 @@ class Learner:
         kl, clip = ((ratio - 1) - logratio).mean(), ((ratio - 1).abs() > a.clip_coef).float().mean()
         return pg + a.vf_coef * v, torch.stack([pg, v, kl, clip]).detach()
 
-    def update(self, obs, act, logp, adv, ret):
+    def update(self, obs, act, logp, adv, ret, mask):
         a, stats = self.args, []
         for _ in range(a.update_epochs):
             perm = torch.randperm(len(obs), device=obs.device)
             for s in range(0, len(obs), a.minibatch_size):
                 i = perm[s : s + a.minibatch_size]
-                loss, st = self.loss(obs[i], act[i], logp[i], adv[i], ret[i])
+                loss, st = self.loss(obs[i], act[i], logp[i], adv[i], ret[i], mask[i])
                 self.opt.zero_grad()
                 loss.backward()
                 gn = nn.utils.clip_grad_norm_(self.agent.parameters(), a.max_grad_norm)
@@ -239,7 +261,13 @@ def main(argv=None):
     bm = BatchedMatch(n, E, dev, max_game_time=args.episode_time if args.first_goal else args.game_time,
                       terminate_on_goal=args.first_goal, p_random=args.p_random,
                       reward_weights={"ball_proximity": args.proximity, "ball_progress": args.progress, "spacing": args.spacing,
-                                      "keeper": args.keeper_shaping, "pass": args.pass_reward, "shot": args.shot_shaping, "gamma": args.shaping_gamma}, rules=rules_from(args))
+                                      "keeper": args.keeper_shaping, "pass": args.pass_reward, "shot": args.shot_shaping, "gamma": args.shaping_gamma, "xt": args.xt_shaping, "support": args.support_shaping}, rules=rules_from(args),
+                      xt_table=np.load(args.xt_table) if args.xt_table else None,
+                      anneal={k: PRESETS[args.anneal_to][k] for k in ANNEALED} if args.anneal_to else None)
+    eval_rules = {**RULES, **PRESETS[args.anneal_to]} if args.anneal_to else bm.rules
+    if args.anneal_to:
+        assert eval_rules == {**bm.rules, **{k: eval_rules[k] for k in ANNEALED}}, "--anneal-to differs beyond the annealed rules"
+        bm.set_alpha(0.0)
     teacher = None
     if args.drills:
         from env.scenarios import TASKS
@@ -257,12 +285,19 @@ def main(argv=None):
     din = D + (MAX_PLAYERS if entity else n)
     ids = torch.eye(n, MAX_PLAYERS if entity else n, device=dev)
     league = League(args, din, dev, bm)
+    if args.kick_bias is not None and not args.init:
+        for l in league.learners:
+            [m for m in l.agent.actor.modules() if isinstance(m, nn.Linear)][-1].bias.data[3] = args.kick_bias
+    if args.hybrid_kick and not args.init:  # the kick decision's prior: P(kick) per step with the ball in reach
+        for l in league.learners:
+            [m for m in l.agent.actor.modules() if isinstance(m, nn.Linear)][-1].bias.data[3] = float(np.log(args.hybrid_kick / (1 - args.hybrid_kick)))
     main_l = league.learners[0]
     obs_rms, ret_rms = RMS((D,), dev), RMS((), dev)
-    step0 = 0
+    step0, alpha0 = 0, 0.0
     if args.init:
         ck = torch.load(args.init, weights_only=False)
         step0 = ck.get("step", 0) if args.continue_step else 0
+        alpha0 = ck.get("alpha", 0.0) if args.continue_step else 0.0
         ck = grow(ck, n) if ck["team_size"] != n and not entity else ck  # entity nets play any size as they are
         for l in league.learners:
             l.agent.actor.load_state_dict(ck["actor"])
@@ -279,7 +314,8 @@ def main(argv=None):
         return {"actor": copy.deepcopy(l.agent.actor).cpu().state_dict(), "log_std": l.agent.log_std.detach().cpu().clone(),
                 "obs_rms": {"mean": obs_rms.mean.cpu().numpy().astype(np.float64), "var": obs_rms.var.cpu().numpy().astype(np.float64),
                             "count": float(obs_rms.count)},
-                "obs_dim": din, "act_dim": 5, "hidden": args.hidden, "team_size": n, "agent_ids": True, "rules": bm.rules,
+                "obs_dim": din, "act_dim": args.act_dim, "hybrid": bool(args.hybrid_kick), "hidden": args.hidden, "team_size": n, "agent_ids": True, "rules": eval_rules,
+                "alpha": bm.alpha if args.anneal_to else 1.0,
                 "arch": args.arch, "mirror": args.mirror, "critic": copy.deepcopy(l.agent.critic).cpu().state_dict(),
                 **({"arch": "entity", "net": {"width": args.width, "layers": args.layers, "extra_dim": args.extra_dim},
                     "critic": copy.deepcopy(l.agent.critic).cpu().state_dict()} if entity else {})}
@@ -298,7 +334,7 @@ def main(argv=None):
         return x.reshape(K, Eb, 2, n, *x.shape[2:]).transpose(1, 2)
 
     z = lambda *s, dtype=torch.float32: torch.zeros(*s, device=dev, dtype=dtype)
-    b_obs, b_act = z(T, K, 2, Eb, n, din), z(T, K, 2, Eb, n, 5)
+    b_obs, b_act, b_mask = z(T, K, 2, Eb, n, din), z(T, K, 2, Eb, n, args.act_dim), z(T, K, 2, Eb, n)
     b_logp, b_val, b_rew = z(T, K, 2, Eb, n), z(T, K, 2, Eb, n), z(T, K, 2, Eb, n)
     b_done = z(T, K, Eb)
     b_own = torch.full((T, K, 2), -1, dtype=torch.long, device=dev)
@@ -316,7 +352,7 @@ def main(argv=None):
         std = (obs_rms.var + 1e-8).sqrt()
         mean, std = torch.cat([obs_rms.mean, z(din - D)]), torch.cat([std, torch.ones(din - D, device=dev)])
         for l in league.learners:
-            for net, out in ((l.agent.actor, flip_act.float()), (l.agent.critic, None)):
+            for net, out in ((l.agent.actor, hybrid_out_sign(flip_act.float()) if args.hybrid_kick else flip_act.float()), (l.agent.critic, None)):
                 if isinstance(net, Mirror):
                     net.in_sign.copy_(flip_obs)
                     net.in_shift.copy_((flip_obs - 1) * mean / std)
@@ -334,6 +370,10 @@ def main(argv=None):
     ret = z(E, P)
     blk_res, blk_games = z(K), z(K)
     step, it, start = step0, 0, time.time()
+    alpha, train_goals = alpha0, None
+    if args.anneal_to:
+        bm.set_alpha(alpha)
+    rho, eps = args.noise_rho, torch.randn(K, 2, Eb, n, args.act_dim, device=dev)
     log_games = {"games": 0, "goals": 0.0, "passes": 0.0}
     results = {}  # (learner, opponent kind) -> [score sum, block periods]
 
@@ -344,17 +384,40 @@ def main(argv=None):
             if it % 50 == 0:
                 teacher.refresh_bank()
             teacher.assign()
+        if args.anneal_to:  # linear in steps, paused while training games score too little, forced by --alpha-force
+            rate = 1.0 / max(args.alpha_end - args.alpha_start, 1.0)
+            if step >= args.alpha_start and (train_goals or 0.0) >= args.alpha_gate:
+                alpha = min(1.0, alpha + rate * E * T)
+            alpha = max(alpha, min(1.0, max(0.0, (step - args.alpha_end) / max(args.alpha_force - args.alpha_end, 1.0))))
+            bm.set_alpha(alpha)
         if args.anneal_shaping:
             f = max(args.shaping_floor, 1 - step / args.anneal_shaping)
             bm.shaping.copy_(base_shaping * f)
             bm.events.copy_(base_events * f)
         for t in range(T):
+            eps = rho * eps + (1 - rho ** 2) ** 0.5 * torch.randn_like(eps)
             x6, r6 = view(norm(raw.reshape(E, 2, n, D)).reshape(E, P, din)), view(raw)
-            act6 = z(K, 2, Eb, n, 5)
+            act6, actL = z(K, 2, Eb, n, 5), z(K, 2, Eb, n, args.act_dim)
+            can = bm.can_kick()  # kick terms count in the likelihood only where the kick can act
+            if bm.rules["control"]:
+                mate = bm.team[None] == bm.team[bm.owner.clamp(min=0)][:, None]
+                can = can & ~((bm.owner >= 0)[:, None] & mate & (torch.arange(P, device=dev) != bm.owner[:, None]))
+            b_mask[t] = view(can.float())
             with torch.no_grad():
                 for c, (ks, ss) in groups.items():
                     if c[0] == "learner":
-                        a, lp, v = league.learners[c[1]].agent.act(x6[ks, ss])
+                        ag = league.learners[c[1]].agent
+                        d = ag.dist(x6[ks, ss])
+                        if args.hybrid_kick:
+                            a = hybrid_sample(d)
+                            lp = hybrid_log_prob(d, a, b_mask[t, ks, ss])
+                            actL[ks, ss] = a
+                            a = hybrid_to_env(a)
+                        else:
+                            a = d.mean + d.stddev * eps[ks, ss]  # marginally the policy's Gaussian; correlated in time
+                            lp = d.log_prob(a).sum(-1)
+                            actL[ks, ss] = a
+                        v = ag.value(x6[ks, ss])
                         b_logp[t, ks, ss], b_val[t, ks, ss], b_obs[t, ks, ss] = lp, v, x6[ks, ss]
                         b_own[t, ks, ss] = c[1]
                     else:
@@ -362,7 +425,7 @@ def main(argv=None):
                         a = fn(r6[ks, ss].reshape(-1, n, D)).reshape(len(ks), Eb, n, 5)
                         b_own[t, ks, ss] = -1
                     act6[ks, ss] = a
-            b_act[t] = act6
+            b_act[t] = actL
             actions = act6.transpose(1, 2).reshape(E, P, 5)
             raw, rew, term, trunc, info = bm.step(actions.clamp(-1, 1))
             raw = raw.nan_to_num(0.0, 0.0, 0.0)
@@ -443,13 +506,16 @@ def main(argv=None):
             sel = b_own == i
             if not sel.any():
                 continue
-            out = l.update(b_obs[sel].reshape(-1, din), b_act[sel].reshape(-1, 5), b_logp[sel].reshape(-1),
-                           adv[sel].reshape(-1), rets[sel].reshape(-1))
+            out = l.update(b_obs[sel].reshape(-1, din), b_act[sel].reshape(-1, args.act_dim), b_logp[sel].reshape(-1),
+                           adv[sel].reshape(-1), rets[sel].reshape(-1), b_mask[sel].reshape(-1))
             m.update({f"{l.name}/{k}": v for k, v in out.items()})
         for (name, kind), (s, g) in results.items():
             m[f"{name}/score_vs_{kind}"] = s / g
         if log_games["games"]:
             m.update({"train/goals": log_games["goals"] / log_games["games"], "train/passes": log_games["passes"] / log_games["games"]})
+            train_goals = m["train/goals"] if train_goals is None else 0.95 * train_goals + 0.05 * m["train/goals"]  # EMA: games end in bursts
+        if args.anneal_to:
+            m["curriculum/alpha"] = alpha
         results, log_games = {}, {"games": 0, "goals": 0.0, "passes": 0.0}
 
         if it % args.snapshot_every == 0:
@@ -468,20 +534,28 @@ def main(argv=None):
             m["charts/pool_score_min"] = min(p["score"].get("main", 0.5) for p in league.pool)
         if it % args.eval_every == 0:
             me = torch_team(checkpoint(main_l), dev)
-            evals = {"random": play_games(me, random_team, n, games=64, device=dev, seed=1, rules=bm.rules)}
-            evals["scripted"] = play_games(me, bot("scripted"), n, games=args.eval_games, device=dev, seed=2, rules=bm.rules,
+            evals = {"random": play_games(me, random_team, n, games=64, device=dev, seed=1, rules=eval_rules)}
+            evals["scripted"] = play_games(me, bot("scripted"), n, games=args.eval_games, device=dev, seed=2, rules=eval_rules,
                                            metrics=True)
-            evals["tactical"] = play_games(me, bot("tactical"), n, games=args.eval_games, device=dev, seed=3, rules=bm.rules,
+            evals["self"] = play_games(me, me, n, games=64, device=dev, seed=4, rules=eval_rules, metrics=True)
+            evals[args.eval_bot] = play_games(me, bot(args.eval_bot), n, games=args.eval_games, device=dev, seed=3, rules=eval_rules,
                                            metrics=True)
+            if args.anneal_to and alpha < 1.0:  # self-play under the current training rules
+                now = {**bm.rules, **{k: (1 - alpha) * bm._start[k] + alpha * bm.anneal[k] for k in ANNEALED}}
+                evals["self_now"] = play_games(me, me, n, games=64, device=dev, seed=4, rules=now, metrics=True)
             for opp, r in evals.items():
                 m.update({f"eval/{opp}_{k}": v for k, v in r.items()})
             logger.save({**checkpoint(main_l), "step": step}, "model.pt")
+            if args.anneal_to:
+                sn = evals.get("self_now", evals["self"])
+                print(f"  alpha {alpha:.3f} train goals {train_goals or 0.0:.2f} self goals now {sn['goals_for'] + sn['goals_against']:.2f}", flush=True)
             s = evals.get("scripted", {})
             print(f"it {it} step {step / 1e6:.0f}M sps {m['charts/SPS']:.0f} | vs scripted {s.get('score', float('nan')):.3f} "
                   f"(W/D/L {s.get('win', 0):.2f}/{s.get('draw', 0):.2f}/{s.get('loss', 0):.2f} goals {s.get('goals_for', 0):.2f}-"
                   f"{s.get('goals_against', 0):.2f} passes {s.get('passes', 0):.1f} | spread {s.get('spread', 0):.1f}m role {s.get('role_r2', 0):.2f} "
                   f"guard {s.get('guard', 0):.2f} pass5 {s.get('pass_ok', 0):.1f}/{s.get('pass_att', 0):.1f} shot {s.get('shot_dist', 0):.0f}m) | "
-                  f"vs tactical {evals['tactical']['score']:.3f} | vs random {evals['random']['score']:.2f} | "
+                  f"vs {args.eval_bot} {evals[args.eval_bot]['score']:.3f} ({evals[args.eval_bot]['goals_for']:.2f}-{evals[args.eval_bot]['goals_against']:.2f}) | self goals {evals['self']['goals_for'] + evals['self']['goals_against']:.2f} "
+                  f"ctrl {s.get('control', 0):.3f} carries {s.get('carries', 0):.1f} fwd {s.get('fwd_pass', 0):.2f} fullp {s.get('full_power', 0):.2f} | vs random {evals['random']['score']:.2f} | "
                   f"pool {len(league.pool)} nan {m['charts/nan_resets']}/{m['charts/skipped_steps']} | " + " ".join(f"{k.split('_rate_')[1]}={v:.2f}" for k, v in m.items() if "goal_rate_" in k) + " | "
                   + " ".join(f"p_{k.split('/p_')[1][:6]}={v:.2f}" for k, v in m.items() if "/p_" in k) + " | " + " ".join(f"{k.split('/')[0]}:{k.split('_vs_')[1]}={v:.2f}" for k, v in m.items() if "_vs_" in k),
                   flush=True)

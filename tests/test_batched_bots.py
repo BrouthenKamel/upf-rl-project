@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import torch
 
-from env.batched import BatchedMatch
+from env.batched import PRESETS, BatchedMatch
 from gameai.batched_bots import BOTS, scripted_team
 from gameai.scripted_team import make_scripted_team
 from marl.match import make_match_env
@@ -47,7 +47,8 @@ def _random(n):
     return lambda obs: torch.rand(obs.shape[0], n, 5) * 2 - 1
 
 
-CONTROL_BOTS = ("tiki", "press", "block", "wing")  # play under the control rule
+STRONG_BOTS = ("pro_possession", "pro_direct", "pro_counter", "pro_press")
+CONTROL_BOTS = ("tiki", "press", "block", "wing") + STRONG_BOTS  # play under the control rule
 
 
 @pytest.mark.parametrize("name", list(BOTS))
@@ -69,3 +70,27 @@ def test_style_vs_scripted(name, capsys):
     goals = _play(bm, BOTS[name](bm), BOTS["scripted"](bm), 300)
     with capsys.disabled():
         print(f"\n{name} vs scripted: {goals}")
+
+
+@pytest.mark.parametrize("name", STRONG_BOTS)
+@pytest.mark.parametrize("n", [3, 4])
+def test_strong_bot_actions(name, n):
+    torch.manual_seed(0)
+    bm = BatchedMatch(n, 16, max_game_time=30.0, terminate_on_goal=False, rules=PRESETS["control"])
+    team, obs = BOTS[name](bm), bm.reset()
+    for _ in range(100):
+        act = torch.cat([team(obs[:, :n]), team(obs[:, n:])], 1)
+        assert torch.isfinite(act).all() and act.abs().max() <= 1.0
+        obs = bm.step(act)[0]
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA graphs")
+@pytest.mark.parametrize("name", STRONG_BOTS)
+def test_strong_bot_graphs(name):
+    from marl.gpu_eval import graphed
+    bm = BatchedMatch(4, 8, "cuda", rules=PRESETS["control"])
+    team = BOTS[name](bm)
+    obs = bm.reset()[:, :4]
+    for _ in range(3):
+        obs = bm.reset()[:, :4]
+    assert (graphed(team)(obs) - team(obs)).abs().max() < 1e-4

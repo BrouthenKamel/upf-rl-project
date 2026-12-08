@@ -2,6 +2,27 @@
 
 Newest first. Red is team 0 (attacks right), blue is team 1.
 
+## learned_4v4/: RL teams trained from scratch (4v4, Dec 7-8)
+Final team, R6 (`real_r6_curriculum`): 1B steps from scratch, rules curriculum control -> real, every game below under the
+`real` rules (8 m goal, keeper dive, smother). Shaded disc: keeper reach; white ring: ball carrier.
+| Video | Match |
+|---|---|
+| [r6_1B_vs_pro_possession.mp4](learned_4v4/r6_1B_vs_pro_possession.mp4) | R6 (red) vs held-out pro_possession, 0-0: keeper home, man-marking, the pro bot's passing kept away from goal |
+| [r6_1B_vs_pro_press.mp4](learned_4v4/r6_1B_vs_pro_press.mp4) | R6 vs held-out pro_press, 0-0 |
+| [r6_1B_vs_scripted.mp4](learned_4v4/r6_1B_vs_scripted.mp4) | R6 vs held-out scripted, 0-0 |
+| [r6_1B_vs_random.mp4](learned_4v4/r6_1B_vs_random.mp4) | R6 vs random, 2-0: the attack against a team that does not defend |
+| [r6_1B_selfplay.mp4](learned_4v4/r6_1B_selfplay.mp4) | R6 vs itself, 0-0 |
+
+Earlier runs (Run A `ctrl4_a` at 241M: control rules, league self-play with tactic bots and drills):
+| Video | Match |
+|---|---|
+| [r3_150M_vs_pro_possession.mp4](learned_4v4/r3_150M_vs_pro_possession.mp4) | R3 (`real` rules, hybrid kick, structure potentials), 150M (red) vs held-out pro_possession, 0-0: shape held, ball kicked away |
+| [r3_150M_selfplay.mp4](learned_4v4/r3_150M_selfplay.mp4) | R3 vs itself, 0-0: no passes, the ball is left idle for long spells |
+| [e1_sparse_vs_tactical.mp4](learned_4v4/e1_sparse_vs_tactical.mp4) | E1, pure sparse reward + kick-bias start, 142M steps (red) vs tactical (blue), 1-0: carries and swarms |
+| [e1_sparse_selfplay.mp4](learned_4v4/e1_sparse_selfplay.mp4) | E1 vs itself, 0-0: dribbling, no passes, defenders pack the goal |
+| [ctrl4_241M_vs_tactical.mp4](learned_4v4/ctrl4_241M_vs_tactical.mp4) | learned (red) vs held-out tactical bot (blue), 1-0 |
+| [ctrl4_241M_selfplay.mp4](learned_4v4/ctrl4_241M_selfplay.mp4) | learned vs itself, 0-0 |
+
 ## control_4v4/: ball control, tackles and game-AI tactics (4v4, Dec 7)
 Control rule on: a white ring marks the ball carrier; tackles, traps and set pieces (orange ring: 5 m hold) are visible.
 | Video | Match |

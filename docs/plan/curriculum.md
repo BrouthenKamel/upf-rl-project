@@ -258,3 +258,18 @@ What changed in the rules and the tooling:
 - **Tools.** `python -m env.simulation --red <bot|ckpt|random> --blue ...` gives live or mp4 viewing. Media is reorganized under `docs/media/<topic>/`, indexed in `docs/media/README.md`.
 
 Round robin among the bots under 4v4 control, before kickoffs: block 0.58, press 0.58, scripted 0.53, tactical 0.47, wing 0.47, tiki 0.45, rusher 0.43. No bot dominates, which makes them a useful opponent curriculum. Videos: [`docs/media/control_4v4/`](../media/control_4v4/).
+
+## Final run and demo (Dec 8)
+- **R6** (`real_r6_curriculum`): 4v4, 1B steps from scratch. Rules curriculum from `control` to `real` (`--anneal-to real`: goal 11 → 8 m, keeper dive, smother) between 100M and 600M steps, then 400M steps on `real`. Run A's recipe otherwise; the launch script is `runs/_logs/r6.sh`.
+- **Results under `real`:**
+  - 0.50 vs scripted and tactical (never loses);
+  - 0.46–0.49 vs the four held-out pro bots, conceding 0.02–0.09 goals per game against Run A's 0.28–0.42;
+  - 0.94 vs random.
+  - Analysis and the runs that failed: `docs/plan/checkpoint_2026_12_07.md`, "Closure".
+- **Demo:**
+  ```
+  python -m env.simulation --red docs/logs/marl/real_r6_curriculum_r2/model.pt --blue pro_possession     # live window, `real` rules
+  python -m env.simulation --red docs/logs/marl/real_r6_curriculum_r2/model.pt --blue random
+  python -m marl.real_table R6=docs/logs/marl/real_r6_curriculum_r2/model.pt > table.csv                 # the final table
+  ```
+- **Videos:** `docs/media/learned_4v4/r6_1B_*.mp4`.

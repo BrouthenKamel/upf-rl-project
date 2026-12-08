@@ -14,7 +14,7 @@ from env.engine import COLLISION_ITERATIONS, REFERENCE_DT, VELOCITY_EPS
 from env.environment import EXTRA_FEATURES, PLAYER_FEATURES, kickoff_positions
 from env.utils import get_dimensions, get_physics, get_simulation
 
-REWARDS = {"goal": 10.0, "ball_proximity": 1.0, "ball_progress": 5.0, "spacing": 0.0, "gamma": 1.0, "keeper": 0.0, "pass": 0.0, "shot": 0.0}
+REWARDS = {"goal": 10.0, "ball_proximity": 1.0, "ball_progress": 5.0, "spacing": 0.0, "gamma": 1.0, "keeper": 0.0, "pass": 0.0, "shot": 0.0, "xt": 0.0, "support": 0.0}
 # keeper: potential pulling slot 0 (n > 1) to 2 m in front of its goal on the goal-ball line, per 10 m (it also leaves the
 # team ball-proximity term); pass: event reward to the passing team for a teammate receiving a kick that travelled 5 m.
 # Rule variants (defaults = the reference env). goal_width in m (None: reference); kick_noise: kick-angle std in rad at
@@ -38,11 +38,15 @@ REWARDS = {"goal": 10.0, "ball_proximity": 1.0, "ball_progress": 5.0, "spacing":
 # control_immunity s, and a failed tackle blocks the tackler's kicks for tackle_cooldown s. Adds a control observation
 # (1 mine, 0.5 a teammate's, -1 an opponent's, 0 loose) after the set-piece one. kickoff (needs out_of_bounds): kickoffs
 # are set pieces for one team, a random one at the start of a game and the conceding one after a goal: its first field
-# player stands behind the ball facing the opponent goal, a second one waits by the halfway line.
+# player stands behind the ball facing the opponent goal, a second one waits by the halfway line. keeper_claim (control):
+# per-step probability that a keeper inside its own box takes a ball an opponent carries within its reach (a smother);
+# keeper_speed: speed and acceleration factor of a keeper inside its own box (a dive), so its coverage grows with the
+# ball's flight time and long shots stop paying.
+ANNEALED = ("goal_width", "keeper_speed", "keeper_claim")
 RULES = {"goal_width": None, "kick_noise": 0.0, "kick_scale": 1.0, "out_of_bounds": False, "set_distance": 5.0, "restart_hold": 3.0,
          "keeper_reach": 0.0, "stamina": 0.0, "trap": False, "kick_lockout": 0.0, "features": False, "kick_noise_exp": 1.0,
          "set_shift": 0.0, "control": False, "trap_speed": 12.0, "carry_speed": 0.8, "tackle": 0.5, "tackle_cooldown": 1.0,
-         "control_immunity": 0.5, "kickoff": False}
+         "control_immunity": 0.5, "kickoff": False, "keeper_claim": 0.0, "keeper_speed": 1.0}
 
 _V4 = {"goal_width": 11.0, "out_of_bounds": True, "keeper_reach": 1.0, "stamina": 1.0}
 PRESETS = {  # named rule sets (see docs/plan): v3/v4 3v3 rules, control: ball control, tackles and kickoffs
@@ -52,6 +56,9 @@ PRESETS = {  # named rule sets (see docs/plan): v3/v4 3v3 rules, control: ball c
     "control": {**_V4, "control": True, "kickoff": True, "kick_scale": 0.8, "kick_noise": 0.15, "kick_noise_exp": 2.0,
                 "set_shift": 0.5},
 }
+# real: control with shooting calibrated to real football (unpressured shot success by distance, scaled to the pitch;
+# docs/plan/checkpoint_2026_12_07.md) and keepers that smother carried balls
+PRESETS["real"] = {**PRESETS["control"], "goal_width": 8.0, "keeper_speed": 1.75, "keeper_claim": 0.3}
 
 
 def wrap(a):
@@ -61,7 +68,7 @@ def wrap(a):
 class BatchedMatch:
     def __init__(self, team_size: int, num_envs: int, device="cpu", dtype=torch.float32, max_game_time: float = 40.0,
                  terminate_on_goal: bool = True, p_random: float = 0.5, reward_weights: dict = None,
-                 team_proximity: bool = True, rules: dict = None):
+                 team_proximity: bool = True, rules: dict = None, xt_table=None, anneal: dict = None):
         self.n, self.B, self.P = team_size, num_envs, 2 * team_size
         self.dev, self.dt_ = torch.device(device), dtype
         self.dims, self.phys = get_dimensions(self.P), get_physics(self.P)
@@ -77,6 +84,17 @@ class BatchedMatch:
         self.goal_width = float(self.rules["goal_width"] or self.dims.goal_width)
         self.goal_lo = (self.W - self.goal_width) / 2
         self.goal_hi = self.goal_lo + self.goal_width
+        self.keeper_speed, self.keeper_claim = float(self.rules["keeper_speed"]), float(self.rules["keeper_claim"])
+        # rules curriculum: these rules move from their `rules` values (alpha 0) to their `anneal` values (alpha 1)
+        self.anneal = {k: float(self.dims.goal_width if v is None else v) for k, v in (anneal or {}).items()}
+        assert set(self.anneal) <= set(ANNEALED), f"only {ANNEALED} anneal"
+        self._dive = self.keeper_speed != 1.0 or self.anneal.get("keeper_speed", 1.0) != 1.0
+        self._claim = self.keeper_claim > 0 or self.anneal.get("keeper_claim", 0.0) > 0
+        if self.anneal:  # device scalars, updated in place, so captured graphs and compiled code read the live values
+            self._start = {k: getattr(self, k) for k in ANNEALED}
+            for k in ("goal_width", "goal_lo", "goal_hi", "keeper_speed", "keeper_claim"):
+                setattr(self, k, torch.tensor(float(getattr(self, k)), device=self.dev, dtype=dtype))
+            self.alpha = 0.0
         self.diag = math.hypot(self.L, self.W)
         self.base_obs_dim = PLAYER_FEATURES * self.P + EXTRA_FEATURES
         self.obs_dim = (self.base_obs_dim + self.rules["out_of_bounds"] + self.rules["control"] + (self.rules["stamina"] > 0)
@@ -104,7 +122,11 @@ class BatchedMatch:
         self.kick_ori = c(np.repeat([0.0, math.pi], team_size))
         self.x_axis, self.y_axis = c([1.0, 0.0]), c([0.0, 1.0])
         self.shaping = c([self.cfg["ball_proximity"], self.cfg["ball_progress"], self.cfg["spacing"]])  # update in place
-        self.events = c([self.cfg["keeper"], self.cfg["pass"], self.cfg["shot"]])  # update in place
+        self.events = c([self.cfg["keeper"], self.cfg["pass"], self.cfg["shot"], self.cfg["xt"], self.cfg["support"]])  # update in place
+        assert not self.cfg["xt"] or xt_table is not None, "xt shaping needs a table"
+        self.xt_table = c(np.asarray(xt_table, dtype=np.float32).reshape(-1)) if xt_table is not None else None
+        self.xt_shape = tuple(np.shape(xt_table)) if xt_table is not None else None
+        self.team2 = torch.arange(2, device=self.dev)
         self.keeper = (torch.arange(P, device=self.dev) % team_size == 0) & (team_size > 1)
         self.own_goal = t([[0.0 if k == 0 else self.L, self.W / 2] for k in self.team.tolist()], dtype=dtype)
         self.pairs = [(i, j) for i in range(P + 1) for j in range(i + 1, P + 1)]  # row-major, like np.argwhere(triu)
@@ -156,6 +178,14 @@ class BatchedMatch:
             buf.copy_(getattr(self, k))
             setattr(self, k, buf)
         return out
+
+    def set_alpha(self, alpha: float):
+        """Rules curriculum: linear interpolation of the annealed rules, 0 = `rules`, 1 = `anneal`."""
+        self.alpha = a = min(max(float(alpha), 0.0), 1.0)
+        v = {k: (1 - a) * self._start[k] + a * self.anneal.get(k, self._start[k]) for k in ANNEALED}
+        self.goal_width.fill_(v["goal_width"]); self.goal_lo.fill_((self.W - v["goal_width"]) / 2)
+        self.goal_hi.fill_((self.W + v["goal_width"]) / 2)
+        self.keeper_speed.fill_(v["keeper_speed"]); self.keeper_claim.fill_(v["keeper_claim"])
 
     def reset(self, mask=None):
         mask = torch.ones(self.B, dtype=torch.bool, device=self.dev) if mask is None else mask
@@ -294,7 +324,8 @@ class BatchedMatch:
             self._out_of_bounds(goal == 0)
         scored = goal != 0
         scorer = torch.where(goal > 0, 0, 1)
-        reward = self._rewards(scored, scorer, passed)
+        timeout = self._drill_end(scored, scorer) if self.drills else torch.zeros_like(scored)
+        reward = self._rewards(scored, scorer, passed, scored | timeout)  # a goal or a drill timeout ends a segment: potential 0
         bad = ~(torch.isfinite(self.pos).all((1, 2)) & torch.isfinite(self.vel).all((1, 2)) & torch.isfinite(self.ball).all(1)
                 & torch.isfinite(self.bvel).all(1) & torch.isfinite(reward).all(1))
         self.nan_resets += bad.sum()
@@ -305,10 +336,9 @@ class BatchedMatch:
         term = scored & self.terminate_on_goal
         trunc = ~term & ((self.time >= self.max_time - 0.5 * self.dt) | bad)  # float32 time drifts; steps are multiples of dt
         self.score = self.score + torch.nn.functional.one_hot(scorer, 2) * scored[:, None]
-        timeout = self._drill_end(scored, scorer) if self.drills else None
         self._restart(scored & ~term, rebase=False, taker=1 - scorer)
         if self.drills:
-            self._restart(timeout & ~term, rebase=True)  # no goal: the potential rebases, the teleport earns no shaping
+            self._restart(timeout & ~scored & ~term, rebase=False)  # like a goal: the next segment's shaping starts from 0
         self._update_stats()  # after the restart, like the reference stats (a goal clears the last toucher)
 
         done = term | trunc
@@ -362,6 +392,8 @@ class BatchedMatch:
         f = 0.5 + 0.5 * self.stam if stamina else 1.0
         if self.rules["control"]:
             f = f * torch.where(self._carrier(), self.rules["carry_speed"], 1.0)
+        if self._dive:
+            f = f * torch.where(self.keeper & self._in_box(), self.keeper_speed, 1.0)
         acc, vmax = p.player_max_acceleration * f, p.player_max_speed * f
         forward = forward * torch.where(forward > 0, 1.0, p.player_back_ratio) * acc
         lateral = lateral * p.player_side_ratio * acc
@@ -383,6 +415,11 @@ class BatchedMatch:
         if stamina:
             u = self.vel.norm(dim=-1) / p.player_max_speed
             self.stam = (self.stam + dt * stamina * (0.025 * (1 - u).clamp(min=0) ** 2 - 0.05 * u ** 2)).clamp(0.0, 1.0)
+
+    def _in_box(self):
+        """(B, P) the player is inside its own penalty box."""
+        x = torch.where(self.team == 0, self.pos[..., 0], self.L - self.pos[..., 0])
+        return (x < self.box_depth) & ((self.pos[..., 1] - self.W / 2).abs() < self.box_half)
 
     def _carrier(self):
         """(B, P) the player holding the ball."""
@@ -417,8 +454,7 @@ class BatchedMatch:
         bounces off and cannot be trapped by that player for 0.3 s. -> toucher this step."""
         d = (self.pos - self.ball[:, None]).norm(dim=-1)
         rel = (bvel_in[:, None] - self.vel).norm(dim=-1)
-        x = torch.where(self.team == 0, self.pos[..., 0], self.L - self.pos[..., 0])
-        catch = self.keeper & (x < self.box_depth) & ((self.pos[..., 1] - self.W / 2).abs() < self.box_half)
+        catch = self.keeper & self._in_box()
         ok = (d <= self.kick_dist) & ((rel <= self.rules["trap_speed"]) | catch) & (self.time[:, None] - self.last_kick >= 0.3)
         loose = (self.owner < 0)[:, None]
         hot = loose & (d <= self.kick_dist) & (rel > self.rules["trap_speed"]) & ~catch
@@ -427,6 +463,13 @@ class BatchedMatch:
         self.owner = torch.where(trap, torch.where(ok, d, math.inf).argmin(1), self.owner)
         self.own_t = torch.where(trap, self.time, self.own_t)
         self.last_kick = torch.where(hot & ~ok, self.time[:, None], self.last_kick)
+        if self._claim:  # a keeper in its box smothers a ball an opponent carries within its reach
+            theirs = (self.owner >= 0)[:, None] & (self.team[None] != self.team[self.owner.clamp(min=0)][:, None])
+            near = catch & theirs & (d <= self.kick_dist + self.rules["keeper_reach"]) & (self.restart < 0)[:, None]
+            claim = near & (torch.rand_like(d) < self.keeper_claim)
+            got = claim.any(1)
+            self.owner = torch.where(got, claim.to(torch.long).argmax(1), self.owner)
+            self.own_t = torch.where(got, self.time, self.own_t)
         held = self.owner >= 0
         o = self.owner.clamp(min=0)[:, None]
         pos, ori = torch.gather(self.pos, 1, o[..., None].expand(-1, 1, 2))[:, 0], torch.gather(self.ori, 1, o)
@@ -675,7 +718,56 @@ class BatchedMatch:
         d = self.ball[:, None] - self.own_goal
         spot = self.own_goal + 2.0 * d / d.norm(dim=-1, keepdim=True).clamp(min=1e-6)
         keeper = -self.events[0] * self.keeper * ((self.pos - spot).norm(dim=-1) / 10.0).clamp(max=2.0)
-        return keeper + self.events[2] * self._on_target()
+        out = keeper + self.events[2] * self._on_target()
+        if self.cfg["support"]:
+            out = out + self.events[4] * self._support()
+        return out + self.events[3] * self._xt() if self.cfg["xt"] else out
+
+    def _support(self, lane=2.0, space=3.0, near=5.0, far=30.0):
+        """(B, P): for the team holding the ball (carried, or its set piece), the share of its field players other than
+        the carrier that are open for a pass: near..far m from the ball, no opponent within `lane` m of the pass line or
+        within `space` m of them; 0 for the other team."""
+        hold = torch.where(self.owner >= 0, self.team[self.owner.clamp(min=0)], self.restart)  # -1: nobody
+        a, c = self.ball[:, None, None], self.pos[:, :, None]  # pass from the ball to player j (dim 1), opponents dim 2
+        o = self.pos[:, None]
+        ac = c - a
+        t = (((o - a) * ac).sum(-1) / (ac * ac).sum(-1).clamp(min=1e-6)).clamp(0, 1)
+        to_lane = (a + t[..., None] * ac - o).norm(dim=-1)
+        to_me = (c - o).norm(dim=-1)
+        opp = self.opponents[None]
+        clear = torch.where(opp, to_lane, math.inf).min(-1).values > lane
+        free = torch.where(opp, to_me, math.inf).min(-1).values > space
+        d = (self.pos - self.ball[:, None]).norm(dim=-1)
+        mine = self.team[None] == hold[:, None]
+        open_ = mine & ~self.keeper & ~self._carrier() & clear & free & (d > near) & (d < far)
+        share = torch.stack([open_[:, : self.n].sum(1), open_[:, self.n :].sum(1)], 1).to(self.dt_) / max(self.n - 1, 1)
+        return torch.where(mine, share[:, self.team], 0.0)
+
+    def _xt(self):
+        """(B, P): the team's possession-aware threat xt_table[state, x bin, |y| bin] (states: 0 our control, 1 loose
+        last touched by us, 2 loose theirs, 3 their control, 4 neutral, 5 our shot rolling on target, 6 theirs)."""
+        S, NX, NY = self.xt_shape
+        k = self.team2[None]  # (1, 2) team views
+        x = torch.where(k == 0, self.ball[:, 0:1], self.L - self.ball[:, 0:1])
+        xb = (x / self.L * NX).long().clamp(0, NX - 1)
+        yb = ((self.ball[:, 1:2] - self.W / 2).abs() / (self.W / 2) * NY).long().clamp(0, NY - 1)
+        own = torch.where(self.owner >= 0, self.team[self.owner.clamp(min=0)], -1)[:, None]
+        last = torch.where(self.toucher >= 0, self.team[self.toucher.clamp(min=0)], -1)[:, None]
+        rst = self.restart[:, None]
+        s = torch.full_like(xb, 4)
+        s = torch.where(last == k, 1, torch.where(last == 1 - k, 2, s))
+        s = torch.where(own == k, 0, torch.where(own == 1 - k, 3, s))
+        s = torch.where(rst == k, 0, torch.where(rst == 1 - k, 3, s))
+        f = self.phys.ball_friction_factor ** (self.dt / REFERENCE_DT)
+        reach = self.bvel.norm(dim=-1) * self.dt / (1 - f)
+        right = self._heading(self.L - self.ball[:, 0], self.bvel[:, 0], reach)[:, None]  # into team 1's goal
+        left = self._heading(self.ball[:, 0], -self.bvel[:, 0], reach)[:, None]
+        loose = ((self.owner < 0) & (self.restart < 0))[:, None]
+        ours_shot = torch.where(k == 0, right, left)
+        their_shot = torch.where(k == 0, left, right)
+        s = torch.where(loose & ours_shot, 5, torch.where(loose & their_shot, 6, s))
+        phi = self.xt_table[(s * NX + xb) * NY + yb]  # (B, 2)
+        return phi[:, self.team]
 
     def _on_target(self):
         """(B, P): +1 for the team whose attacked goal the rolling ball reaches between the posts, -1 for the other team
@@ -706,16 +798,19 @@ class BatchedMatch:
         crowd = ((1 - d / (0.1 * self.L)).clamp(min=0) * self.mates).sum(-1)
         return -self.shaping[:, None] * torch.stack([to_ball / self.diag, ball_to_goal / self.diag, crowd], 1)
 
-    def _rewards(self, scored, scorer, passed):
+    def _rewards(self, scored, scorer, passed, end):
+        """Goal reward plus potential-based shaping F = gamma * phi(s') - phi(s), with phi = 0 at segment ends (goals,
+        drill timeouts). With shaping gamma equal to the learner's discount this leaves the optimal policies (and the Nash
+        equilibria of the game) unchanged; event rewards (pass) are not potential-based and do change them."""
         cfg = self.cfg
         goal = torch.where(self.team == scorer[:, None], cfg["goal"], -cfg["goal"]) * scored[:, None]
-        nxt = torch.where(scored[:, None, None], 0.0, self._potentials())
+        nxt = torch.where(end[:, None, None], 0.0, self._potentials())
         shaping = cfg["gamma"] * nxt - self.potential
         self.potential = nxt
         reward = goal + shaping.sum(1)
         self.last_components = {"goal": goal, "ball_proximity": shaping[:, 0], "ball_progress": shaping[:, 1], "spacing": shaping[:, 2]}
-        if cfg["keeper"] or cfg["pass"] or cfg["shot"]:
-            knxt = torch.where(scored[:, None], 0.0, self._keeper_potential())
+        if cfg["keeper"] or cfg["pass"] or cfg["shot"] or cfg["xt"] or cfg["support"]:
+            knxt = torch.where(end[:, None], 0.0, self._keeper_potential())
             keeper, self.kpot = cfg["gamma"] * knxt - self.kpot, knxt
             pas = self.events[1] * (self.team[None] == passed[:, None])
             reward = reward + keeper + pas

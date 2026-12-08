@@ -163,3 +163,37 @@ def encoder(ckpt: dict, device="cpu"):
             x = torch.cat([x, torch.eye(n, device=obs.device).expand(*obs.shape[:-1], n)], -1)
         return x
     return enc
+
+
+# hybrid kick: the actor outputs [forward, lateral, turn, kick logit, kick power, kick angle]; the kick is a Bernoulli
+# decision (a parameterized action, Hausknecht & Stone 2016), power and angle Gaussians that only matter when it kicks.
+# Kick terms are masked out of the likelihood when the player cannot kick (Huang & Ontanon 2020): an action component
+# without effect adds only zero-mean noise to the policy gradient.
+HYBRID_DIM = 6
+
+
+def hybrid_out_sign(flip_act):
+    """Mirror output signs of the hybrid head from the env action's (5,): logit and power are invariant."""
+    one = flip_act[:1] * 0 + 1
+    return torch.cat([flip_act[:3], one, one, flip_act[4:5]])
+
+
+def hybrid_sample(dist):
+    """(..., 6) sample: Gaussian move and kick parameters, Bernoulli(sigmoid(logit)) kick decision in slot 3."""
+    a = dist.sample()
+    k = torch.bernoulli(torch.sigmoid(dist.mean[..., 3]))
+    return torch.cat([a[..., :3], k[..., None], a[..., 4:]], -1)
+
+
+def hybrid_log_prob(dist, act, mask):
+    """log pi(act): move terms always; kick decision where mask (the player can kick), power and angle where it kicked."""
+    lp = dist.log_prob(act)
+    logit, k = dist.mean[..., 3], act[..., 3]
+    lk = k * nn.functional.logsigmoid(logit) + (1 - k) * nn.functional.logsigmoid(-logit)
+    return lp[..., :3].sum(-1) + mask * (lk + k * (lp[..., 4] + lp[..., 5]))
+
+
+def hybrid_to_env(act):
+    """(..., 6) -> env action (..., 5): power where it kicks (at least a touch), -1 (no kick) otherwise."""
+    power = torch.where(act[..., 3] > 0.5, act[..., 4].clamp(0.05, 1.0), -1.0)
+    return torch.cat([act[..., :3], power[..., None], act[..., 5:6]], -1).clamp(-1, 1)
