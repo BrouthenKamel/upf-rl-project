@@ -71,7 +71,9 @@ class Learner:
         policy_loss = torch.max(-adv * ratio, -adv * ratio.clamp(1 - a.clip_coef, 1 + a.clip_coef)).mean()
         value_loss = 0.5 * ((value.float() - ret) ** 2).mean()
         kl, clipfrac = ((ratio - 1) - logratio).mean(), (((ratio - 1).abs() > a.clip_coef).float()).mean()
-        return policy_loss + a.vf_coef * value_loss, torch.stack([policy_loss, value_loss, kl, clipfrac]).detach()
+        entropy = dist.choice_entropy().mean() if a.actions == "macro" else torch.zeros((), device=obs.device)
+        loss = policy_loss + a.vf_coef * value_loss - a.choice_entropy_coef * entropy
+        return loss, torch.stack([policy_loss, value_loss, kl, clipfrac, entropy]).detach()
 
     def update(self, obs, act, logp, adv, ret, train_actor=True) -> dict:
         a, stats = self.args, []
@@ -92,9 +94,10 @@ class Learner:
                 self.opt.step()
                 self.agent.log_std.data.clamp_(min=a.min_log_std)
                 stats.append(st)
-        s = torch.stack(stats).mean(0).tolist() if stats else [0.0] * 4
-        return {"policy": s[0], "value": s[1], "approx_kl": s[2], "clipfrac": s[3],
-                "action_std": self.agent.log_std.clamp(-5, 1).exp().mean().item()}
+        s = torch.stack(stats).mean(0).tolist() if stats else [0.0] * 5
+        out = {"policy": s[0], "value": s[1], "approx_kl": s[2], "clipfrac": s[3],
+               "action_std": self.agent.log_std.clamp(-5, 1).exp().mean().item()}
+        return {**out, "choice_entropy": s[4]} if a.actions == "macro" else out
 
 
 def gae(rewards, values, dones, next_value, gamma, lam):

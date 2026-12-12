@@ -230,6 +230,10 @@ class MacroDist:
         c = self.logits.argmax(-1)
         return torch.cat([c[..., None].float(), self._mu(c)], -1)
 
+    def choice_entropy(self):
+        logp = torch.log_softmax(self.logits, -1)
+        return -(logp.exp() * logp).sum(-1)
+
     def log_prob(self, act):
         """(..., 1) so callers can .sum(-1) as for a Gaussian."""
         c = act[..., 0].long()

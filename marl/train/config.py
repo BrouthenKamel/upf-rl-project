@@ -1,14 +1,17 @@
 """Command-line configuration of a training run. Defaults are the recommended recipe (docs/kb/training.md):
-4v4 under the standard rules, macro-actions with per-choice directions and a residual shot, geometry features, a
-mirror-symmetric actor and critic, a league of self-play, past snapshots and the four scripted teams, and potential-based
-shaping decayed to a quarter over the first 80M steps."""
+4v4 under the standard rules in games of 1 to 5 minutes, macro-actions with per-choice directions, a residual shot and an
+entropy bonus on the choice, geometry features, a mirror-symmetric actor and critic, a league of self-play, past snapshots
+(recent ones and a sample of the whole run) and the four scripted teams, and potential-based shaping decayed to a
+quarter over the first 80M steps. Evaluation plays full 5-minute games and keeps the best checkpoint."""
 import argparse
+from pathlib import Path
 
 from env.rules import add_rule_args, rules_from_args
 from env.scenarios import TASKS
 from gameai.teams import SCRIPTED_TEAMS
 
 ON = argparse.BooleanOptionalAction
+REFERENCE = Path(__file__).resolve().parents[2] / "docs/logs/ablations/full/model.pt"  # the 100M macro team
 
 
 def parse(argv=None) -> argparse.Namespace:
@@ -32,7 +35,10 @@ def parse(argv=None) -> argparse.Namespace:
     game.add_argument("--num-envs", type=int, default=4096, help="games played in parallel")
     game.add_argument("--blocks", type=int, default=32, help="games are split into blocks that share an opponent")
     game.add_argument("--num-steps", type=int, default=64, help="rollout length per update")
-    game.add_argument("--game-time", type=float, default=60.0, help="game length in s; a block re-draws its opponent after each game")
+    game.add_argument("--game-time", type=float, default=300.0, help="longest game in s; a block re-draws its opponent after each game")
+    game.add_argument("--min-game-time", type=float, default=60.0, help="shortest game in s (capped at --game-time): each "
+                      "block's games last a length drawn uniformly in [min, --game-time], so the policy sees the clock of short "
+                      "and full-length games")
     game.add_argument("--random-start-prob", type=float, default=0.3, help="share of games starting from random positions instead of a kickoff")
 
     pol = p.add_argument_group("policy")
@@ -52,6 +58,8 @@ def parse(argv=None) -> argparse.Namespace:
     pol.add_argument("--layers", type=int, default=1, help="entity attention layers")
     pol.add_argument("--log-std-init", type=float, default=-0.5)
     pol.add_argument("--min-log-std", type=float, default=-1.6)
+    pol.add_argument("--choice-entropy-coef", type=float, default=0.001, help="macro: entropy bonus on the choice of "
+                     "football action, so the choice does not collapse onto chasing the ball")
 
     ppo = p.add_argument_group("PPO")
     ppo.add_argument("--lr", type=float, default=3e-4)
@@ -83,7 +91,8 @@ def parse(argv=None) -> argparse.Namespace:
     league.add_argument("--scripted-prob", type=float, default=0.2)
     league.add_argument("--scripted-teams", default=",".join(SCRIPTED_TEAMS), help="comma-separated, from gameai.teams.STYLES")
     league.add_argument("--snapshot-every", type=int, default=40, help="updates between snapshots added to the league")
-    league.add_argument("--max-snapshots", type=int, default=8, help="league size; a new snapshot replaces the oldest (0: no cap)")
+    league.add_argument("--max-snapshots", type=int, default=16, help="league size (0: no cap). Past it, a new snapshot replaces "
+                        "a random one outside the newest half, so the league keeps opponents from across the whole run")
     league.add_argument("--graphed-snapshots", action="store_true", help="snapshots play from CUDA graphs: faster, but "
                         "their memory fills an 8 GB GPU in runs over an hour")
 
@@ -93,9 +102,13 @@ def parse(argv=None) -> argparse.Namespace:
     drills.add_argument("--drill-bank", type=int, default=1024, help="start states per drill, regenerated every 50 updates")
 
     ev = p.add_argument_group("evaluation")
-    ev.add_argument("--eval-every", type=int, default=40, help="updates between evaluations (and model.pt saves)")
+    ev.add_argument("--eval-every", type=int, default=80, help="updates between evaluations (and model.pt saves)")
     ev.add_argument("--eval-games", type=int, default=128)
-    ev.add_argument("--eval-opponents", default="direct,possession", help="scripted teams in the evaluation log line")
+    ev.add_argument("--eval-game-time", type=float, default=300.0, help="evaluation game length in s (full-length games)")
+    ev.add_argument("--eval-opponents", default=",".join(SCRIPTED_TEAMS), help="scripted teams evaluated against; their "
+                    "mean score picks best.pt")
+    ev.add_argument("--eval-reference", default=str(REFERENCE), help="a fixed learned team also evaluated "
+                    "against (empty: none); default: the 100M macro team of the ablations")
 
     add_rule_args(p)
     args = p.parse_args(argv)
@@ -103,6 +116,7 @@ def parse(argv=None) -> argparse.Namespace:
     assert args.rule_set["control"] and args.rule_set["out_of_bounds"], \
         "the scripted opponents and evaluations need ball control and set pieces (--control --out-of-bounds)"
     args.act_dim = 3 if args.actions == "macro" else 5
+    args.min_game_time = min(args.min_game_time, args.game_time)  # --game-time alone: games of one length
     entity = args.arch == "entity"
     assert not entity or (args.actions == "motor" and not args.mirror and not args.geometry_features), \
         "--arch entity: use with --actions motor --no-mirror --no-geometry-features"

@@ -1,8 +1,8 @@
 """League self-play training: one shared-parameter PPO learner plays full games on the batched simulator.
 
-The games are split into blocks. A block's games start together and last --game-time (play restarts at kickoff after
-a goal), so when they end its two sides are re-drawn together (marl.train.league). Block start times are staggered, so
-some block re-draws at almost every step.
+The games are split into blocks. A block's games start together and last a length drawn in [--min-game-time,
+--game-time] (play restarts at kickoff after a goal), so when they end its two sides and its next length are drawn
+together (marl.train.league). Block start times are staggered, so some block re-draws at almost every step.
 
 python -m marl.train --run-name league --hours 1        # the recommended recipe (marl.train.config, docs/kb/training.md)
 """
@@ -119,14 +119,18 @@ def main(argv=None):
                 "hidden": args.hidden, "team_size": n, "rules": eval_rules, "arch": args.arch, "mirror": args.mirror,
                 **({"net": {"width": args.width, "layers": args.layers, "extra_dim": args.extra_dim}} if entity else {})}
 
+    def league_members():  # saved in model.pt: a resumed run (--init) restarts with this league
+        return [{k: s[k] for k in ("path", "step", "score")} for s in league.snapshots if "path" in s]
+
     def snapshot_team(ck):
         team = team_from_checkpoint(ck, dev, match=match)
         return graphed(team) if args.graphed_snapshots else team
 
     def snapshot(step):
         ck = checkpoint()
-        torch.save(ck, logger.dir / "snapshots" / f"snap_{step:011d}.pt")
-        league.add_snapshot({"name": f"main_{step:011d}", "step": step, "team": snapshot_team(ck), "score": 0.5})
+        path = logger.dir / "snapshots" / f"snap_{step:011d}.pt"
+        torch.save(ck, path)
+        league.add_snapshot({"name": f"main_{step:011d}", "step": step, "team": snapshot_team(ck), "score": 0.5, "path": str(path)})
 
     def network_input(raw):  # (..., n, D) -> (..., n, din)
         x = raw if entity else ((raw - obs_stats.mean) / (obs_stats.var + 1e-8).sqrt()).nan_to_num(0.0).clamp(-10, 10)
@@ -148,8 +152,15 @@ def main(argv=None):
     buf_learner = torch.zeros((T, K, 2), dtype=torch.bool, device=dev)  # the learner played this side
 
     raw = match.reset()
-    period = round(args.game_time / match.dt)  # steps a block keeps its opponent: one full game
-    clock = np.arange(K) * (period // K)  # staggered, so blocks re-draw at different times
+    period = np.zeros(K, dtype=int)  # steps a block keeps its opponent: one full game
+
+    def draw_length(k):
+        period[k] = round(np.random.uniform(args.min_game_time, args.game_time) / match.dt)
+        match.game_len[k * Eb : (k + 1) * Eb] = period[k] * match.dt
+
+    for k in range(K):
+        draw_length(k)
+    clock = np.arange(K) * period // K  # staggered, so blocks re-draw at different times
     match.time.copy_((torch.as_tensor(clock, device=dev).repeat_interleave(Eb) * match.dt).to(match.time.dtype))
     obs_stats.update(raw.reshape(-1, D))
     flip_obs, flip_act = match.mirror_signs()
@@ -166,10 +177,13 @@ def main(argv=None):
                 if out is not None:
                     net.out_sign.copy_(out)
     sync_mirror()
-    if args.init and args.init_snapshots:  # the init run's opponents, so the league keeps its diversity
-        for f in sorted((Path(args.init).parent / "snapshots").glob("snap_*.pt"))[-args.init_snapshots:]:
-            league.add_snapshot({"name": f"init_{f.stem}", "step": -1, "score": 0.5,
-                                 "team": snapshot_team(torch.load(f, weights_only=False))})
+    if args.init and args.init_snapshots:  # the init run's league (else its newest snapshots), so the league keeps its diversity
+        members = torch.load(args.init, weights_only=False).get("league") or [
+            {"path": str(f), "step": int(f.stem.split("_")[1]), "score": 0.5}
+            for f in sorted((Path(args.init).parent / "snapshots").glob("snap_*.pt"))[-args.init_snapshots:]]
+        for e in sorted(members, key=lambda e: e["step"])[-args.init_snapshots:]:
+            league.add_snapshot({**e, "name": f"init_{Path(e['path']).stem}",
+                                 "team": snapshot_team(torch.load(e["path"], weights_only=False))})
     snapshot(0)
     for k in range(K):
         league.draw(k)
@@ -177,6 +191,8 @@ def main(argv=None):
     discounted = zeros(E, P)  # running discounted return, for the return scale
     block_score, block_games = zeros(K), zeros(K)
     step, it, start = step0, 0, time.time()
+    best = -1.0  # mean evaluation score against the scripted teams of best.pt
+    reference = None  # --eval-reference, loaded at the first evaluation
     game_log = {"games": 0, "goals": 0.0, "passes": 0.0}
     results = {}  # opponent kind -> [score sum, games]
 
@@ -254,6 +270,7 @@ def main(argv=None):
                     league.record(k, score)
                 block_score[k], block_games[k], clock[k] = 0, 0, 0
                 league.draw(k)
+                draw_length(k)
             if len(expired):
                 groups = league.groups()
             buf_reward[t] = scaled
@@ -286,26 +303,41 @@ def main(argv=None):
             m.update({f"scripted/{s}": v for s, v in league.scripted_score.items()})
             m["charts/snapshot_score_min"] = min(s["score"] for s in league.snapshots)
         if it % args.eval_every == 0:
-            evaluate(args, checkpoint(), m, dev, eval_rules, step, it, len(league.snapshots))
-            logger.save({**checkpoint(), "step": step}, "model.pt")
+            if args.eval_reference and reference is None:
+                reference = torch.load(args.eval_reference, weights_only=False)
+                if reference["team_size"] != n:
+                    print(f"--eval-reference plays {reference['team_size']}v{reference['team_size']}: not evaluated against")
+                    args.eval_reference, reference = "", None
+            score = evaluate(args, checkpoint(), m, dev, eval_rules, step, it, len(league.snapshots), reference)
+            logger.save({**checkpoint(), "step": step, "league": league_members()}, "model.pt")
+            if score > best:
+                best = score
+                logger.save({**checkpoint(), "step": step, "eval_score": score}, "best.pt")
         logger.log(m, step)
-    logger.save({**checkpoint(), "step": step}, "model.pt")
+    logger.save({**checkpoint(), "step": step, "league": league_members()}, "model.pt")
     logger.close()
 
 
-def evaluate(args, ck, m, dev, rules, step, it, snapshots):
-    """Deterministic-seed games against random play, the scripted --eval-opponents and itself; logs and prints."""
-    me, n = team_from_checkpoint(ck, dev), args.team_size
-    first, second = args.eval_opponents.split(",")[:2]
-    evals = {"random": play_games(me, random_team, n, games=64, device=dev, seed=1, rules=rules)}
-    evals[first] = play_games(me, team_factory(first), n, games=args.eval_games, device=dev, seed=2, rules=rules, metrics=True)
-    evals["self"] = play_games(me, me, n, games=64, device=dev, seed=4, rules=rules, metrics=True)
-    evals[second] = play_games(me, team_factory(second), n, games=args.eval_games, device=dev, seed=3, rules=rules, metrics=True)
+def evaluate(args, ck, m, dev, rules, step, it, snapshots, reference=None) -> float:
+    """Full-length deterministic-seed games against each scripted --eval-opponents team and the fixed --eval-reference
+    team, plus games against random play and itself; logs, prints, and returns the mean score against the scripted teams."""
+    me, n, T, G = team_from_checkpoint(ck, dev), args.team_size, args.eval_game_time, args.eval_games
+    scripted = [s for s in args.eval_opponents.split(",") if s]
+    evals = {"random": play_games(me, random_team, n, games=64, device=dev, seed=1, rules=rules),
+             "self": play_games(me, me, n, games=64, game_time=T, device=dev, seed=4, rules=rules, metrics=True)}
+    for i, opp in enumerate(scripted):
+        evals[opp] = play_games(me, team_factory(opp), n, games=G, game_time=T, device=dev, seed=10 + i, rules=rules, metrics=True)
+    if reference is not None:
+        evals["reference"] = play_games(me, team_from_checkpoint(reference, dev), n, games=G, game_time=T, device=dev,
+                                        seed=20, rules=rules)
     for opp, r in evals.items():
         m.update({f"eval/{opp}_{k}": v for k, v in r.items()})
-    s, b = evals[first], evals[second]
-    print(f"it {it} step {step / 1e6:.0f}M sps {m['charts/SPS']:.0f} | vs {first} {s['score']:.3f} "
-          f"(W/D/L {s['win']:.2f}/{s['draw']:.2f}/{s['loss']:.2f} goals {s['goals_for']:.2f}-{s['goals_against']:.2f} "
-          f"passes {s.get('passes', 0):.1f} spread {s.get('spread', 0):.1f}m) | vs {second} {b['score']:.3f} "
-          f"({b['goals_for']:.2f}-{b['goals_against']:.2f}) | vs random {evals['random']['score']:.2f} | snapshots {snapshots} | "
+    mean = sum(evals[o]["score"] for o in scripted) / max(1, len(scripted))
+    m["eval/scripted_mean_score"] = mean
+    vs = " ".join(f"{o} {evals[o]['score']:.3f}" for o in scripted + ["reference"] * (reference is not None))
+    goals = lambda k: sum(evals[o][k] for o in scripted) / max(1, len(scripted))
+    print(f"it {it} step {step / 1e6:.0f}M sps {m['charts/SPS']:.0f} | {T:.0f}s games: {vs} | scripted mean {mean:.3f} "
+          f"goals {goals('goals_for'):.2f}-{goals('goals_against'):.2f} | vs random {evals['random']['score']:.2f} | "
+          f"choice entropy {m.get('main/choice_entropy', 0):.3f} | snapshots {snapshots} | "
           + " ".join(f"{k.split('/')[1]}={v:.2f}" for k, v in m.items() if "score_vs_" in k), flush=True)
+    return mean

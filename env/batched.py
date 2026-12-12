@@ -90,6 +90,7 @@ class BatchedMatch:
         self.pos, self.vel, self.ori, self.ang = z(B, P, 2), z(B, P, 2), z(B, P), z(B, P)
         self.ball, self.bvel = z(B, 2), z(B, 2)
         self.last_kick, self.time = torch.full((B, P), -math.inf, device=self.dev, dtype=dtype), z(B)
+        self.game_len = torch.full((B,), float(max_game_time), device=self.dev, dtype=dtype)  # per game; set in place
         self.score = torch.zeros(B, 2, dtype=torch.long, device=self.dev)
         self.toucher = torch.full((B,), -1, dtype=torch.long, device=self.dev)
         self.potential = z(B, 3, P)
@@ -284,7 +285,7 @@ class BatchedMatch:
         reward = torch.where(bad[:, None], 0.0, reward)
         scored = scored & ~bad
         term = scored & self.terminate_on_goal
-        trunc = ~term & ((self.time >= self.max_time - 0.5 * self.dt) | bad)  # float32 time drifts; steps are multiples of dt
+        trunc = ~term & ((self.time >= self.game_len - 0.5 * self.dt) | bad)  # float32 time drifts; steps are multiples of dt
         self.score = self.score + torch.nn.functional.one_hot(scorer, 2) * scored[:, None]
         self._restart(scored & ~term, rebase=False, taker=1 - scorer)
         if self.drills:
@@ -817,7 +818,7 @@ class BatchedMatch:
         vmax = p.ball_max_speed
         extras = torch.stack([*ego(ball[..., 0], ball[..., 1]), (cos * rvx + sin * rvy) / vmax, (-sin * rvx + cos * rvy) / vmax,
                               *ego(self.L, self.W / 2), *ego(0.0, self.W / 2), self.can_kick().to(self.dt_),
-                              (1.0 - self.time / self.max_time)[:, None].expand(B, P)], -1)
+                              (1.0 - self.time / self.game_len)[:, None].expand(B, P)], -1)
         out = [players.flatten(2), ball * (2 / size) - 1, bvel / vmax, extras]
         if self.rules["out_of_bounds"]:
             mine = self.restart[:, None] == self.team[None]

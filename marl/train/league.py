@@ -25,11 +25,21 @@ class League:
         self.side1 = [None] * args.blocks  # LEARNER | ("snapshot", index) | ("scripted", name)
 
     def add_snapshot(self, entry):
-        """Past --max-snapshots, the oldest is replaced in place, so the blocks' snapshot indices stay valid."""
-        if self.args.max_snapshots and len(self.snapshots) >= self.args.max_snapshots:
-            self.snapshots[min(range(len(self.snapshots)), key=lambda i: self.snapshots[i]["step"])] = entry
-        else:
+        """Past --max-snapshots, the newest half of the league is kept as is and its oldest member enters the older half
+        by reservoir sampling, so the older half is a uniform sample of the whole run (forgetting how to beat its
+        early selves was part of the late decline of long runs). In place, so the blocks' snapshot indices stay valid."""
+        cap = self.args.max_snapshots
+        if not cap or len(self.snapshots) < cap:
             self.snapshots.append(entry)
+            return
+        by_age = sorted(range(len(self.snapshots)), key=lambda i: self.snapshots[i]["step"])
+        old, leaving = cap - cap // 2, by_age[cap - cap // 2]
+        a = self.args
+        index = self.snapshots[leaving]["step"] // (a.num_envs * a.num_steps * a.snapshot_every)  # its place in the run
+        if np.random.rand() < old / max(1, index):
+            keep = by_age[np.random.randint(old)]
+            self.snapshots[keep] = self.snapshots[leaving]
+        self.snapshots[leaving] = entry
 
     def draw(self, block):
         a, u = self.args, np.random.rand()
