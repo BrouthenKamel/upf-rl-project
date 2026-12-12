@@ -1,6 +1,6 @@
 # Development journey
 
-How the project got from "PPO and SAC don't learn" to a 4v4 team that beats all four scripted teams. Each stage lists what we tried, what we learned, and where the evidence lives. Dates are from December 2026. The raw lab notebook, unedited, is in [notebook/](notebook/).
+How the project got from "PPO and SAC don't learn" to a 4v4 team that wins a league against all four scripted teams. Each stage lists what we tried, what we learned, and where the evidence lives. Dates are from December 2026. The raw lab notebook, unedited, is in [notebook/](notebook/).
 
 | # | Stage | One-line lesson |
 |---|---|---|
@@ -9,15 +9,16 @@ How the project got from "PPO and SAC don't learn" to a 4v4 team that beats all 
 | 3 | [GPU league](#3-gpu-league-dec-5) | Batched simulation turns days into hours; seed variance hides scheme differences |
 | 4 | [The blob](#4-the-blob-dec-56) | Teams swarmed the ball because the rules and a shaping bug rewarded it |
 | 5 | [Realism audit and screens](#5-realism-audit-and-screens-dec-67) | Mirror symmetry and the keeper term help; fancier networks don't at 100M steps |
-| 6 | [Rules v4 and a long 3v3 run](#6-rules-v4-and-a-long-3v3-run-dec-7) | When nobody can score, nothing can be learned |
-| 7 | [4v4, control rules and the reward study](#7-4v4-control-rules-and-the-reward-study-dec-7) | Shaping that disagrees with the game misleads |
+| 6 | [Set-piece rules and a long 3v3 run](#6-set-piece-rules-and-a-long-3v3-run-dec-7) | When nobody can score, nothing can be learned |
+| 7 | [4v4, ball control and the reward study](#7-4v4-ball-control-and-the-reward-study-dec-7) | Shaping that disagrees with the game misleads |
 | 8 | [Realistic rules, curriculum and attack](#8-realistic-rules-curriculum-and-attack-dec-8) | Calibrate rules on in-game behaviour, not best cases |
 | 9 | [Macro-actions](#9-macro-actions-dec-89) | Let the policy choose football actions; script their execution |
 | 10 | [Finishing calibration and fair evaluation](#10-finishing-calibration-and-fair-evaluation-dec-910) | Short games and sampled play hide differences |
 | 11 | [The warm-start bug](#11-the-warm-start-bug-dec-10) | Resume everything, or every fine-tune is handicapped |
-| 12 | [The ablation ladder and r7](#12-the-ablation-ladder-and-r7-dec-10) | Geometry features and a residual shot made the final team |
-| 13 | [Set pieces and the unified run](#13-set-pieces-and-the-unified-run-dec-10) | The learner found a loophole; one long run from scratch fell short |
-| 14 | [Closure: from-scratch ablations and the paper](#14-closure-from-scratch-ablations-and-the-paper-dec-1011) | Symmetry, shaping and scripted opponents matter; the drills we had kept were holding the team back |
+| 12 | [The ablation ladder and the staged team](#12-the-ablation-ladder-and-the-staged-team-dec-10) | Geometry features and a residual shot made the final team |
+| 13 | [Set pieces and one run with everything](#13-set-pieces-and-one-run-with-everything-dec-10) | The learner found a loophole; one long run with every option fell short |
+| 14 | [From-scratch ablations](#14-from-scratch-ablations-dec-1011) | Symmetry, shaping and scripted opponents matter; the drills we had kept were holding the team back |
+| 15 | [A league, and 500M steps per action space](#15-a-league-and-500m-steps-per-action-space-dec-1112) | Macro-actions learn fast; motor control learns further and wins |
 
 ## 1. Audit and single-agent baselines (Dec 4)
 - **Starting point:** PPO and SAC had failed on the original environment.
@@ -28,7 +29,7 @@ How the project got from "PPO and SAC don't learn" to a 4v4 team that beats all 
   - SAC reaches 96% and PPO 88%;
   - a scripted striker with privileged state reaches 50%;
   - DDPG needed four stabilisers and stays seed-dependent.
-- **Evidence:** final evaluations in [docs/logs/evals/](../logs/evals/); [video](../media/single_agent/compare.mp4).
+- **Evidence:** final evaluations in [docs/logs/evals/](../logs/evals/); [video](../media/history/single_agent_compare.mp4).
 
 ## 2. CPU self-play (Dec 5)
 - **Setup:** shared-parameter PPO for 3v3 and 5v5 teams.
@@ -43,7 +44,7 @@ How the project got from "PPO and SAC don't learn" to a 4v4 team that beats all 
 - **Scores:** against the scripted team, scores rose from 0.23 to 0.48–0.66.
 - **Seed variance:** ±0.15 across seeds, larger than any difference between opponent-selection schemes.
 - **Entity network:** trained on 3v3 only, it plays 1v1 to 5v5 zero-shot.
-- **Evidence:** [notebook/research_plan.md](notebook/research_plan.md), [video](../media/selfplay/league_3v3.mp4).
+- **Evidence:** [notebook/research_plan.md](notebook/research_plan.md), [video](../media/history/league_3v3.mp4).
 
 ## 4. The blob (Dec 5–6)
 - **Symptoms:** teammates stood 3–4 m apart (the scripted team keeps 21 m), and a purely defensive "wall" bot beat every learned team.
@@ -60,68 +61,93 @@ How the project got from "PPO and SAC don't learn" to a 4v4 team that beats all 
   - drills halved full-game strength at 100M steps.
 - **Evidence:** [notebook/env_realism.md](notebook/env_realism.md), [notebook/curriculum.md](notebook/curriculum.md).
 
-## 6. Rules v4 and a long 3v3 run (Dec 7)
-- **Root cause of "no goals":** under the v3 rules even the scripted teams barely scored. v4 widened the goal and shortened the keeper's reach.
-- **Long run:** a 1.07B-step 3v3 run reached 0.85 against the scripted team, with a keeper and visible roles. The score kept rising long after 100M steps: 0.53 at 79M, 0.74 at 157M, 0.85 after 750M.
+## 6. Set-piece rules and a long 3v3 run (Dec 7)
+- **Root cause of "no goals":** with walls around a narrow goal, even the scripted teams barely scored. New rules let the
+  ball leave the pitch (throw-ins, corners, goal kicks), widened the goal and shortened the keeper's reach.
+- **Long run:** a 1.07B-step 3v3 run reached 0.85 against the scripted team, with a keeper and visible roles. The
+  score kept rising long after 100M steps: 0.53 at 79M, 0.74 at 157M, 0.85 after 750M.
 - **Evidence:** [notebook/curriculum.md](notebook/curriculum.md).
 
-## 7. 4v4, control rules and the reward study (Dec 7)
-- **Control rules:** first touch, carrying and tackles, plus scripted tactic teams.
-- **Reward study:** we logged about 7,000 games. Our shaping agreed in sign with the real value of an action only 52% of the time. We adopted potential-based shaping with the learner's discount.
+## 7. 4v4, ball control and the reward study (Dec 7)
+- **Ball control:** first touch, carrying and tackles, plus scripted tactic teams.
+- **Reward study:** we logged about 7,000 games. Our shaping agreed in sign with the real value of an action only 52%
+  of the time. We adopted potential-based shaping with the learner's discount.
 - **Evidence:** [notebook/checkpoint_2026_12_07.md](notebook/checkpoint_2026_12_07.md).
 
 ## 8. Realistic rules, curriculum and attack (Dec 8)
-- **The `real` rules:** an 8 m goal, a diving keeper.
-  - A 1B-step run with a rules curriculum (R6) reached 0.46–0.49 against four "pro" scripted teams.
-  - Runs from scratch under `real` failed.
-- **Why nobody could finish:** `real` had been calibrated on best-case unpressured shots. `real2` was calibrated on in-game conversion instead, and the attacking fine-tune ATK then reached 0.38–0.42 against the pros.
+- **Realistic finishing, first attempt:** an 8 m goal and a diving keeper, fitted to how often unpressured shots score
+  in real football at each distance.
+  - A 1B-step run with a rules curriculum reached 0.46–0.49 against four stronger scripted teams (the four styles used
+    ever since).
+  - Runs from scratch under these rules failed.
+- **Why nobody could finish:** the fit used best-case unpressured shots. Refitting the goal width and kick noise to
+  in-game goals per shot on target fixed it, and an attacking fine-tune then reached 0.38–0.42 against the scripted teams.
 - **Evidence:** [notebook/curriculum.md](notebook/curriculum.md), [notebook/checkpoint_2026_12_07.md](notebook/checkpoint_2026_12_07.md).
 
 ## 9. Macro-actions (Dec 8–9)
-- **The action space:** the policy picks MOVE, GET_BALL, DRIBBLE, SHOOT or PASS-to-k, and a scripted controller executes it ([gameai/macro.py](../../gameai/macro.py)).
-- **`real3`:** the ball runs ahead of a fast carrier and can be stolen.
+- **The action space:** the policy picks MOVE, GET_BALL, DRIBBLE, SHOOT or PASS-to-k, and a scripted controller
+  executes it ([gameai/controller.py](../../gameai/controller.py)).
+- **Dribbling rule:** the ball runs ahead of a fast carrier and can be stolen, so walking it into the net stops paying.
 - **Cloud batches:** on Modal, a minimal reward (goal plus keeper shaping) was best at 100M steps.
-- **final_high:** trained for 1B steps.
+- **A 1B-step macro-action run** became the base of the staged team.
 - **Evidence:** [notebook/checkpoint_2026_12_10.md](notebook/checkpoint_2026_12_10.md).
 
 ## 10. Finishing calibration and fair evaluation (Dec 9–10)
-- **Keeper "hands":** they blocked central shots, so a lone striker scored from 8 m only 16% of the time. `real4` lifts this to 48% and keeps 30 m shots at 0.
-- **Evaluation:** 3-minute games end in a draw 40–65% of the time, and sampled play costs about 0.1. From here on, evaluation uses 10-minute games with the policy's mode.
+- **Keeper "hands":** they blocked central shots, so a lone striker scored from 8 m only 16% of the time. Thinner hands,
+  less kick noise and a keeper that dives only at shots on target lift this to 48% and keep 30 m shots at 0.
+- **Evaluation:** 3-minute games end in a draw 40–65% of the time, and sampled play costs about 0.1. From here on,
+  evaluation uses long games with the policy's mode.
 - **Evidence:** [notebook/checkpoint_2026_12_10.md](notebook/checkpoint_2026_12_10.md) §1–3.
 
 ## 11. The warm-start bug (Dec 10)
-- **The bug:** `--init` restored the networks but reset the return normaliser, Adam's moments and the opponent pool. Every fine-tune lost about 0.15 to its own parent.
+- **The bug:** `--init` restored the networks but reset the return normaliser, Adam's moments and the opponent pool.
+  Every fine-tune lost about 0.15 to its own parent.
 - **The fix:** checkpoints carry the full training state; the continuation now scores 0.49 against its parent.
-- **Evidence:** checkpoint §4.
+- **Evidence:** [notebook/checkpoint_2026_12_10.md](notebook/checkpoint_2026_12_10.md) §4.
 
-## 12. The ablation ladder and r7 (Dec 10)
-- **Setup:** 100M-step warm-started arms from final_real4.
+## 12. The ablation ladder and the staged team (Dec 10)
+- **Setup:** 100M-step warm-started arms from the macro-action team.
 - **Kept:**
-  - geometry features (R4);
-  - per-choice direction heads with a residual shot (R7).
+  - geometry features;
+  - per-choice direction means with a residual shot.
 - **Rejected:**
   - a freely learned shot;
   - four times more gradient steps;
   - held decisions;
   - a controlled carry.
-- **Result:** **r7** beats every pro team under real4, including pro_possession 0.61, and every earlier learned team.
-- **Evidence:** [docs/logs/marl/ladder_2026_12_10.txt](../logs/marl/ladder_2026_12_10.txt), [final_rr_2026_12_10.csv](../logs/marl/final_rr_2026_12_10.csv), [a full game](../media/final/r7_vs_pro_possession_10min.mp4).
+- **Result:** the **staged team** (2.15B steps in five stages) beat every scripted team, the possession team 0.61, and
+  every earlier learned team.
+- **Evidence:** [notebook/checkpoint_2026_12_10.md](notebook/checkpoint_2026_12_10.md), [a full game](../media/history/staged_vs_possession_10min.mp4).
 
-## 13. Set pieces and the unified run (Dec 10)
-- **`real5`:** the bots' shot model is recalibrated with one logit shift.
+## 13. Set pieces and one run with everything (Dec 10)
+- **Scripted shot model:** recalibrated with one logit shift to the measured conversion rates.
 - **The set-piece loophole:**
-  - Watching videos, we noticed many goals from set pieces: 29% of r7's goals came within 10 s of its own set piece, against an 18% base rate.
-  - `real6` makes the restarting team wait 1.5 s, which removed the excess.
-  - r7 under real6 scores 0.42 / 0.75 / 0.70 / 0.79 against possession / direct / counter / press.
-- **Five action-space options were all neutral** when added to r7: residual pass, free kick, tackle on demand, frame delta, entropy.
-- **The unified run:** a from-scratch run with every option (795M steps) lost to r7 0.37.
-- **Evidence:** checkpoint §8, [docs/logs/marl/paper/unified_curve.csv](../logs/marl/paper/unified_curve.csv), [notebook/next_steps.md](notebook/next_steps.md).
+  - Watching videos, we noticed many goals from set pieces: 29% of the staged team's goals came within 10 s of its own
+    set piece, against an 18% base rate. It struck while defenders were still walking to their marks.
+  - A 1.5 s wait before a set piece may be played removed the excess, and these became the **standard rules**.
+  - Under them the staged team scores 0.42 / 0.75 / 0.70 / 0.79 against possession / direct / counter / press.
+- **Five action-space options were all neutral** when added to the staged team: residual pass, free kick, tackle on
+  demand, frame differences, an entropy bonus.
+- **One run with every option** (795M steps from scratch) lost to the staged team 0.37. The options were removed.
+- **Evidence:** [notebook/checkpoint_2026_12_10.md](notebook/checkpoint_2026_12_10.md) §8, [notebook/next_steps.md](notebook/next_steps.md).
 
-## 14. Closure: from-scratch ablations and the paper (Dec 10–11)
-- **Ablations:** eight runs of 100M steps each, all from scratch under real6. Each removes one key decision: macro-actions, geometry features, mirror symmetry, scripted opponents, drills, shaping. A second seed of the full recipe gives the noise level (10 Elo). The residual-shot arm was dropped after an overnight shutdown.
-- **What matters:** mirror symmetry (−126 Elo), shaping (−221 Elo) and scripted opponents (−63 Elo, and much weaker against the pros).
-- **Style, not strength:** low-level actions (level head to head, 2.7 times as many goals at both ends) and geometry features (weaker against the pros, level head to head).
-- **Drills hurt:** without them a 100M-step run is the strongest team of the project. It beats r7 0.78 and every pro in 10-minute games, possession included (0.64). This repeats, at 4v4 and under the final rules, what the 3v3 screen of stage 5 had found.
-- **Code:** cleaned and pruned to what results depend on. `--p-drill 0` now disables drills (it crashed before).
-- **Paper:** [docs/paper/main.pdf](../paper/main.pdf).
-- **Results:** [results.md](results.md#from-scratch-ablations).
+## 14. From-scratch ablations (Dec 10–11)
+- **Ablations:** eight runs of 100M steps each, all from scratch under the standard rules. Each removes one key
+  decision: macro-actions, geometry features, mirror symmetry, scripted opponents, drills, shaping. A second seed of the
+  full recipe gives the noise level.
+- **What matters:** mirror symmetry, shaping and scripted opponents.
+- **Style, not strength:** motor control (twice as many goals in its games) and geometry features.
+- **Drills hurt:** without them a 100M-step run beats the staged team and every scripted team. This repeats, at 4v4 and
+  under the final rules, what the 3v3 screen of stage 5 had found.
+- **An annealing study** compared shaping schedules: decaying to a quarter stays the default.
+- **Evidence:** [results.md](results.md#ablations-at-100m-steps), [docs/logs/ablations/](../logs/ablations/).
+
+## 15. A league, and 500M steps per action space (Dec 11–12)
+- **Evaluation as a league:** every pair of teams plays many games; 3 points for a win, 1 for a draw, goal difference
+  breaks ties. Unlike a single rating, the table shows how a team gets its points, and its head-to-head matrix keeps
+  non-transitive cycles visible.
+- **Two 500M-step runs without drills,** one per action space:
+  - **macro-actions** peaked at 100M steps and declined slowly, passing more while its players drew closer together;
+  - **motor control** stayed behind for 300M steps, then learned to carry the ball past opponents and **won the final
+    league**, ahead of the 100M macro-action team, the staged team and all four scripted teams.
+- **Paper:** [docs/paper/main.pdf](../paper/main.pdf). **Results:** [results.md](results.md).

@@ -20,5 +20,5 @@ Check the install:
 
 ```bash
 python -m pytest tests/ -q
-python -m env.simulation --red pro_possession --blue pro_press --rules real6   # opens a window
+python -m env.simulation --red possession --blue press   # opens a window
 ```
