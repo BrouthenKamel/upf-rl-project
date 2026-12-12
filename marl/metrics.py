@@ -23,12 +23,12 @@ BANDS = (12.0, 20.0)
 
 
 class FootballMetrics:
-    def __init__(self, bm, ours):
+    def __init__(self, match, ours):
         """ours (B,) long: the world team index of the measured side in each game."""
-        B, n, dev = bm.B, bm.n, bm.dev
-        self.bm, self.ours, self.steps = bm, ours, 0
+        B, n, dev = match.B, match.n, match.dev
+        self.match, self.ours, self.steps = match, ours, 0
         self.mine = ours[:, None] * n + torch.arange(n, device=dev)  # (B, n)
-        self.own_goal = torch.stack([torch.where(ours == 0, 0.0, bm.L), torch.full_like(ours, bm.W / 2, dtype=torch.float)], -1)
+        self.own_goal = torch.stack([torch.where(ours == 0, 0.0, match.L), torch.full_like(ours, match.W / 2, dtype=torch.float)], -1)
         z = lambda *s: torch.zeros(*s, device=dev)
         self.sum = {k: z(B) for k in ("spread", "guard", "possession", "ball_dist", "shots", "pass_att", "pass_ok", "kicks", "full_power",
                                          "shot_d", "goals", "goal_d", "fwd_pass", "control", "carries",
@@ -47,38 +47,38 @@ class FootballMetrics:
         self.poss_n, self.poss_touchers = z(B), z(B)
 
     def update(self, ball_prev, kicked, power, info):
-        """After bm.step: ball_prev (B, 2) ball before the step, kicked (B, P) bool, power (B, P) kick action."""
-        bm, s, ours = self.bm, self.sum, self.ours
-        pos = torch.gather(bm.pos, 1, self.mine[..., None].expand(-1, -1, 2))
+        """After match.step: ball_prev (B, 2) ball before the step, kicked (B, P) bool, power (B, P) kick action."""
+        match, s, ours = self.match, self.sum, self.ours
+        pos = torch.gather(match.pos, 1, self.mine[..., None].expand(-1, -1, 2))
         n = pos.shape[1]
         if n > 1:
             s["spread"] += torch.cdist(pos, pos).sum((1, 2)) / (n * (n - 1))
-        s["guard"] += ((pos - self.own_goal[:, None]).norm(dim=-1) < 0.15 * bm.L).any(1).float()
+        s["guard"] += ((pos - self.own_goal[:, None]).norm(dim=-1) < 0.15 * match.L).any(1).float()
         self.pos_sum += pos
         self.pos_sq += pos.pow(2).sum(-1)
-        team_of = lambda p: bm.team[p.clamp(min=0)]
-        t = bm.toucher
+        team_of = lambda p: match.team[p.clamp(min=0)]
+        t = match.toucher
         s["possession"] += ((t >= 0) & (team_of(t) == ours)).float()
-        s["ball_dist"] += (pos - bm.ball[:, None]).norm(dim=-1).min(1).values
-        held = (bm.owner >= 0) & (team_of(bm.owner) == ours)
+        s["ball_dist"] += (pos - match.ball[:, None]).norm(dim=-1).min(1).values
+        held = (match.owner >= 0) & (team_of(match.owner) == ours)
         s["control"] += held.float()
-        self.spell = torch.where(held & (bm.owner == self.carrier), self.spell + 1, held.float())
-        self.carrier = bm.owner.clone()
+        self.spell = torch.where(held & (match.owner == self.carrier), self.spell + 1, held.float())
+        self.carrier = match.owner.clone()
         s["carries"] += (self.spell == 5).float()
-        mine_k = kicked & (bm.team[None] == ours[:, None])
+        mine_k = kicked & (match.team[None] == ours[:, None])
         s["kicks"] += mine_k.sum(1)
         s["full_power"] += (mine_k & (power >= 0.95)).sum(1)
-        vx, vy = bm.bvel[:, 0], bm.bvel[:, 1]
-        dx = torch.where(ours == 0, bm.L - bm.ball[:, 0], -bm.ball[:, 0])
-        y = bm.ball[:, 1] + vy * dx / torch.where(vx == 0, 1e-6, vx)
-        shot = mine_k.any(1) & (dx * vx > 0) & (y > bm.goal_lo) & (y < bm.goal_hi)
+        vx, vy = match.bvel[:, 0], match.bvel[:, 1]
+        dx = torch.where(ours == 0, match.L - match.ball[:, 0], -match.ball[:, 0])
+        y = match.ball[:, 1] + vy * dx / torch.where(vx == 0, 1e-6, vx)
+        shot = mine_k.any(1) & (dx * vx > 0) & (y > match.goal_lo) & (y < match.goal_hi)
         s["shots"] += shot.float()
         s["shot_d"] += torch.where(shot, dx.abs(), 0.0)
         s["near_shots"] += (shot & (dx.abs() <= 12)).float()
         self.kick_dx = torch.where(mine_k.any(1), dx.abs(), self.kick_dx)
         ours_ball = (t >= 0) & (team_of(t) == ours)
-        third = bm.L / 3
-        box = (dx.abs() <= 0.157 * bm.L) & ((bm.ball[:, 1] - bm.W / 2).abs() <= 0.296 * bm.W)
+        third = match.L / 3
+        box = (dx.abs() <= 0.157 * match.L) & ((match.ball[:, 1] - match.W / 2).abs() <= 0.296 * match.W)
         zone = torch.where(box, 3, torch.where(dx.abs() <= third, 2, torch.where(dx.abs() <= 2 * third, 1, 0)))
         zone = torch.where(ours_ball, zone, 0)
         s["f3_in"] += ((zone >= 2) & (self.zone < 2)).float()
@@ -101,10 +101,10 @@ class FootballMetrics:
         gain = (ball_prev - self.owner_ball)[:, 0] * torch.where(ours == 0, 1.0, -1.0)
         s["fwd_pass"] += (ok & (gain >= PASS_MIN)).float()
         lost = (touch >= 0) & (self.owner >= 0) & (team_of(self.owner) == ours) & (team_of(touch) != ours)
-        dprev = torch.where(ours == 0, bm.L - ball_prev[:, 0], ball_prev[:, 0])
-        s["lost_f3"] += (lost & (dprev <= bm.L / 3)).float()
-        s["lost_mid"] += (lost & (dprev > bm.L / 3) & (dprev <= 2 * bm.L / 3)).float()
-        s["lost_own"] += (lost & (dprev > 2 * bm.L / 3)).float()
+        dprev = torch.where(ours == 0, match.L - ball_prev[:, 0], ball_prev[:, 0])
+        s["lost_f3"] += (lost & (dprev <= match.L / 3)).float()
+        s["lost_mid"] += (lost & (dprev > match.L / 3) & (dprev <= 2 * match.L / 3)).float()
+        s["lost_own"] += (lost & (dprev > 2 * match.L / 3)).float()
         new = touch >= 0
         slot = (touch - ours * n).clamp(0, n - 1)
         mine_t = new & (team_of(touch) == ours)
@@ -121,7 +121,7 @@ class FootballMetrics:
         self.steps += 1
 
     def result(self) -> dict:
-        s, T, L = self.sum, max(self.steps, 1), self.bm.L
+        s, T, L = self.sum, max(self.steps, 1), self.match.L
         mu = self.pos_sum / T  # (B, n, 2) per-slot mean position
         total = self.pos_sq.mean(1) / T - mu.mean(1).pow(2).sum(-1)
         between = (mu - mu.mean(1, keepdim=True)).pow(2).sum(-1).mean(1)

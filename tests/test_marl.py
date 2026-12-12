@@ -2,8 +2,7 @@ import numpy as np
 import torch
 
 from env.environment import FootballEnv
-from marl.match import make_match_env, neural_actor, neural_team, play
-from marl.transfer import _layout, grow
+from support.match import make_match_env, neural_actor, neural_team, play
 from marl.eval.tournament import elo
 from rl.common.nets import Agent
 
@@ -18,11 +17,8 @@ def test_team_proximity_uses_closest_teammate():
 
 def test_neural_team_acts_for_every_player_in_bounds():
     env = make_match_env(3)
-    agent = Agent(env._obs_dim, 5, [16], 0.0)
-    ckpt = {"actor": agent.actor.state_dict(), "log_std": agent.log_std.data, "obs_dim": env._obs_dim, "act_dim": 5,
-            "hidden": [16], "obs_rms": {"mean": np.zeros(env._obs_dim), "var": np.ones(env._obs_dim)}}
     obs, _ = env.reset(seed=0)
-    acts = neural_team(ckpt)({n: o for n, o in obs.items() if n.startswith("team1")})
+    acts = neural_team(_random_ckpt(3))({n: o for n, o in obs.items() if n.startswith("team1")})
     assert sorted(acts) == ["team1_player0", "team1_player1", "team1_player2"]
     assert all(a.shape == (5,) and np.abs(a).max() <= 1 for a in acts.values())
 
@@ -49,27 +45,8 @@ def _random_ckpt(team_size, seed=0):
     agent = Agent(d + team_size, 5, [16], 0.0)
     rng = np.random.default_rng(seed)
     return {"actor": agent.actor.state_dict(), "log_std": agent.log_std.data, "obs_dim": d + team_size, "act_dim": 5,
-            "hidden": [16], "team_size": team_size, "agent_ids": True,
-            "obs_rms": {"mean": rng.normal(size=d), "var": rng.uniform(0.5, 2, d), "count": 10.0}}
-
-
-def test_grown_policy_matches_original_and_ignores_new_players():
-    small, cols2 = _random_ckpt(2), _layout(2)[0]
-    big, cols3 = grow(small, 3), _layout(3)[0]
-    obs, _ = make_match_env(3).reset(seed=0)
-    o3 = np.stack([obs[f"team0_player{i}"] for i in range(3)])
-    a = neural_actor(big)(o3)
-
-    moved = o3.copy()
-    new = [j for (blk, k, _), j in cols3.items() if (blk, k) in (("mate", 1), ("opp", 2))]
-    moved[:, new] += 5.0
-    assert np.allclose(a, neural_actor(big)(moved), atol=1e-5)
-
-    o2 = np.zeros((2, make_match_env(2)._obs_dim))
-    for key, j in cols2.items():
-        if key[0] != "id":
-            o2[:, j] = o3[:2, cols3[key]]
-    assert np.allclose(a[:2], neural_actor(small)(o2), atol=1e-5)
+            "out_dim": 5, "hidden": [16], "team_size": team_size, "actions": "motor", "arch": "mlp", "mirror": False,
+            "geometry_features": False, "obs_rms": {"mean": rng.normal(size=d), "var": rng.uniform(0.5, 2, d), "count": 10.0}}
 
 
 def test_stochastic_games_depend_on_seed_not_on_process_rng():

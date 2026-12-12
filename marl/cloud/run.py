@@ -1,7 +1,7 @@
-"""Run training sweeps on Modal: each job trains, then writes its ablation table (marl/eval/bots.py) to the runs volume.
+"""Run training sweeps on Modal: each job trains, then writes its evaluation table (marl/eval/bots.py) to the runs volume.
 
     modal deploy marl/cloud/run.py                       # snapshot of the repo: redeploy after code changes
-    python -m marl.cloud.run marl/cloud/sweeps/batch2.txt          # lines: name | gpu | marl.train flags [| noeval]; jobs outlive this client
+    python -m marl.cloud.run marl/cloud/sweeps/ablations.txt   # lines: name | gpu | marl.train flags [| noeval]; jobs outlive this client
     python -m marl.cloud.run --crossplay a,b,c out       # head-to-head round robin of finished runs
     modal volume get marl-runs ablate runs/              # fetch tables and logs (models: marl/<name>/model.pt)
 """
@@ -26,7 +26,7 @@ def sh(cmd, log):
 
 
 @app.function(gpu="L4", cpu=2, memory=8192, timeout=6 * 3600, volumes=VOL)
-def train_eval(name: str, flags: str, rules: str = "real3", evaluate: bool = True):
+def train_eval(name: str, flags: str, rules: str = "standard", evaluate: bool = True):
     import os
     import threading
     os.makedirs("/root/app/runs/ablate", exist_ok=True)
@@ -42,14 +42,14 @@ def train_eval(name: str, flags: str, rules: str = "real3", evaluate: bool = Tru
     cache.commit()
     runs.commit()
     if rc == 0 and evaluate:
-        sh(["python", "-m", "marl.eval.bots", "--rules", rules, "--ref", "BEST=/root/ref/best.pt",
+        sh(["python", "-m", "marl.eval.bots", "--rules", rules, "--ref", "REFERENCE=/root/ref/reference.pt",
             "--out", f"runs/ablate/{name}.csv", f"{name}=runs/marl/{name}/model.pt"], log)
     runs.commit()
     return name, rc
 
 
 @app.function(gpu="L4", cpu=2, memory=8192, timeout=3 * 3600, volumes=VOL)
-def crossplay(names: str, out: str, rules: str = "real3", games: int = 256):
+def crossplay(names: str, out: str, rules: str = "standard", games: int = 256):
     runs.reload()
     teams = " ".join(f"{n}=runs/marl/{n}/model.pt" for n in names.split(","))
     sh(["python", "-m", "marl.eval.crossplay", "--rules", rules, "--games", str(games), "--out", f"runs/ablate/{out}.csv",

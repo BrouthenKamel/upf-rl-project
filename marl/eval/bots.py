@@ -1,6 +1,8 @@
-"""Each checkpoint against the four pro teams, an optional frozen reference and itself, with behaviour metrics.
+"""Each checkpoint against the four scripted teams, an optional frozen reference and itself, with behaviour metrics.
 
-    python -m marl.eval.bots --rules real6 --game-time 600 --deterministic --out runs/ablate/x.csv x=runs/marl/x/model.pt [--ref ATK=path]
+    python -m marl.eval.bots --game-time 600 --deterministic --out x.csv mine=runs/marl/my_team/model.pt [--ref reference=path]
+Rules: standard unless --rules / rule flags say otherwise. `carried` is the share of goals scored while a player still
+held the ball (walked in instead of shot), measured against the direct scripted team and against itself.
 """
 import argparse
 import csv
@@ -8,60 +10,58 @@ from pathlib import Path
 
 import torch
 
-from env.batched import PRESETS
-from gameai.batched_bots import TRAIN_BOTS
-from marl.gpu_eval import _match, fit, play_games, torch_team
-from marl.eval.suite import bot
+from gameai.teams import SCRIPTED_TEAMS
+from marl.eval.common import add_play_args, evaluation_rules, load_labeled_teams, on_match, parse_labeled
+from marl.play import get_match, play_games
+from marl.policy import load_team
 
-KEYS = ["score", "win", "draw", "loss", "goals_for", "goals_against", "control", "full_power", "pass_ok", "pass_att", "touch_balance",
-        "touchers", "shots", "box_shot_share", "shot_dist", "goal_dist"]
+METRICS = ["score", "win", "draw", "loss", "goals_for", "goals_against", "control", "full_power", "pass_ok", "pass_att",
+          "touch_balance", "touchers", "shots", "box_shot_share", "shot_dist", "goal_dist"]
+CARRIED_AGAINST = ("direct", "self")
 
 
-def carried(me, opp, rules, n=4, games=256, game_time=180.0):
-    """Share of `me`'s goals scored while one of its players still held the ball (walked in, not shot)."""
-    bm = _match(n, games, game_time, "cuda", rules)
-    me, opp = (t(bm) if getattr(t, "needs_bm", False) else t for t in (me, opp))
+def carried_goal_share(team, opponent, rules, team_size=4, games=256, game_time=180.0, device="cuda"):
+    """Share of the team's goals scored while one of its players still held the ball."""
+    match = get_match(team_size, games, game_time, device, rules)
+    team, opponent = on_match(team, match), on_match(opponent, match)
     torch.manual_seed(0)
-    obs, act = bm.reset(), None
-    car = tot = 0
+    obs = match.reset()
+    carried = total = 0
     with torch.no_grad():
-        for _ in range(int(game_time / bm.dt)):
-            a, b = me(obs[:, :n]), opp(obs[:, n:])
-            act = torch.cat([fit(a, bm.act_dim), fit(b, bm.act_dim)], 1)
-            held = bm.owner.clone()
-            obs, _, _, _, info = bm.step(act)
-            g = info["goal"] == 1
-            car += int((g & (held >= 0)).sum())
-            tot += int(g.sum())
-    return car / max(1, tot)
+        for _ in range(int(game_time / match.dt)):
+            actions = torch.cat([team(obs[:, :team_size]), opponent(obs[:, team_size:])], 1)
+            held_before = match.owner.clone()
+            obs, _, _, _, info = match.step(actions)
+            scored = info["goal"] == 1
+            carried += int((scored & (held_before >= 0)).sum())
+            total += int(scored.sum())
+    return carried / max(1, total)
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser()
-    p.add_argument("runs", nargs="+", help="label=checkpoint")
-    p.add_argument("--rules", default="real6")
-    p.add_argument("--ref", default=None, help="label=checkpoint of a frozen reference opponent")
-    p.add_argument("--games", type=int, default=256)
-    p.add_argument("--game-time", type=float, default=180.0)
-    p.add_argument("--deterministic", action="store_true", help="checkpoints play their mode")
-    p.add_argument("--out", required=True)
-    a = p.parse_args(argv)
-    cks = {s.split("=")[0]: torch.load(s.split("=")[1], weights_only=False) for s in a.runs}
-    rules = {**PRESETS[a.rules], "pass_assist": max(c["rules"].get("pass_assist", 0.0) for c in cks.values())}  # others pad -1
-    load = lambda path: torch_team(torch.load(path, weights_only=False), "cuda", a.deterministic)
-    ref = {a.ref.split("=")[0]: load(a.ref.split("=")[1])} if a.ref else {}
-    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-    with open(a.out, "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["team", "opp"] + KEYS + ["carried"])
-        for lab, ck in cks.items():
-            me = torch_team(ck, "cuda", a.deterministic)
-            opps = {**{o: bot(o) for o in TRAIN_BOTS}, **ref, "self": me}
-            for o, opp in opps.items():
-                r = play_games(me, opp, 4, games=a.games, game_time=a.game_time, device="cuda", seed=9, rules=rules, metrics=True)
-                c = carried(me, opp, rules, game_time=a.game_time) if o in ("pro_direct", "self") else float("nan")
-                row = [lab, o] + [f"{r[k]:.3f}" for k in KEYS] + [f"{c:.3f}"]
-                w.writerow(row)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("runs", nargs="+", help="label=checkpoint")
+    parser.add_argument("--ref", default=None, help="label=checkpoint of a frozen reference opponent")
+    parser.add_argument("--team-size", type=int, default=4)
+    parser.add_argument("--out", required=True)
+    add_play_args(parser)
+    args = parser.parse_args(argv)
+    rules = evaluation_rules(args)
+    references = load_labeled_teams([args.ref], args.device, args.deterministic) if args.ref else {}
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    with open(args.out, "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["team", "opp"] + METRICS + ["carried"])
+        for label, path in parse_labeled(args.runs).items():
+            team = load_team(path, args.device, args.deterministic)
+            opponents = {**{style: load_team(style, args.device) for style in SCRIPTED_TEAMS}, **references, "self": team}
+            for opponent_label, opponent in opponents.items():
+                result = play_games(team, opponent, args.team_size, games=args.games, game_time=args.game_time, device=args.device,
+                                    seed=9, rules=rules, metrics=True)
+                carried = (carried_goal_share(team, opponent, rules, args.team_size, game_time=args.game_time, device=args.device)
+                           if opponent_label in CARRIED_AGAINST else float("nan"))
+                row = [label, opponent_label] + [f"{result[k]:.3f}" for k in METRICS] + [f"{carried:.3f}"]
+                writer.writerow(row)
                 f.flush()
                 print(",".join(row), flush=True)
 

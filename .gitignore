@@ -12,8 +12,8 @@ __pycache__/
 .ipynb_checkpoints/
 
 # outputs (training runs, tensorboard, scratch)
-runs/
-logs/
+/runs/
+/logs/
 test.*
 
 # latex build

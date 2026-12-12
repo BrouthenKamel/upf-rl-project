@@ -12,6 +12,7 @@ import torch
 
 from env.engine import COLLISION_ITERATIONS, REFERENCE_DT, VELOCITY_EPS
 from env.environment import EXTRA_FEATURES, PLAYER_FEATURES, kickoff_positions
+from env.rules import BASIC_RULES
 from env.utils import get_dimensions, get_physics, get_simulation
 
 REWARDS = {"goal": 10.0, "ball_proximity": 1.0, "ball_progress": 5.0, "spacing": 0.0, "gamma": 1.0, "keeper": 0.0, "pass": 0.0, "shot": 0.0,
@@ -24,73 +25,6 @@ REWARDS = {"goal": 10.0, "ball_proximity": 1.0, "ball_progress": 5.0, "spacing":
 # team each time a field player who has not touched the ball in the team's current possession receives a pass (a
 # teammate's kick that travelled 5 m): at most one per field player and possession, which pays moving the ball among
 # all players, not ping-pong. A possession ends when the other team touches the ball, and at goals and resets.
-# Rule variants (defaults = the reference env). goal_width in m (None: reference); kick_noise: kick-angle std in rad at
-# full power, scaling with power; kick_scale: kick impulse factor; out_of_bounds: the ball leaves over touchlines and
-# goal lines instead of bouncing off walls: a throw-in, corner or goal kick for the team that did not touch it last, taken
-# from 3 m inside the line by its nearest player (moved behind the ball, facing in) while the other team is held
-# set_distance away until the restarting team touches the ball or restart_hold seconds pass; adds a set-piece
-# observation (+1 ours, -1 theirs, 0 open play) after the reference features. keeper_reach: extra contact radius (m) against the ball for slots 0 and n while
-# inside their own box ("hands": a passive block, kicking reach is unchanged)
-# ("hands"). stamina: strength s in (0, 1]; speed and acceleration scale 0.5 + 0.5 stamina, effort drains it and rest
-# restores it (rates 0.05 s and 0.025 s per second), adds an own-stamina observation as the last feature (so bots and
-# the entity net, which read the reference layout, are not compatible with it). trap: the ball loses its speed
-# relative to a player on contact (receiving needs no kick). kick_lockout: seconds after a kick during which the other
-# team cannot kick. kick_noise_exp: the kick-angle noise std is kick_noise * power ** kick_noise_exp (2: soft passes
-# stay accurate, blasts go wild). set_shift: at a set piece everyone else jogs this fraction of the way from where they
-# were to a role spot (see _set_targets); 0 leaves them in place. control: a player can hold the ball. A loose ball within
-# kick reach whose speed relative to the player is under trap_speed (keepers in their box: any speed) is trapped, not
-# during a set piece hold and not by a player who kicked in the last 0.3 s; the carrier runs at carry_speed with the ball
-# kept just in front, and releases it by kicking. Teammates cannot kick a held ball; an opponent's kick on it is a
-# tackle: it wins the ball with probability tackle (half that from behind) once the carrier has held it for
-# control_immunity s, and a failed tackle blocks the tackler's kicks for tackle_cooldown s. Adds a control observation
-# (1 mine, 0.5 a teammate's, -1 an opponent's, 0 loose) after the set-piece one. kickoff (needs out_of_bounds): kickoffs
-# are set pieces for one team, a random one at the start of a game and the conceding one after a goal: its first field
-# player stands behind the ball facing the opponent goal, a second one waits by the halfway line. keeper_claim (control):
-# per-step probability that a keeper inside its own box takes a ball an opponent carries within its reach (a smother);
-# keeper_speed: speed and acceleration factor of a keeper inside its own box (a dive), so its coverage grows with the
-# ball's flight time and long shots stop paying.
-# dive_on_shot: the keeper_speed factor applies only while a loose ball rolls on target into the keeper's goal (a
-# dive at a shot, not a sprint at a carrier).
-# dribble_gap (control): the carried ball runs ahead of its carrier by this many m more at full carry speed (in
-# proportion to speed), so tight control needs slowing down. steal (control): per-step chance that an opponent whose
-# body reaches a carried ball wins it (no tackle action needed; not in the carrier's first 0.3 s); a keeper inside its
-# box takes it outright within its hands' reach (keeper_reach).
-RULES = {"goal_width": None, "kick_noise": 0.0, "kick_scale": 1.0, "out_of_bounds": False, "set_distance": 5.0, "restart_hold": 3.0,
-         "keeper_reach": 0.0, "stamina": 0.0, "trap": False, "kick_lockout": 0.0, "features": False, "kick_noise_exp": 1.0,
-         "set_shift": 0.0, "control": False, "trap_speed": 12.0, "carry_speed": 0.8, "tackle": 0.5, "tackle_cooldown": 1.0,
-         "control_immunity": 0.5, "kickoff": False, "keeper_claim": 0.0, "keeper_speed": 1.0,
-         "dive_on_shot": False, "dribble_gap": 0.0, "steal": 0.0, "pass_assist": 0.0, "xg_shift": 0.0, "set_wait": 0.0}
-
-_V4 = {"goal_width": 11.0, "out_of_bounds": True, "keeper_reach": 1.0, "stamina": 1.0}
-PRESETS = {  # named rule sets (see docs/plan): v3/v4 3v3 rules, control: ball control, tackles and kickoffs
-    "reference": {},
-    "v3": {**_V4, "goal_width": 8.0},
-    "v4": _V4,
-    "control": {**_V4, "control": True, "kickoff": True, "kick_scale": 0.8, "kick_noise": 0.15, "kick_noise_exp": 2.0,
-                "set_shift": 0.5},
-}
-# real: control with shooting calibrated to real football (unpressured shot success by distance, scaled to the pitch;
-# docs/kb/notebook/checkpoint_2026_12_07.md) and keepers that smother carried balls
-PRESETS["real"] = {**PRESETS["control"], "goal_width": 8.0, "keeper_speed": 1.75, "keeper_claim": 0.3}
-# real2: calibrated on in-game goals per on-target shot by distance (marl.metrics shots_b / goals_b, learned teams and bots):
-# 0.26 / 0.10 / 0.03 within 12 / 12-20 / beyond 20 m (real football, scaled: about 0.3 / 0.15 / 0.03-0.05). `real` was fitted
-# to best-case unpressured shots, a max over noisy estimates: in games it converts 0.05 / 0.03 / 0.001 and nobody can finish.
-PRESETS["real2"] = {**PRESETS["control"], "goal_width": 10.0, "kick_noise": 0.25}
-# real3: real2 with realistic dribbling: the ball runs ahead of a fast carrier and whoever reaches it can take it (keepers
-# with their hands), so carrying at defenders or the keeper risks the ball and walking it into the net stops paying
-PRESETS["real3"] = {**PRESETS["real2"], "dribble_gap": 1.2, "steal": 0.5}
-# real4: real3 with finishing calibrated on a lone shooter vs a set keeper (marl.eval.scoring): thinner keeper hands,
-# less kick noise, and a keeper that dives only at shots on target (long shots fly longer, so they stay saved).
-# Central goal rate by distance 8/12/16/20/25/30 m: 0.48/0.29/0.19/0.14/0.08/0.00 (real3: 0.16/0.13/0.12/0.05/0.01/0.00)
-PRESETS["real4"] = {**PRESETS["real3"], "kick_noise": 0.2, "keeper_reach": 0.5, "keeper_speed": 1.3, "dive_on_shot": True}
-# real5: real4 for players; the bots' shot model (gameai.strong_bots._xg, fitted under real2's stronger keeper) is shifted
-# by +1.06 logits, the policy-free fit of its estimate to real4's lone-shooter goal rates (slope 1.00), so bots shoot when
-# real4 chances are there instead of at half of them
-PRESETS["real5"] = {**PRESETS["real4"], "xg_shift": 1.06}
-# real6: real5 where a set piece cannot be played for set_wait s (both teams reposition, the other one held
-# set_distance away): a quick restart no longer catches defenders half-way to their marks (in real5, 21% of the
-# best learned team's goals came from corners taken at once; marl.eval.setpieces). The wait shows in can_kick.
-PRESETS["real6"] = {**PRESETS["real5"], "set_wait": 1.5}
 
 
 def wrap(a):
@@ -108,10 +42,10 @@ class BatchedMatch:
         self.max_time, self.terminate_on_goal, self.p_random = max_game_time, terminate_on_goal, p_random
         self.cfg = {**REWARDS, **(reward_weights or {})}
         self.team_proximity = team_proximity
-        unknown = set(rules or {}) - set(RULES)
+        unknown = set(rules or {}) - set(BASIC_RULES)
         assert not unknown, f"unknown rules {unknown}"
-        self.rules = {**RULES, **(rules or {})}
-        self.act_dim = 5 + (self.rules["pass_assist"] > 0)  # [forward, lateral, turn, kick power, kick angle(, pass)]
+        self.rules = {**BASIC_RULES, **(rules or {})}  # env.rules
+        self.act_dim = 5  # forward, lateral, turn, kick power, kick angle
         assert self.rules["out_of_bounds"] or not self.rules["kickoff"], "kickoff needs out_of_bounds (set-piece holds)"
         self.L, self.W = float(self.dims.stadium_length), float(self.dims.stadium_width)
         self.goal_width = float(self.rules["goal_width"] or self.dims.goal_width)
@@ -121,9 +55,8 @@ class BatchedMatch:
         self._dive, self._claim = self.keeper_speed != 1.0, self.keeper_claim > 0
         self.diag = math.hypot(self.L, self.W)
         self.base_obs_dim = PLAYER_FEATURES * self.P + EXTRA_FEATURES
-        self.obs_dim = (self.base_obs_dim + self.rules["out_of_bounds"] + self.rules["control"] + (self.rules["stamina"] > 0)
-                        + self.rules["features"] * (2 * (self.P - 1) + 2 * (team_size - 1) + 2))
-        self.e_ball = 0.0 if self.rules["trap"] else self.phys.restitution_player_ball
+        self.obs_dim = self.base_obs_dim + self.rules["out_of_bounds"] + self.rules["control"] + (self.rules["stamina"] > 0)
+        self.e_ball = self.phys.restitution_player_ball
 
         P, t = self.P, lambda x, **k: torch.as_tensor(x, device=self.dev, **k)
         self.team = t(np.repeat([0, 1], team_size))
@@ -307,11 +240,7 @@ class BatchedMatch:
     def step(self, actions):
         """actions (B, P, act_dim) -> obs (B,P,D), reward (B,P), terminated (B,), truncated (B,), info.
         info["done"] marks finished games, already reset in obs; info["final_obs"] and info["episode"] (score,
-        passes, ...) hold their last observation and statistics (rows of unfinished games are meaningless).
-        Actions without the pass dim (bots) are padded with -1 (no pass)."""
-        if actions.shape[-1] < self.act_dim:
-            actions = torch.cat([actions, -torch.ones_like(actions[..., : self.act_dim - actions.shape[-1]])], -1)
-        actions = actions[..., : self.act_dim]
+        passes, ...) hold their last observation and statistics (rows of unfinished games are meaningless)."""
         if getattr(self, "_graph", None) is None:
             out = self._in_place(self._step, actions)
         else:
@@ -325,10 +254,7 @@ class BatchedMatch:
     def _step(self, actions):
         c = actions.to(self.dt_).clamp(-1, 1)
         ball0 = self.ball
-        power, angle = c[..., 3], c[..., 4]
-        if self.act_dim > 5:
-            power, angle = self._assist(power, angle, c[..., 5] > 0)
-        kicker = self._kick(power, angle)
+        kicker = self._kick(c[..., 3], c[..., 4])
         self._move_players(c[..., 0], c[..., 1], c[..., 2])
         self._move_ball()
         bvel_in = self.bvel
@@ -388,42 +314,10 @@ class BatchedMatch:
     def can_kick(self):
         d = self.pos - self.ball[:, None]
         ok = ((d ** 2).sum(-1) <= self.kick_dist ** 2) & (self.time[:, None] - self.last_kick >= self.phys.kick_cooldown - 0.5 * self.dt)
-        if self.rules["kick_lockout"] > 0:
-            other = torch.where(self.opponents[None], self.last_kick[:, None, :], -math.inf).max(-1).values  # (B, P)
-            ok = ok & (self.time[:, None] - other >= self.rules["kick_lockout"])
         if self.rules["set_wait"] > 0:  # the restarting team waits before it may play the set piece
             wait = (self.restart >= 0) & (self.time - self.restart_t < self.rules["set_wait"] - 0.5 * self.dt)
             ok = ok & ~(wait[:, None] & (self.team[None] == self.restart[:, None]))
         return ok
-
-    def _assist(self, power, angle, want, cone=math.radians(30), arrive=4.0):
-        """Assisted pass (rule pass_assist): a kick with the pass flag goes to the teammate whose lead point (where
-        they will be when the ball arrives) is nearest in angle to the kick's direction, within `cone`, with the power
-        that brings the ball there at about `arrive` m/s. No teammate in the cone: the kick is left as it is. Team-size
-        agnostic: the policy picks a direction, never a slot. Noise, interceptions and traps apply as for any kick."""
-        p = self.phys
-        q = p.ball_friction_factor ** (self.dt / REFERENCE_DT)
-        vmax = p.player_max_kick_impulse * self.rules["kick_scale"]
-
-        def launch(target):
-            d = (target - self.ball[:, None]).norm(dim=-1)
-            v0 = arrive + d * (1 - q) / self.dt  # geometric decay: distance = dt * (v0 - v_arrive) / (1 - q)
-            return d, v0, self.dt * torch.log(v0 / arrive) / -math.log(q)
-
-        _, _, t = launch(self.pos)
-        lead = self.pos + self.vel * t[..., None]
-        d, v0, _ = launch(lead)
-        to = torch.atan2(lead[..., 1] - self.ball[:, None, 1], lead[..., 0] - self.ball[:, None, 0])  # (B, P) ball -> mate
-        aim = self.ori + angle * p.kick_angle_range
-        err = wrap(to[:, None, :] - aim[:, :, None]).abs()  # (B, kicker, mate)
-        mate = (self.team[:, None] == self.team[None, :]) & ~torch.eye(self.P, dtype=torch.bool, device=self.dev)
-        err = torch.where(mate[None] & (d[:, None, :] > 2.0), err, math.inf)
-        best_err, best = err.min(-1)
-        ok = want & (power > 0) & (best_err < cone)
-        self.assisted = ok
-        pw = (torch.gather(v0, 1, best) / vmax).clamp(0.05, 1.0)
-        ang = wrap(torch.gather(to, 1, best) - self.ori) / p.kick_angle_range
-        return torch.where(ok, pw, power), torch.where(ok, ang, angle)
 
     def _kick(self, power, angle):
         power = power.clamp(0, 1)
@@ -887,34 +781,10 @@ class BatchedMatch:
         player, ball = [1, -1, 1, -1, 1, -1, -1], [1, -1, 1, -1]
         extras = [1, -1, 1, 1, -1, 1, -1, 1, 1, -1, 1, 1, 1]  # ego ball (3), relative ball velocity (2), 2 ego goals, kick, time
         obs = player * self.P + ball + extras + [1] * self.rules["out_of_bounds"] + [1] * self.rules["control"]
-        if self.rules["features"]:
-            obs += [1, -1] * (self.P - 1) + [1] * (2 * self.n)
         obs += [1] * (self.rules["stamina"] > 0)
         assert len(obs) == self.obs_dim
-        act = [1, -1, -1, 1, -1] + [1] * (self.act_dim - 5)  # the pass flag is mirror-invariant
+        act = [1, -1, -1, 1, -1]
         return torch.tensor(obs, dtype=self.dt_, device=self.dev), torch.tensor(act, dtype=self.dt_, device=self.dev)
-
-    def _football_features(self):
-        """(B, P, 2(P-1) + 2(n-1) + 2), frame-free so both teams see mirrored games alike: every other player in the
-        viewer's egocentric frame; per teammate, the opponents' closest approach to the passing lane and to the
-        teammate; the opponents' closest approach to the viewer's shot at goal and to the viewer (distances per 10 m)."""
-        n, pos = self.n, self.pos
-        others, mates, opps = self.order[:, 1:], self.order[:, 1:n], self.order[:, n:]
-        d = pos[:, others] - pos[:, :, None]
-        cos, sin = self.ori.cos()[..., None], self.ori.sin()[..., None]
-        ego = torch.stack([cos * d[..., 0] + sin * d[..., 1], -sin * d[..., 0] + cos * d[..., 1]], -1) / self.diag
-
-        def lane(a, b, c):  # distance of points c (..., K, 2) to segments a-b (..., 1, 2)
-            ab = b - a
-            t = (((c - a) * ab).sum(-1) / (ab ** 2).sum(-1).clamp(min=1e-9)).clamp(0, 1)
-            return (a + t[..., None] * ab - c).norm(dim=-1).min(-1).values / 10.0
-
-        me, opp = pos[:, :, None, None], pos[:, opps][:, :, None]
-        mate = pos[:, mates][:, :, :, None]
-        feats = [ego.flatten(2), lane(me, mate, opp), (mate - opp).norm(dim=-1).min(-1).values / 10.0,
-                 lane(pos[:, :, None], self.attack_goal[None, :, None], pos[:, opps])[..., None],
-                 (pos[:, :, None] - pos[:, opps]).norm(dim=-1).min(-1).values[..., None] / 10.0]
-        return torch.cat(feats, -1)
 
     def observe(self):
         """(B, P, D) observations in each player's team frame, clipped to [-1, 1]."""
@@ -956,8 +826,6 @@ class BatchedMatch:
             ours = self.team[self.owner.clamp(min=0)][:, None] == self.team[None]
             flag = torch.where(self._carrier(), 1.0, torch.where(ours, 0.5, -1.0))
             out.append(torch.where((self.owner >= 0)[:, None], flag, 0.0).to(self.dt_)[..., None])
-        if self.rules["features"]:
-            out.append(self._football_features())
         if self.rules["stamina"]:
             out.append(self.stam[..., None])
         return torch.cat(out, -1).clamp(-1, 1)

@@ -1,7 +1,7 @@
 [project]
 name = "marl-football-2d"
 version = "1.0.0"
-description = "Continuous 2D football: a GPU-batched simulator, scripted bots and league self-play for multi-agent RL"
+description = "Continuous 2D football: a GPU-batched simulator, scripted teams and league self-play for multi-agent RL"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"

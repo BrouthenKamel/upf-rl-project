@@ -1,7 +1,7 @@
 """Benchmark marl.train throughput per GPU type on Modal.
 
     modal run marl/cloud/bench.py --gpus L4,A10,L40S,H100 --minutes 6
-Prints cold start, compile time, steady SPS (from the "it" log lines) and $ per 100M steps.
+Prints cold start, compile time, steady SPS (from the "it" log lines) and $ per 100M steps, for the default recipe.
 """
 import re
 import subprocess
@@ -9,25 +9,15 @@ import time
 
 import modal
 
-RATE = {"T4": 0.54, "L4": 0.74, "A10": 0.99, "L40S": 1.99, "A100-40GB": 2.19, "A100-80GB": 2.69,
-        "RTX-PRO-6000": 3.39, "H100": 4.29, "H200": 4.99}
-RECIPE = ("--team-size 4 --rules real3 --mirror --seed 11 --proximity 1.0 --progress 0 --spacing 1.0 "
-          "--keeper-shaping 1.0 --possession-shaping 1.0 --touch-reward 0 --pass-reward 0 --shot-shaping 0 "
-          "--p-self 0.5 --pfsp hard --bots pro_possession,pro_direct,pro_counter,pro_press --p-bot 0.2 "
-          "--drills all --p-drill 0.15 --teacher lp --eval-every 20 --eval-games 128 --eval-ref pro_direct --eval-bot pro_possession")
+from marl.cloud.common import RATE, image
 
-image = (modal.Image.debian_slim(python_version="3.13").apt_install("build-essential")
-         .pip_install("torch==2.14.1", index_url="https://download.pytorch.org/whl/cu126")
-         .pip_install("numpy", "pygame", "pydantic", "gymnasium>=1.0.0", "pettingzoo>=1.24.0", "tensorboard")
-         .env({"SDL_VIDEODRIVER": "dummy", "PYTHONUNBUFFERED": "1"})
-         .add_local_dir(".", "/root/app", ignore=["runs", ".venv", ".git", "modules", "docs", "logs", "**/__pycache__"]))
 app = modal.App("marl-bench", image=image)
 
 
 @app.function(gpu="L4", cpu=8, memory=16384, timeout=1800)
 def bench(gpu: str, minutes: float, envs: int, t_sent: float):
     t0 = time.time()
-    cmd = (f"python -m marl.train --run-name bench {RECIPE} --num-envs {envs} --hours {minutes / 60} --total-steps 1e12").split()
+    cmd = f"python -m marl.train --run-name bench --num-envs {envs} --hours {minutes / 60}".split()  # the default recipe
     p = subprocess.Popen(cmd, cwd="/root/app", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     pts, tail = [], []
     for line in p.stdout:

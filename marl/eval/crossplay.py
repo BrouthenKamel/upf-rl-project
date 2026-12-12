@@ -1,43 +1,40 @@
-"""Head-to-head round robin between checkpoints in long games, with a Bradley-Terry Elo.
+"""Head-to-head round robin between teams in long games, with a Bradley-Terry Elo.
 
-    python -m marl.eval.crossplay --out runs/ablate/cross.csv a=path b=path c=path
+    python -m marl.eval.crossplay --out runs/ablate/cross.csv full=docs/logs/ablations/full/model.pt motor=docs/logs/teams/motor_500m/model.pt
+A team is label=<checkpoint .pt | scripted style | random>. Rules: standard unless --rules / rule flags say otherwise.
 """
 import argparse
 import csv
 import itertools
 
-import torch
-
-from env.batched import PRESETS
-from marl.gpu_eval import play_games, torch_team
+from marl.eval.common import add_play_args, evaluation_rules, load_labeled_teams
 from marl.eval.tournament import elo
+from marl.play import play_games
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser()
-    p.add_argument("teams", nargs="+", help="label=checkpoint")
-    p.add_argument("--rules", default="real6")
-    p.add_argument("--games", type=int, default=256)
-    p.add_argument("--game-time", type=float, default=180.0)
-    p.add_argument("--deterministic", action="store_true", help="checkpoints play their mode")
-    p.add_argument("--out", required=True)
-    a = p.parse_args(argv)
-    cks = {s.split("=")[0]: torch.load(s.split("=")[1], weights_only=False) for s in a.teams}
-    teams = {k: torch_team(c, "cuda", a.deterministic) for k, c in cks.items()}
-    rules = {**PRESETS[a.rules], "pass_assist": max(c["rules"].get("pass_assist", 0.0) for c in cks.values())}  # others pad -1
-    names, results = list(teams), []
-    with open(a.out, "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["a", "b", "score", "goals_a", "goals_b"])
-        for x, y in itertools.combinations(names, 2):
-            r = play_games(teams[x], teams[y], 4, games=a.games, game_time=a.game_time, device="cuda", seed=5,
-                           rules=rules)
-            results.append((x, y, r["score"], a.games))
-            w.writerow([x, y, f"{r['score']:.3f}", f"{r['goals_for']:.3f}", f"{r['goals_against']:.3f}"])
-            print(x, y, f"{r['score']:.3f}", flush=True)
-        for n, e in sorted(elo(names, results).items(), key=lambda t: -t[1]):
-            w.writerow(["elo", n, f"{e:.0f}", "", ""])
-            print("elo", n, f"{e:.0f}")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("teams", nargs="+", help="label=team")
+    parser.add_argument("--team-size", type=int, default=4)
+    parser.add_argument("--out", required=True)
+    add_play_args(parser)
+    args = parser.parse_args(argv)
+    teams = load_labeled_teams(args.teams, args.device, args.deterministic)
+    rules = evaluation_rules(args)
+    results = []
+    with open(args.out, "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["a", "b", "score", "goals_a", "goals_b"])
+        for label_a, label_b in itertools.combinations(teams, 2):
+            result = play_games(teams[label_a], teams[label_b], args.team_size, games=args.games, game_time=args.game_time,
+                                device=args.device, seed=5, rules=rules)
+            results.append((label_a, label_b, result["score"], args.games))
+            writer.writerow([label_a, label_b, f"{result['score']:.3f}", f"{result['goals_for']:.3f}",
+                             f"{result['goals_against']:.3f}"])
+            print(label_a, label_b, f"{result['score']:.3f}", flush=True)
+        for label, rating in sorted(elo(list(teams), results).items(), key=lambda item: -item[1]):
+            writer.writerow(["elo", label, f"{rating:.0f}", "", ""])
+            print("elo", label, f"{rating:.0f}")
 
 
 if __name__ == "__main__":

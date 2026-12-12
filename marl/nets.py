@@ -11,6 +11,7 @@ import torch
 import torch.nn as nn
 
 from env.environment import EXTRA_FEATURES, PLAYER_FEATURES
+from gameai.features import geometry_features
 from rl.common.nets import layer, tanh_mlp as mlp
 
 MAX_PLAYERS = 11
@@ -101,15 +102,20 @@ class EntityAgent(nn.Module):
         return a, d.log_prob(a).sum(-1), self.value(obs)
 
 
+def direction_heads(checkpoint: dict) -> int:
+    """Direction means of a macro-action actor: one per directed choice (move, dribble, shoot) or one shared."""
+    return 3 if checkpoint["per_choice_directions"] else 1
+
+
 def build_actor(ckpt: dict) -> nn.Module:
-    if ckpt.get("actions") == "high":
-        net = HighNet(ckpt["obs_dim"], ckpt["hidden"], ckpt["team_size"], heads=ckpt.get("heads", 1))
-    elif ckpt.get("arch") == "entity":
+    if ckpt["actions"] == "macro":
+        net = MacroNet(ckpt["obs_dim"], ckpt["hidden"], ckpt["team_size"], heads=direction_heads(ckpt))
+    elif ckpt["arch"] == "entity":
         net = EntityNet(ckpt["act_dim"], **ckpt["net"])
     else:
         net = mlp(ckpt["obs_dim"], ckpt["hidden"], ckpt["act_dim"], 0.01)
-    if ckpt.get("mirror"):
-        net = Mirror(net, ckpt["obs_dim"], ckpt.get("out_dim", ckpt["act_dim"]))
+    if ckpt["mirror"]:
+        net = Mirror(net, ckpt["obs_dim"], ckpt["out_dim"])
     net.load_state_dict(ckpt["actor"])
     return net.eval()
 
@@ -126,9 +132,9 @@ def widen(sd: dict, old: int, new: int) -> dict:
     return out
 
 
-def encoder(ckpt: dict, device="cpu", bm=None):
-    """Raw team observations (..., n, D) -> network input, as the checkpoint was trained (geo features need bm)."""
-    if ckpt.get("arch") == "entity":
+def encoder(ckpt: dict, device="cpu", match=None):
+    """Raw team observations (..., n, D) -> network input, as the checkpoint was trained (geometry features need match)."""
+    if ckpt["arch"] == "entity":
         def enc(obs):
             n = obs.shape[-2]
             return torch.cat([obs, torch.eye(n, MAX_PLAYERS, device=obs.device).expand(*obs.shape[:-1], MAX_PLAYERS)], -1)
@@ -138,24 +144,21 @@ def encoder(ckpt: dict, device="cpu", bm=None):
 
     def enc(obs):
         x = ((obs - mean) / std).clamp(-10, 10)
-        if ckpt.get("agent_ids"):
-            n = obs.shape[-2]
-            x = torch.cat([x, torch.eye(n, device=obs.device).expand(*obs.shape[:-1], n)], -1)
-        if ckpt.get("obs_features") == "geo":
-            from gameai.macro import geo_features
-            n, D = obs.shape[-2:]
-            x = torch.cat([x, geo_features(bm, obs.reshape(-1, n, D)).reshape(*obs.shape[:-1], -1)], -1)
+        n = obs.shape[-2]
+        x = torch.cat([x, torch.eye(n, device=obs.device).expand(*obs.shape[:-1], n)], -1)  # player index
+        if ckpt["geometry_features"]:
+            x = torch.cat([x, geometry_features(match, obs.reshape(-1, *obs.shape[-2:])).reshape(*obs.shape[:-1], -1)], -1)
         return x
     return enc
 
 
-# high-level actions (gameai.macro): a categorical choice of move / get ball / dribble / shoot / pass to teammate m,
+# macro-actions (gameai.controller): a categorical choice of move / get ball / dribble / shoot / pass to teammate m,
 # the pass choices scored by one pointer over the teammates' observation slices (any team size), and a Gaussian
 # (tx, ty) direction used by move and dribble only (masked out of the likelihood otherwise).
-N_FIXED = 4
+N_FIXED_CHOICES = 4
 
 
-class HighNet(nn.Module):
+class MacroNet(nn.Module):
     def __init__(self, din: int, hidden, n: int, out_std: float = 0.01, heads: int = 1):
         super().__init__()
         self.n = n
@@ -164,7 +167,7 @@ class HighNet(nn.Module):
             trunk += [layer(i, h), nn.Tanh()]
             i = h
         self.trunk = nn.Sequential(*trunk)
-        self.fixed = layer(i, N_FIXED, out_std)
+        self.fixed = layer(i, N_FIXED_CHOICES, out_std)
         self.mean = layer(i, 2 * heads, out_std)  # heads 3: a (tx, ty) mean per directed choice (move, dribble, shoot)
         self.score = nn.Sequential(layer(i + PLAYER_FEATURES, 64), nn.Tanh(), layer(64, 1, out_std))
 
@@ -175,17 +178,17 @@ class HighNet(nn.Module):
         return torch.cat([self.fixed(h), s, self.mean(h)], -1)
 
 
-def high_out_sign(n, device=None, heads=1):
-    """Mirror signs of HighNet's output: logits invariant, tx invariant, ty flips."""
-    return torch.tensor([1.0] * (N_FIXED + n - 1) + [1.0, -1.0] * heads, device=device)
+def macro_out_sign(n, device=None, heads=1):
+    """Mirror signs of MacroNet's output: logits invariant, tx invariant, ty flips."""
+    return torch.tensor([1.0] * (N_FIXED_CHOICES + n - 1) + [1.0, -1.0] * heads, device=device)
 
 
-def high_out_dim(n, heads=1):
-    return N_FIXED + n - 1 + 2 * heads
+def macro_out_dim(n, heads=1):
+    return N_FIXED_CHOICES + n - 1 + 2 * heads
 
 
-def split_heads(sd: dict, heads: int, zero_shot: bool = False) -> dict:
-    """A HighNet state dict (plain or Mirror) grown from one shared mean to `heads` (3) with the same policy: the mean is
+def split_direction_heads(sd: dict, heads: int, zero_shot: bool = False) -> dict:
+    """A MacroNet state dict (plain or Mirror) grown from one shared mean to `heads` (3) with the same policy: the mean is
     copied to move / dribble / shoot. zero_shot: the shoot mean starts at 0 (a residual shot then starts as the
     scripted one)."""
     out = {}
@@ -203,7 +206,7 @@ def split_heads(sd: dict, heads: int, zero_shot: bool = False) -> dict:
     return out
 
 
-class HighDist:
+class MacroDist:
     """Categorical choice x masked Gaussian direction. Actions are (..., 3): [choice, tx, ty]."""
     def __init__(self, out, log_std, shot=False, heads=1):
         self.logits, self.shot, self.heads = out[..., : -2 * heads].float(), shot, heads  # shot: SHOOT is directed
@@ -236,15 +239,15 @@ class HighDist:
         return (lc + directed * lt)[..., None]
 
 
-class HighAgent(nn.Module):
+class MacroAgent(nn.Module):
     def __init__(self, din, hidden, n, log_std_init, shot=False, heads=1):
         super().__init__()
         self.shot, self.heads = shot, heads
-        self.actor, self.critic = HighNet(din, hidden, n, heads=heads), mlp(din, hidden, 1, 1.0)
+        self.actor, self.critic = MacroNet(din, hidden, n, heads=heads), mlp(din, hidden, 1, 1.0)
         self.log_std = nn.Parameter(torch.full((2,), log_std_init))
 
     def value(self, obs):
         return self.critic(obs).squeeze(-1)
 
     def dist(self, obs):
-        return HighDist(self.actor(obs), self.log_std, self.shot, self.heads)
+        return MacroDist(self.actor(obs), self.log_std, self.shot, self.heads)
