@@ -1,6 +1,6 @@
 """Plot striker/keeper/ball trajectories of a trained policy on a few fixed episodes.
 
-python -m rl.analysis.trajectories --run runs/sac/final_s0 --episodes 4 --out paper/fig_traj.pdf
+python -m rl.analysis.trajectories --run runs/sac/final_s0 --episodes 4 --out docs/paper/figs/fig_traj.pdf
 """
 import argparse
 import json

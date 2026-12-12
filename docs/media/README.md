@@ -1,0 +1,55 @@
+# Media
+
+Every video is rendered with the game's own pygame viewer (`python -m env.simulation`), learned teams playing their
+most likely action under the standard rules. Red is team 0 (attacks right), blue is team 1. Goal reels keep the last
+8 s before each goal and 1.5 s after it (`--highlights 8`); event clips are cut the same way (`--events`) and labelled
+in the top-left corner.
+
+## league/: the final league's teams
+| File | Shows |
+|---|---|
+| [motor_500m_goal.gif](league/motor_500m_goal.gif) | the README's opening clip: the league winner carries the ball from the halfway line and scores against the possession team |
+| [motor_500m_vs_possession_goals.mp4](league/motor_500m_vs_possession_goals.mp4) | the league winner (motor control, 500M steps) against the strongest scripted team, a 10-minute game: 4-0 |
+| [motor_500m_vs_direct_goals.mp4](league/motor_500m_vs_direct_goals.mp4) | … against the direct team |
+| [motor_500m_vs_counter_goals.mp4](league/motor_500m_vs_counter_goals.mp4) | … against the counter team |
+| [motor_500m_vs_press_goals.mp4](league/motor_500m_vs_press_goals.mp4) | … against the press team |
+| [motor_500m_vs_macro_100m_goals.mp4](league/motor_500m_vs_macro_100m_goals.mp4) | the winner against the runner-up, the macro-action team at 100M steps |
+| [motor_500m_vs_macro_500m_goals.mp4](league/motor_500m_vs_macro_500m_goals.mp4) | the two 500M-step teams: motor control against macro-actions |
+| [macro_100m_vs_possession_goals.mp4](league/macro_100m_vs_possession_goals.mp4) | the 100M-step macro-action team against the possession team, 15 minutes: 3-1 |
+| [macro_100m_vs_staged_goals.mp4](league/macro_100m_vs_staged_goals.mp4) | the 100M-step macro-action team against the staged team, 15 minutes (the staged team wins this one 3-2, though over 256 games the macro-action team scores 0.81) |
+
+## progression/: one run learning
+| File | Shows |
+|---|---|
+| [motor_10m_100m_500m.mp4](progression/motor_10m_100m_500m.mp4) | the motor-control run at 10M, 100M and 500M steps (top to bottom), each in the same minute against the possession team |
+| [motor_10m_100m_500m.gif](progression/motor_10m_100m_500m.gif) | 12 s of the same, side by side |
+
+## game/: the rules in play (the league winner against the possession team; saves also against the direct team)
+| File | Shows |
+|---|---|
+| [saves.mp4](game/saves.mp4) | keepers reaching shots on target; inside its box a keeper dives (faster) and blocks with its hands |
+| [tackles.mp4](game/tackles.mp4) | the ball changing hands from a carrier to an opponent: tackles and steals |
+| [set_pieces.mp4](game/set_pieces.mp4) | throw-ins, corners and goal kicks: the restarting team waits 1.5 s while both teams reposition |
+
+## scripted/: the four scripted styles
+| File | Shows |
+|---|---|
+| [possession_vs_press.mp4](scripted/possession_vs_press.mp4) | 90 s: patient build-up against a high press |
+| [direct_vs_counter.mp4](scripted/direct_vs_counter.mp4) | 90 s: long balls forward against a deep block that breaks fast |
+
+## ablations/: what the components look like (100M steps each)
+| File | Shows |
+|---|---|
+| [full_vs_no_mirror_goals.mp4](ablations/full_vs_no_mirror_goals.mp4) | the full recipe against the run without mirror symmetry |
+| [goals_only_vs_possession.mp4](ablations/goals_only_vs_possession.mp4) | 3 minutes of the run trained on goals alone, against the possession team |
+| [motor_vs_macro_100m.mp4](ablations/motor_vs_macro_100m.mp4) | 3 minutes of motor control against macro-actions at 100M steps: open, end-to-end football |
+
+## history/: earlier stages of the project
+| File | Shows |
+|---|---|
+| [staged_vs_possession_10min.mp4](history/staged_vs_possession_10min.mp4) | the staged team (2.15B steps) in a full 10-minute game against the possession team, under the rules before the set-piece wait |
+| [staged_vs_itself.mp4](history/staged_vs_itself.mp4) | the staged team against itself, 3 minutes |
+| [staged_vs_direct_goals.mp4](history/staged_vs_direct_goals.mp4), [staged_vs_possession_goals.mp4](history/staged_vs_possession_goals.mp4), [staged_vs_press_goals.mp4](history/staged_vs_press_goals.mp4) | the staged team's goal reels |
+| [staged_goal.gif](history/staged_goal.gif) | a staged-team goal after a passing move against the direct team |
+| [league_3v3.mp4](history/league_3v3.mp4) | an early 3v3 league team against a scripted team: the "blob" that swarms the ball |
+| [single_agent_compare.mp4](history/single_agent_compare.mp4) | the single-agent keeper task: PPO, SAC and DDPG side by side |

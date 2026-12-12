@@ -1,0 +1,3 @@
+rules,goal_share_pct,time_share_pct
+immediate restarts,29,18
+1.5 s wait,11,15

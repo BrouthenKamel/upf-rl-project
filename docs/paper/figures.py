@@ -1,193 +1,150 @@
-"""Regenerate the paper figures from runs/ (or docs/logs if absent). Usage (from the repo root): python docs/paper/figures.py [main ablation traj defender]"""
-import glob
-import os
-import sys
+"""Figures and tables of the paper, from the data in docs/paper/data.
+
+    python docs/paper/figures.py      # writes docs/paper/figs/*.pdf and docs/paper/tables/*.tex
+"""
+import csv
+from collections import defaultdict
+from pathlib import Path
 
 import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from rl.analysis.curves import load  # noqa: E402
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figs")
-RUNS = os.environ.get("RUNS") or ("runs" if os.path.isdir("runs") else "docs/logs")  # local runs, else the published logs
-TAG = "eval/success_rate"
-C = {"PPO": "#2c6fbb", "SAC": "#c0392b", "DDPG": "#27ae60"}
-plt.rcParams.update({"font.size": 7, "axes.labelsize": 7, "legend.fontsize": 6, "xtick.labelsize": 6,
-                     "ytick.labelsize": 6, "axes.spines.top": False, "axes.spines.right": False})
+HERE = Path(__file__).parent
+DATA, FIGS, TABLES = HERE / "data", HERE / "figs", HERE / "tables"
+BLUE, ORANGE, GRAY, INK, INK2 = "#257de0", "#f47230", "#b5b5b5", "#191919", "#666666"
+RUNS = {"macro_500m": ("macro-actions", BLUE), "motor_500m": ("motor control", ORANGE)}
+LABEL = {"motor_500m": "Motor, 500M", "macro_100m": "Macro, 100M", "macro_500m": "Macro, 500M", "staged": "Staged, 2.15B",
+         "possession": "Possession$^*$", "direct": "Direct$^*$", "counter": "Counter$^*$", "press": "Press$^*$",
+         "full": "Full recipe", "full_seed2": "Full recipe, 2nd seed", "no_drills": "No drills",
+         "motor_actions": "Motor control", "no_geometry": "No geometry features",
+         "no_scripted_opponents": "No scripted opponents", "no_mirror": "No mirror symmetry",
+         "goals_only": "Goals-only reward", "decay_to_quarter": "Decay to $\\frac14$ (used)",
+         "decay_to_quarter_rerun": "Decay to $\\frac14$, rerun", "decay_to_zero": "Decay to 0", "constant": "Constant"}
+PLAIN = {k: v.replace("$^*$", "").replace("$\\frac14$", "1/4") for k, v in LABEL.items()}
+
+plt.rcParams.update({
+    "font.family": "serif", "font.serif": ["Times", "Times New Roman", "DejaVu Serif"], "font.size": 8,
+    "axes.titlesize": 8, "axes.labelsize": 8, "xtick.labelsize": 7, "ytick.labelsize": 7, "legend.fontsize": 7,
+    "axes.edgecolor": INK2, "axes.labelcolor": INK, "xtick.color": INK2, "ytick.color": INK2, "axes.linewidth": 0.6,
+    "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True, "grid.color": "#e6e6e6", "grid.linewidth": 0.5,
+    "lines.linewidth": 1.4, "legend.frameon": False, "pdf.fonttype": 42, "savefig.bbox": "tight", "savefig.pad_inches": 0.02,
+})
 
 
-MILLIONS = matplotlib.ticker.FuncFormatter(lambda x, _: f"{x / 1e6:g}")
+def rows(name):
+    with open(DATA / name) as f:
+        return list(csv.DictReader(f))
 
 
-def smooth(y, k=3):
-    if len(y) < k:
-        return y
-    pad = np.pad(y, (k // 2, k - 1 - k // 2), mode="edge")
+def smooth(y, k=9):
+    pad = np.pad(np.asarray(y, float), (k // 2, k // 2), mode="edge")
     return np.convolve(pad, np.ones(k) / k, mode="valid")
 
 
-def group(pattern, grid, k=3):
-    ys = []
-    for run in sorted(glob.glob(pattern)):
-        s, v = load(run, TAG)
-        if len(s):
-            ys.append(np.interp(grid, s, smooth(v, k), left=np.nan, right=np.nan))
-    ys = np.array(ys)
-    return np.nanmean(ys, 0), np.nanstd(ys, 0), len(ys)
-
-
-def band(ax, x, mean, std, color, label, ls="-"):
-    ax.plot(x, mean, color=color, lw=1.2, label=label, ls=ls)
-    ax.fill_between(x, np.clip(mean - std, 0, 1), np.clip(mean + std, 0, 1), color=color, alpha=0.18, lw=0)
-
-
-def main_curves():
-    fig, axes = plt.subplots(1, 2, figsize=(3.45, 1.55), gridspec_kw={"wspace": 0.35})
-    for algo, pattern, max_step in (("PPO", f"{RUNS}/ppo/final_s*", 30e6), ("SAC", f"{RUNS}/sac/final_s*", 3e6),
-                                    ("DDPG", f"{RUNS}/ddpg/final_s*", 3e6)):
-        grid = np.geomspace(5e4, max_step, 300)
-        mean, std, n = group(pattern, grid, k=5 if algo != "PPO" else 3)
-        for ax in axes:
-            band(ax, grid, mean, std, C[algo], f"{algo}")
-    axes[0].set_xscale("log")
-    axes[0].set_xlabel("environment steps (log)")
-    axes[1].set_xlim(0, 3e6)
-    axes[1].set_xlabel("environment steps (M)")
-    axes[1].xaxis.set_major_formatter(MILLIONS)
-    axes[0].set_ylabel("eval success rate")
-    for ax in axes:
-        ax.set_ylim(0, 1.02)
-        ax.axhline(0.496, color="0.4", lw=0.7, ls=":")
-        ax.grid(alpha=0.25, lw=0.4)
-    axes[0].legend(frameon=False, loc="upper left")
-    fig.savefig(f"{OUT}/fig_main.pdf", bbox_inches="tight")
-
-
-def ablations():
-    fig, axes = plt.subplots(1, 2, figsize=(3.45, 1.55), gridspec_kw={"wspace": 0.35})
+def fig_learning():
+    """(a) Score against the scripted teams at each saved checkpoint; (b, c) how each team plays during training."""
+    fig, axes = plt.subplots(1, 3, figsize=(5.5, 1.75), gridspec_kw={"wspace": 0.45})
+    curve = defaultdict(lambda: defaultdict(list))
+    for r in rows("learning_curves_500m.csv"):
+        curve[r["run"]][int(r["step"]) / 1e6].append(float(r["score"]))
     ax = axes[0]
-    grid = np.linspace(5e5, 10e6, 100)
-    for label, pattern, color, ls in (("$\\Phi(s')-\\Phi(s)$ (ours)", f"{RUNS}/ppo/abl_diff_s*", "#2c6fbb", "-"),
-                                      ("$\\gamma\\Phi(s')-\\Phi(s)$", f"{RUNS}/ppo/abl_gamma_s*", "#8e44ad", "--"),
-                                      ("sparse goal only", f"{RUNS}/ppo/abl_sparse_s*", "#7f8c8d", ":")):
-        mean, std, n = group(pattern, grid, k=1)
-        band(ax, grid, mean, std, color, f"{label} (n={n})", ls)
-    ax.set_title("(a) PPO: reward shaping", fontsize=7)
-    ax.set_xlabel("environment steps (M)")
-    ax.set_ylabel("eval success rate")
-    ax.xaxis.set_major_formatter(MILLIONS)
-
-    ax = axes[1]
-    grid = np.linspace(5e4, 1.5e6, 150)
-    variants = (("vanilla", f"{RUNS}/ddpg/p3_base", "#7f8c8d", ":"),
-                ("+3-step, LN critic", f"{RUNS}/ddpg/p3_n3_ln", "#e67e22", "--"),
-                ("+inverting grads", f"{RUNS}/ddpg/p4_ig_n3_ln", "#8e44ad", "-."),
-                ("+OU noise (final)", f"{RUNS}/ddpg/final_s*", "#27ae60", "-"))
-    for label, pattern, color, ls in variants:
-        mean, std, n = group(pattern, grid, k=5)
-        band(ax, grid, mean, std if n > 1 else 0 * std, color, label, ls)
-    ax.set_title("(b) DDPG: stabilisers (cumulative)", fontsize=7)
-    ax.set_xlabel("environment steps (M)")
-    ax.xaxis.set_major_formatter(MILLIONS)
-    for ax in axes:
-        ax.set_ylim(0, 1.32)
-        ax.set_yticks(np.linspace(0, 1, 6))
-        ax.grid(alpha=0.25, lw=0.4)
-        ax.legend(frameon=False, loc="upper left", fontsize=5.2, handlelength=1.8)
-    fig.savefig(f"{OUT}/fig_ablation.pdf", bbox_inches="tight")
+    for run, (label, color) in RUNS.items():
+        steps = sorted(curve[run])
+        ax.plot(steps, [np.mean(curve[run][s]) for s in steps], color=color, marker="o", ms=3, label=label)
+        ax.fill_between(steps, [min(curve[run][s]) for s in steps], [max(curve[run][s]) for s in steps],
+                        color=color, alpha=0.15, lw=0)
+    ax.axhline(0.5, color=INK2, lw=0.5, ls=":")
+    ax.set(xlabel="environment steps (M)", ylabel="score vs scripted teams", ylim=(0.25, 0.9), xlim=(0, 520))
+    ax.legend(loc="upper left", handlelength=1.2)
+    ax.set_title("(a) strength", loc="left")
+    diag = defaultdict(lambda: ([], []))
+    for r in rows("training_diagnostics_500m.csv"):
+        diag[(r["run"], r["metric"])][0].append(int(r["step"]) / 1e6)
+        diag[(r["run"], r["metric"])][1].append(float(r["value"]))
+    for ax, metric, title, ylabel in ((axes[1], "carries_vs_possession", "(b) carrying the ball", "carries per game"),
+                                      (axes[2], "passes_vs_possession", "(c) passing", "passes per game")):
+        for run, (_, color) in RUNS.items():
+            x, y = diag[(run, metric)]
+            ax.plot(x, smooth(y), color=color)
+        ax.set(xlabel="environment steps (M)", ylabel=ylabel, xlim=(0, 520), ylim=(0, None))
+        ax.set_title(title, loc="left")
+    fig.savefig(FIGS / "fig_learning.pdf")
 
 
-def trajectories():
-    import json
-    from rl.analysis.trajectories import draw_pitch, rollout
-    from rl.common.policy import load_policy
-    from env.tasks import make
-    runs = (("PPO", f"{RUNS}/ppo/final_s0"), ("SAC", f"{RUNS}/sac/final_s2"), ("DDPG", f"{RUNS}/ddpg/final_s1"))
-    fig, axes = plt.subplots(1, 3, figsize=(7.0, 1.6), gridspec_kw={"wspace": 0.04})
-    for ax, (algo, run) in zip(axes, runs):
-        act = load_policy(run, "model.pt" if os.path.exists(f"{run}/model.pt") else "model_best.pt")
-        env = make(act.config["env_id"], **json.loads(act.config["env_kwargs"]))
-        draw_pitch(ax, env.unwrapped.env)
-        for k, seed in enumerate((901, 902, 903)):
-            track, info = rollout(env, act, seed)
-            alpha = 1.0 if k == 0 else 0.55
-            ax.plot(*track["striker"].T, color="#c0392b", lw=0.9, alpha=alpha)
-            ax.plot(*track["ball"].T, color="#e6a700", lw=0.8, ls="--", alpha=alpha)
-            ax.plot(*track["keeper"].T, color="#2c6fbb", lw=0.9, alpha=alpha)
-            ax.scatter(*track["striker"][0], color="#c0392b", s=6, zorder=3)
-            if len(track["kicks"]):
-                ax.scatter(*np.array(track["kicks"]).T, marker="x", color="k", s=8, lw=0.6, zorder=4)
-        ax.set_title(algo, fontsize=7, pad=1)
-    axes[0].plot([], [], color="#c0392b", label="striker")
-    axes[0].plot([], [], color="#e6a700", ls="--", label="ball")
-    axes[0].plot([], [], color="#2c6fbb", label="keeper")
-    axes[0].scatter([], [], marker="x", color="k", s=8, label="kick")
-    axes[0].legend(fontsize=5.5, loc="lower left", frameon=False, ncol=4, bbox_to_anchor=(0.0, -0.2))
-    fig.savefig(f"{OUT}/fig_traj.pdf", bbox_inches="tight")
+def fig_head_to_head():
+    """Score of each row team against each column team in the final league, ordered by league position."""
+    order = [r["team"] for r in rows("final_league_table.csv")]
+    idx = {t: i for i, t in enumerate(order)}
+    m = np.full((len(order), len(order)), np.nan)
+    for r in rows("final_league_matches.csv"):
+        i, j, s = idx[r["team_a"]], idx[r["team_b"]], float(r["score"])
+        m[i, j], m[j, i] = s, 1 - s
+    cmap = LinearSegmentedColormap.from_list("diverging", [ORANGE, "#f4f4f4", BLUE])
+    cmap.set_bad("white")
+    fig, ax = plt.subplots(figsize=(2.5, 2.3))
+    ax.imshow(np.ma.masked_invalid(m), cmap=cmap, vmin=0, vmax=1, interpolation="nearest")
+    for i in range(len(order)):
+        for j in range(len(order)):
+            if i != j:
+                ax.text(j, i, f"{m[i, j]:.2f}".lstrip("0"), ha="center", va="center", fontsize=5.5,
+                        color="white" if abs(m[i, j] - 0.5) > 0.3 else INK)
+    names = [PLAIN[t] for t in order]
+    ax.set_xticks(range(len(order)), names, rotation=90, fontsize=6)
+    ax.set_yticks(range(len(order)), names, fontsize=6)
+    ax.grid(False)
+    for s in ax.spines.values():
+        s.set_visible(False)
+    ax.tick_params(length=0)
+    fig.savefig(FIGS / "fig_head_to_head.pdf")
 
 
-def defender():
-    """Striker vs keeper + defender: learning from scratch vs warm-started from the keeper-task policy."""
-    fig, axes = plt.subplots(1, 2, figsize=(3.45, 1.6), gridspec_kw={"wspace": 0.3})
-    panels = ((axes[0], "(a) SAC / DDPG", 1e6 * 2, (
-                  ("SAC scratch", [f"{RUNS}/sac/def_s0"], C["SAC"], ":", 0),
-                  ("SAC transfer", [f"{RUNS}/sac/tr_s0", f"{RUNS}/sac/tr_s1"], C["SAC"], "-", 0),
-                  ("DDPG scratch", [f"{RUNS}/ddpg/def_s0"], C["DDPG"], ":", 0),
-                  ("DDPG transfer", [f"{RUNS}/ddpg/tr_s0", f"{RUNS}/ddpg/tr_s1"], C["DDPG"], "-", 0))),
-              (axes[1], "(b) PPO", 25e6, (
-                  ("PPO scratch", [f"{RUNS}/ppo/def_s0", f"{RUNS}/ppo/def_s0_cont"], C["PPO"], ":", 15e6),
-                  ("PPO transfer", [f"{RUNS}/ppo/tr_s0"], C["PPO"], "-", 0))))
-    for ax, title, max_step, curves in panels:
-        for label, runs, color, ls, offset in curves:
-            xs, ys = [], []
-            for k, run in enumerate(runs):
-                if not os.path.exists(f"{run}/progress.csv"):
-                    continue
-                st, v = load(run, TAG)
-                xs.append(st + (offset if k else 0))  # second run of "scratch" PPO continues the first
-                ys.append(smooth(v, 3))
-            if not xs:
-                continue
-            if offset:  # concatenated continuation
-                ax.plot(np.concatenate(xs), np.concatenate(ys), color=color, ls=ls, lw=1.1, label=label)
-            else:
-                grid = np.linspace(5e4, max_step, 200)
-                mean, std, _ = group_runs(runs, grid)
-                band(ax, grid, mean, std, color, f"{label} (n={len(xs)})", ls)
-        ax.axhline(0.283, color="0.4", lw=0.7, ls="--")
-        ax.set_title(title, fontsize=7)
-        ax.set_xlabel("environment steps (M)")
-        ax.xaxis.set_major_formatter(MILLIONS)
-        ax.set_ylim(0, 1.0)
-        ax.grid(alpha=0.25, lw=0.4)
-        ax.legend(frameon=False, loc="upper left", fontsize=4.8, handlelength=1.8)
-    axes[0].set_ylabel("eval success rate")
-    fig.savefig(f"{OUT}/fig_defender.pdf", bbox_inches="tight")
-    fig.savefig(f"{OUT}/fig_defender.png", bbox_inches="tight", dpi=200)
+def fig_evaluation():
+    """(a) The same matchup scored at different game lengths; (b) goals after own set pieces before and after a rule fix."""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(2.75, 1.55), gridspec_kw={"wspace": 0.6})
+    g = defaultdict(dict)
+    for r in rows("game_length.csv"):
+        g[r["play"]][int(r["minutes"])] = r
+    minutes = sorted(g["mode"])
+    a.plot(minutes, [float(g["mode"][t]["score"]) for t in minutes], color=BLUE, marker="o", ms=3, label="score")
+    a.plot(minutes, [float(g["mode"][t]["draw"]) for t in minutes], color=GRAY, marker="^", ms=3, label="draws")
+    a.axhline(0.5, color=INK2, lw=0.5, ls=":")
+    a.set(xlabel="game length (min)", xticks=minutes, ylim=(0, 0.9))
+    a.legend(loc="upper right", handlelength=1.2)
+    a.set_title("(a) game length", loc="left")
+    s = rows("set_piece_goals.csv")
+    x = np.arange(len(s))
+    b.bar(x - 0.18, [float(r["goal_share_pct"]) for r in s], width=0.34, color=BLUE, label="goals")
+    b.bar(x + 0.18, [float(r["time_share_pct"]) for r in s], width=0.34, color=GRAY, label="time")
+    b.set_xticks(x, ["instant\nrestart", "1.5 s\nwait"])
+    b.set(ylabel="% after own set piece", ylim=(0, 40))
+    b.legend(loc="upper right", handlelength=1.0)
+    b.set_title("(b) a loophole", loc="left")
+    b.grid(axis="x", visible=False)
+    fig.savefig(FIGS / "fig_evaluation.pdf")
 
 
-def group_runs(runs, grid, k=3):
-    ys = []
-    for run in runs:
-        if os.path.exists(f"{run}/progress.csv"):
-            s, v = load(run, TAG)
-            ys.append(np.interp(grid, s, smooth(v, k), left=np.nan, right=np.nan))
-    ys = np.array(ys)
-    return np.nanmean(ys, 0), np.nanstd(ys, 0), len(ys)
+def league_tex(name, bold=1):
+    """A football league table in LaTeX: position, team, played, won, drawn, lost, goals, goal difference, points."""
+    lines = [r"\begin{tabular}{rlrrrrrrrr}", r"\toprule",
+             r" & Team & P & W & D & L & GF & GA & GD & Pts \\", r"\midrule"]
+    for r in rows(f"{name}_table.csv"):
+        cells = [r["pos"], LABEL[r["team"]], r["P"], r["W"], r["D"], r["L"], r["GF"], r["GA"], f"{int(r['GD']):+d}", r["Pts"]]
+        if int(r["pos"]) <= bold:
+            cells = [f"\\textbf{{{c}}}" for c in cells]
+        lines.append(" & ".join(cells) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    (TABLES / f"{name}.tex").write_text("\n".join(lines) + "\n")
 
 
 if __name__ == "__main__":
-    os.makedirs(OUT, exist_ok=True)
-    which = sys.argv[1:] or ["main", "ablation", "traj"]
-    if "main" in which:
-        main_curves()
-    if "ablation" in which:
-        ablations()
-    if "traj" in which:
-        trajectories()
-    if "defender" in which:
-        defender()
-    print("figures written to", OUT)
+    FIGS.mkdir(exist_ok=True)
+    TABLES.mkdir(exist_ok=True)
+    fig_learning()
+    fig_head_to_head()
+    fig_evaluation()
+    for league in ("final_league", "ablation_league", "annealing_league"):
+        league_tex(league)
