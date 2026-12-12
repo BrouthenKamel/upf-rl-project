@@ -35,6 +35,8 @@ class Style:
     run_ahead: float = 3.0  # the runner stands this far beyond the last defender
     square: float = 1.5  # pass instead of shooting when a teammate's chance is this much better (0: never)
     near_pass: float = 0.0  # extra value for passing when an opponent is close
+    centre: float = 0.2  # value of central positions near the goal
+    threat: float = 1.0  # weight of the chance to score from a position in its value
 
 
 def _cdf(z):
@@ -61,30 +63,41 @@ class _Scene:
         self.restart, self.flag, self.can = row[:, base], obs[..., base + 1], obs[..., base - 2] > 0.5
 
 
-def _xg(bm, S, pts, power=0.85):
+# logistic xG over [log p_in, keeper's distance from the shot line (<= 6 m), shot length / 10 m, blocker distance from
+# the line (<= 4 m), nearest opponent (<= 6 m), keeper off its line (<= 10 m), |offset from the centre line| / 10 m],
+# fitted to 32k pro-bot shots under real2 (goal rate by distance band within 0.01 of the observed one)
+XG_W = (-3.468, 0.189, 1.075, -2.427, 0.5, -0.091, 0.113, -0.68)
+
+
+def _xg(bm, S, pts, power=0.85, calibrated=True):
     """Chance of scoring with a shot from pts (N, m, 2) and the point to aim at (N, m, 2): the goal-mouth point where
-    kick noise, the keeper's reach and outfield blockers leave the best chance."""
-    gw, f = bm.goal_width, bm.phys
-    ty = bm.W / 2 + _const(pts, -0.3, 0.0, 0.3) * gw
-    tgt = _xy(_const(pts, bm.L), ty)  # (3, 2)
+    kick noise, the keeper and outfield blockers leave the best chance. calibrated: shifted by the rules' xg_shift."""
+    ty = bm.W / 2 + _const(pts, -0.4, -0.2, 0.0, 0.2, 0.4) * bm.goal_width
+    tgt = _xy(_const(pts, bm.L), ty)  # (5, 2)
     a, b = pts[:, :, None], tgt
     d = (b - a).norm(dim=-1).clamp(min=1.0)
     sig = d * (bm.rules["kick_noise"] * power ** bm.rules["kick_noise_exp"] + 0.02)
     p_in = _cdf((bm.goal_hi - ty) / sig) - _cdf((bm.goal_lo - ty) / sig)
-    shot_speed = power * f.player_max_kick_impulse * bm.rules["kick_scale"]
-    reach = 1.5 + 0.8 * f.player_max_speed * bm.keeper_speed * d / shot_speed
-    save = torch.sigmoid((reach - _seg_dist(a, b, S.opp[:, None, None, 0])) * 2.0)
-    block = torch.sigmoid((1.2 - _seg_dist(a[..., None, :], b[..., None, :], S.opp[:, None, None, 1:]).amin(-1)) * 3.0)
-    chance = p_in * (1 - save) * (1 - block)
+    keep = _seg_dist(a, b, S.opp[:, None, None, 0]).clamp(max=6.0)
+    blk = _seg_dist(a[..., None, :], b[..., None, :], S.opp[:, None, None, 1:]).amin(-1).clamp(max=4.0)
+    near = (S.opp[:, None] - pts[:, :, None]).norm(dim=-1).amin(-1, keepdim=True).clamp(max=6.0)
+    off_line = (bm.L - S.opp[:, 0, 0]).clamp(max=10.0)[:, None, None]
+    wide = (pts[..., 1:2] - bm.W / 2).abs() / 10.0
+    w = XG_W
+    shift = bm.rules.get("xg_shift", 0.0) if calibrated else 0.0
+    chance = torch.sigmoid(shift + w[0] + w[1] * p_in.clamp(min=1e-4).log() + w[2] * keep + w[3] * d / 10.0 + w[4] * blk
+                           + w[5] * near + w[6] * off_line + w[7] * wide)
     best = chance.argmax(-1)
     return chance.max(-1).values, tgt[best]
 
 
-def _value(bm, S, st, pts):
+def _value(bm, S, st, pts, with_xg=False):
     """Worth of holding the ball at pts (N, m, 2): ground gained, centrality near goal, and the chance to score."""
     x = pts[..., 0] / bm.L
     centre = 1 - (pts[..., 1] - bm.W / 2).abs() / (bm.W / 2)
-    return st.prog * x + 0.2 * centre * x * x + _xg(bm, S, pts)[0]
+    xg = _xg(bm, S, pts)[0]
+    v = st.prog * x + st.centre * centre * x * x + st.threat * xg
+    return (v, xg) if with_xg else v
 
 
 def _passes(bm, S):
@@ -127,7 +140,7 @@ def _decide(bm, S, st, can_dribble):
     xg, shot_aim = _xg(bm, S, pos)
 
     chance, e, power, room, valid = _passes(bm, S)
-    v_e = _value(bm, S, st, e.reshape(N, -1, 2)).reshape(N, n, n)
+    v_e, xg_e = (t.reshape(N, n, n) for t in _value(bm, S, st, e.reshape(N, -1, 2), with_xg=True))
     cross = (e[..., 1] - pos[..., None, 1]).abs() / W
     s_pass = chance * (v_e + 0.25 * room.clamp(max=8.0) / 8.0 + st.switch * cross) - (1 - chance) * loss[..., None]
     s_pass = s_pass + st.near_pass * torch.sigmoid((4.0 - near) * 1.5)[..., None] * chance
@@ -163,7 +176,7 @@ def _decide(bm, S, st, can_dribble):
     pw = torch.gather(powers, 2, pick[..., None])[..., 0]
     release = pick < n + 1
 
-    best_pass = (chance * v_e).masked_fill(~valid, 0.0).amax(-1)  # a teammate's chance beats ours: square it
+    best_pass = (chance * xg_e).masked_fill(~valid, 0.0).amax(-1)  # a teammate's chance beats ours: square it
     thr = st.shoot * (1 - 0.4 * torch.sigmoid((4.0 - near) * 1.5))
     shoot = (xg >= thr) & ~(xg * st.square < best_pass * (st.square > 0))
     return release | shoot, torch.where(shoot[..., None], shot_aim, aim), torch.where(shoot, 0.85, pw), run
@@ -327,15 +340,18 @@ def _team(bm, st):
 
 
 STYLES = {
-    "pro_possession": Style(shoot=0.25, prog=0.6, safety=1.6, switch=0.15, fear=0.8, line=(0.25, 0.45), press_dist=1.0,
+    "pro_possession": Style(shoot=0.06, prog=0.6, safety=1.6, switch=0.15, fear=0.8, line=(0.25, 0.45), press_dist=1.0,
                             depth=(-0.12, 0.15), square=1.5, near_pass=0.3),
-    "pro_direct": Style(shoot=0.12, prog=1.8, safety=0.7, fear=0.4, line=(0.3, 0.5), press_dist=0.5, outlet=1,
+    "pro_direct": Style(shoot=0.025, prog=1.8, safety=0.7, fear=0.4, line=(0.3, 0.5), press_dist=0.5, outlet=1,
                         depth=(-0.05, 0.3), run_ahead=4.0, square=0.0),
-    "pro_counter": Style(shoot=0.15, prog=1.5, safety=1.0, fear=0.5, line=(0.08, 0.3), press_dist=3.0, mark_dist=1.5,
+    "pro_counter": Style(shoot=0.03, prog=1.5, safety=1.0, fear=0.5, line=(0.08, 0.3), press_dist=3.0, mark_dist=1.5,
                          outlet=1, depth=(-0.1, 0.25), square=0.0),
-    "pro_press": Style(shoot=0.12, prog=1.4, safety=0.8, fear=0.4, line=(0.35, 0.6), press_dist=0.0, lane_cover=8.0,
+    "pro_press": Style(shoot=0.03, prog=1.4, safety=0.8, fear=0.4, line=(0.35, 0.6), press_dist=0.0, lane_cover=8.0,
                        depth=(-0.05, 0.25), square=0.0),
 }
+# pro_shooter: pro_possession's build-up, but it shoots at a 2% chance and never squares a shot to a better-placed mate,
+# so a learning team's keeper and defence face real shots (pro_possession rarely shoots)
+STYLES["pro_shooter"] = Style(**{**STYLES["pro_possession"].__dict__, "shoot": 0.02, "square": 0.0})
 
 
 def strong_team(bm, name="pro_possession", **knobs):
@@ -344,6 +360,10 @@ def strong_team(bm, name="pro_possession", **knobs):
 
 def pro_possession_team(bm, **k):
     return strong_team(bm, "pro_possession", **k)
+
+
+def pro_shooter_team(bm, **k):
+    return strong_team(bm, "pro_shooter", **k)
 
 
 def pro_direct_team(bm, **k):

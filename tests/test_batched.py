@@ -3,8 +3,7 @@ import pytest
 import torch
 
 from env.batched import BatchedMatch
-from gameai.batched_bots import BOTS
-from gameai.scripted_team import make_scripted_team
+from drivers import rusher as rusher_team
 from marl.match import make_match_env
 
 
@@ -47,7 +46,7 @@ def test_batched_steps_match_reference(n):
     bm = BatchedMatch(n, k, dtype=torch.float64, max_game_time=steps * 0.1, terminate_on_goal=False, p_random=0.0)
     t = lambda x: torch.as_tensor(x, dtype=torch.float64)
     bm.set_state(torch.arange(k), t(pos), t(ori), t(ball), t(bvel))
-    scripted = make_scripted_team(refs[0])
+    driver = rusher_team(bm)
     rng = np.random.default_rng(0)
     names = refs[0].possible_agents
     obs_r = np.stack([np.stack(list(e._observations(names).values())) for e in refs])
@@ -55,9 +54,7 @@ def test_batched_steps_match_reference(n):
     goals = touches = 0
     for s in range(steps):
         acts = rng.uniform(-1, 1, (k, 2 * n, 5))
-        for g, e in enumerate(refs):  # team 0 scripted, so goals and restarts happen
-            a0 = scripted({nm: o for nm, o in zip(names[:n], obs_r[g, :n])})
-            acts[g, :n] = np.stack([a0[nm] for nm in names[:n]])
+        acts[:, n - 1] = driver(t(obs_r[:, :n])).numpy()[:, n - 1]  # one player rushes the goal, so goals and restarts happen
         _sync(bm, refs)
         out = [e.step(dict(zip(names, a))) for e, a in zip(refs, acts)]
         obs_b, rew_b, term_b, trunc_b, info = bm.step(t(acts))
@@ -111,7 +108,7 @@ def test_shaping_telescopes_across_goals():
     bm = BatchedMatch(3, 64, "cpu", dtype=torch.float64, max_game_time=60.0, terminate_on_goal=False, p_random=0.0)
     obs = bm.reset()
     start, total = bm.potential.sum(1).clone(), torch.zeros(64, 6, dtype=torch.float64)
-    rusher = BOTS["rusher"](bm)
+    rusher = rusher_team(bm)
     for _ in range(400):  # within one game: no auto-reset
         act = torch.cat([rusher(obs[:, :3]), rusher(obs[:, 3:])], 1)
         obs, r, *_ = bm.step((act + 0.1 * torch.randn_like(act)).clamp(-1, 1))

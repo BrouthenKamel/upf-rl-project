@@ -1,35 +1,24 @@
-# Project Setup
+# Setup
 
-Follow these steps to set up your development environment:
+Python 3.10+ and [uv](https://docs.astral.sh/uv/) (or plain `pip`).
 
-## 1. Create a Virtual Environment
-Run the following command to create a virtual environment:
-
-```sh
+```bash
 uv venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+uv pip install -e ".[dev]"         # the package, plus pytest
 ```
 
-## 2. Activate the Virtual Environment
-- **Windows:**
-  ```sh
-  .venv\Scripts\activate
-  ```
-- **Mac/Linux:**
-  ```sh
-  source .venv/bin/activate
-  ```
+For GPU training install a CUDA build of PyTorch (the batched simulator and the league trainer need CUDA for speed; everything also runs on the CPU, slowly):
 
-## 3. Install Dependencies
-Run the following command to install all required dependencies:
-
-```sh
-uv pip install -e .
+```bash
+uv pip install "torch>=2.4" --index-url https://download.pytorch.org/whl/cu126
 ```
 
-If you want to use your own GPU for training, install Torch with CUDA support
+Optional extras: `.[cloud]` installs [Modal](https://modal.com) for the cloud launcher in `marl/cloud/`. Rendering videos needs `ffmpeg` on the PATH.
 
-```sh
-uv pip install torch --index-url https://download.pytorch.org/whl/cu121
+Check the install:
+
+```bash
+python -m pytest tests/ -q
+python -m env.simulation --red pro_possession --blue pro_press --rules real6   # opens a window
 ```
-
-Your environment is now set up and ready for development!

@@ -6,6 +6,8 @@ import numpy as np
 import torch
 import torch.nn as nn
 
+from rl.common.nets import Agent
+
 from rl.common.envs import make_env
 from rl.common.transfer import load_padded
 from rl.common.evaluate import evaluate
@@ -62,41 +64,6 @@ class RunningMeanStd:
 
     def state(self):
         return {"mean": self.mean, "var": self.var, "count": self.count}
-
-
-def layer(i, o, std=np.sqrt(2)):
-    l = nn.Linear(i, o)
-    nn.init.orthogonal_(l.weight, std)
-    nn.init.zeros_(l.bias)
-    return l
-
-
-def mlp(i, hidden, o, out_std):
-    layers = []
-    for h in hidden:
-        layers += [layer(i, h), nn.Tanh()]
-        i = h
-    return nn.Sequential(*layers, layer(i, o, out_std))
-
-
-class Agent(nn.Module):
-    def __init__(self, obs_dim, act_dim, hidden, log_std_init):
-        super().__init__()
-        self.actor = mlp(obs_dim, hidden, act_dim, 0.01)
-        self.critic = mlp(obs_dim, hidden, 1, 1.0)
-        self.log_std = nn.Parameter(torch.full((act_dim,), log_std_init))
-
-    def value(self, obs):
-        return self.critic(obs).squeeze(-1)
-
-    def dist(self, obs):
-        mean = self.actor(obs)
-        return torch.distributions.Normal(mean, self.log_std.clamp(-5, 1).exp().expand_as(mean))
-
-    def act(self, obs):
-        d = self.dist(obs)
-        a = d.sample()
-        return a, d.log_prob(a).sum(-1), self.value(obs)
 
 
 def main():

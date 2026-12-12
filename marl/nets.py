@@ -3,7 +3,6 @@
 mlp:     flat observation, normalised by running statistics, plus a one-hot player index (fixed team size).
 mirror:  any net made exactly left-right symmetric: f(x) = (g(x) + S g(Mx)) / 2, M and S the sign flips of the
          pitch mirror on the (normalised) input and the output.
-grid:    the mlp plus a small CNN over the pitch rasterised (team frame) into teammate, opponent, self and ball cells.
 entity:  tokens for self, each teammate, each opponent and the ball, a transformer layer over them, then pooled
          per group. The same weights play any team size; the player index is a learned embedding (up to MAX_PLAYERS).
 """
@@ -12,7 +11,7 @@ import torch
 import torch.nn as nn
 
 from env.environment import EXTRA_FEATURES, PLAYER_FEATURES
-from rl.ppo.train import layer, mlp
+from rl.common.nets import layer, tanh_mlp as mlp
 
 MAX_PLAYERS = 11
 
@@ -47,37 +46,6 @@ class Mirror(nn.Module):
         return 0.5 * (self.net(x) + self.out_sign * self.net(self.in_sign * x + self.in_shift))
 
 
-class GridNet(nn.Module):
-    """The mlp on the flat input, plus a CNN over a GH x GW raster of the players and the ball (team frame, read from
-    the first 2n player blocks and the ball of the observation) with coordinate channels."""
-    GH, GW = 10, 16
-
-    def __init__(self, din: int, team_size: int, hidden, out_dim: int, out_std: float):
-        super().__init__()
-        self.n = team_size
-        self.conv = nn.Sequential(nn.Conv2d(6, 16, 3, padding=1), nn.ReLU(), nn.Conv2d(16, 32, 3, stride=2, padding=1), nn.ReLU(),
-                                  nn.Flatten(), layer(32 * (self.GH // 2) * (self.GW // 2), 128), nn.Tanh())
-        self.trunk = mlp(din + 128, hidden, out_dim, out_std)
-        ys, xs = torch.meshgrid(torch.linspace(-1, 1, self.GH), torch.linspace(-1, 1, self.GW), indexing="ij")
-        self.register_buffer("coords", torch.stack([xs, ys]))
-        self.register_buffer("raw_mean", torch.zeros(din))
-        self.register_buffer("raw_std", torch.ones(din))  # undo the input normalisation to read positions
-
-    def forward(self, x):
-        lead, n, F = x.shape[:-1], self.n, PLAYER_FEATURES
-        flat = x.reshape(-1, x.shape[-1])
-        raw = flat * self.raw_std + self.raw_mean
-        pts = torch.cat([raw[:, : 2 * n * F].reshape(-1, 2 * n, F)[..., :2], raw[:, None, 2 * n * F : 2 * n * F + 2]], 1)
-        cx = ((pts[..., 0] + 1) / 2 * self.GW).long().clamp(0, self.GW - 1)
-        cy = ((pts[..., 1] + 1) / 2 * self.GH).long().clamp(0, self.GH - 1)
-        kind = torch.tensor([0] + [1] * (n - 1) + [2] * n + [3], device=x.device)  # self, mates, opponents, ball
-        img = torch.zeros(len(flat), 4, self.GH * self.GW, device=x.device, dtype=flat.dtype)
-        img.view(len(flat), -1).index_put_((torch.arange(len(flat), device=x.device)[:, None], kind * self.GH * self.GW + cy * self.GW + cx),
-                                           torch.ones_like(cx, dtype=flat.dtype), accumulate=True)
-        img = torch.cat([img.view(-1, 4, self.GH, self.GW), self.coords.expand(len(flat), -1, -1, -1)], 1)
-        return self.trunk(torch.cat([flat, self.conv(img)], -1)).reshape(*lead, -1)
-
-
 class EntityNet(nn.Module):
     def __init__(self, out_dim: int, width: int = 64, heads: int = 4, layers: int = 1, out_std: float = 0.01,
                  extra_dim: int = EXTRA_FEATURES - 4):
@@ -103,7 +71,7 @@ class EntityNet(nn.Module):
         extras = obs[:, 2 * n * PLAYER_FEATURES + 4 :]
         tokens = torch.cat([players, torch.cat([ball, torch.zeros_like(ball[:, :3])], -1)[:, None]], 1)
         rel = tokens[..., :2] - players[:, :1, :2]
-        kind = torch.tensor([0] + [1] * (n - 1) + [2] * n + [3], device=x.device)
+        kind = torch.cat([x.new_zeros(1), x.new_ones(n - 1), x.new_full((n,), 2), x.new_full((1,), 3)]).long()  # graph-safe
         onehot = nn.functional.one_hot(kind, 4).to(x.dtype).expand(len(x), -1, -1)
         h = self.embed(torch.cat([tokens, rel, rel.norm(dim=-1, keepdim=True), onehot], -1))
         h = torch.cat([h[:, :1] + self.index(slot)[:, None], h[:, 1:]], 1)
@@ -134,20 +102,32 @@ class EntityAgent(nn.Module):
 
 
 def build_actor(ckpt: dict) -> nn.Module:
-    if ckpt.get("arch") == "entity":
+    if ckpt.get("actions") == "high":
+        net = HighNet(ckpt["obs_dim"], ckpt["hidden"], ckpt["team_size"], heads=ckpt.get("heads", 1))
+    elif ckpt.get("arch") == "entity":
         net = EntityNet(ckpt["act_dim"], **ckpt["net"])
-    elif ckpt.get("arch") == "grid":
-        net = GridNet(ckpt["obs_dim"], ckpt["team_size"], ckpt["hidden"], ckpt["act_dim"], 0.01)
     else:
         net = mlp(ckpt["obs_dim"], ckpt["hidden"], ckpt["act_dim"], 0.01)
     if ckpt.get("mirror"):
-        net = Mirror(net, ckpt["obs_dim"], ckpt["act_dim"])
+        net = Mirror(net, ckpt["obs_dim"], ckpt.get("out_dim", ckpt["act_dim"]))
     net.load_state_dict(ckpt["actor"])
     return net.eval()
 
 
-def encoder(ckpt: dict, device="cpu"):
-    """Raw team observations (..., n, D) -> network input, as the checkpoint was trained."""
+def widen(sd: dict, old: int, new: int) -> dict:
+    """A state dict with its input grown from old to new features: zero weight columns for them, mirror sign +1."""
+    out = {}
+    for k, v in sd.items():
+        if v.dim() == 2 and v.shape[1] == old:
+            v = torch.cat([v, v.new_zeros(v.shape[0], new - old)], 1)
+        elif k.endswith(("in_sign", "in_shift")) and v.shape == (old,):
+            v = torch.cat([v, (v.new_ones if k.endswith("in_sign") else v.new_zeros)(new - old)])
+        out[k] = v
+    return out
+
+
+def encoder(ckpt: dict, device="cpu", bm=None):
+    """Raw team observations (..., n, D) -> network input, as the checkpoint was trained (geo features need bm)."""
     if ckpt.get("arch") == "entity":
         def enc(obs):
             n = obs.shape[-2]
@@ -161,39 +141,110 @@ def encoder(ckpt: dict, device="cpu"):
         if ckpt.get("agent_ids"):
             n = obs.shape[-2]
             x = torch.cat([x, torch.eye(n, device=obs.device).expand(*obs.shape[:-1], n)], -1)
+        if ckpt.get("obs_features") == "geo":
+            from gameai.macro import geo_features
+            n, D = obs.shape[-2:]
+            x = torch.cat([x, geo_features(bm, obs.reshape(-1, n, D)).reshape(*obs.shape[:-1], -1)], -1)
         return x
     return enc
 
 
-# hybrid kick: the actor outputs [forward, lateral, turn, kick logit, kick power, kick angle]; the kick is a Bernoulli
-# decision (a parameterized action, Hausknecht & Stone 2016), power and angle Gaussians that only matter when it kicks.
-# Kick terms are masked out of the likelihood when the player cannot kick (Huang & Ontanon 2020): an action component
-# without effect adds only zero-mean noise to the policy gradient.
-HYBRID_DIM = 6
+# high-level actions (gameai.macro): a categorical choice of move / get ball / dribble / shoot / pass to teammate m,
+# the pass choices scored by one pointer over the teammates' observation slices (any team size), and a Gaussian
+# (tx, ty) direction used by move and dribble only (masked out of the likelihood otherwise).
+N_FIXED = 4
 
 
-def hybrid_out_sign(flip_act):
-    """Mirror output signs of the hybrid head from the env action's (5,): logit and power are invariant."""
-    one = flip_act[:1] * 0 + 1
-    return torch.cat([flip_act[:3], one, one, flip_act[4:5]])
+class HighNet(nn.Module):
+    def __init__(self, din: int, hidden, n: int, out_std: float = 0.01, heads: int = 1):
+        super().__init__()
+        self.n = n
+        trunk, i = [], din
+        for h in hidden:
+            trunk += [layer(i, h), nn.Tanh()]
+            i = h
+        self.trunk = nn.Sequential(*trunk)
+        self.fixed = layer(i, N_FIXED, out_std)
+        self.mean = layer(i, 2 * heads, out_std)  # heads 3: a (tx, ty) mean per directed choice (move, dribble, shoot)
+        self.score = nn.Sequential(layer(i + PLAYER_FEATURES, 64), nn.Tanh(), layer(64, 1, out_std))
+
+    def forward(self, x):
+        h = self.trunk(x)
+        mates = x[..., PLAYER_FEATURES : self.n * PLAYER_FEATURES].unflatten(-1, (self.n - 1, PLAYER_FEATURES))
+        s = self.score(torch.cat([h.unsqueeze(-2).expand(*h.shape[:-1], self.n - 1, h.shape[-1]), mates], -1)).squeeze(-1)
+        return torch.cat([self.fixed(h), s, self.mean(h)], -1)
 
 
-def hybrid_sample(dist):
-    """(..., 6) sample: Gaussian move and kick parameters, Bernoulli(sigmoid(logit)) kick decision in slot 3."""
-    a = dist.sample()
-    k = torch.bernoulli(torch.sigmoid(dist.mean[..., 3]))
-    return torch.cat([a[..., :3], k[..., None], a[..., 4:]], -1)
+def high_out_sign(n, device=None, heads=1):
+    """Mirror signs of HighNet's output: logits invariant, tx invariant, ty flips."""
+    return torch.tensor([1.0] * (N_FIXED + n - 1) + [1.0, -1.0] * heads, device=device)
 
 
-def hybrid_log_prob(dist, act, mask):
-    """log pi(act): move terms always; kick decision where mask (the player can kick), power and angle where it kicked."""
-    lp = dist.log_prob(act)
-    logit, k = dist.mean[..., 3], act[..., 3]
-    lk = k * nn.functional.logsigmoid(logit) + (1 - k) * nn.functional.logsigmoid(-logit)
-    return lp[..., :3].sum(-1) + mask * (lk + k * (lp[..., 4] + lp[..., 5]))
+def high_out_dim(n, heads=1):
+    return N_FIXED + n - 1 + 2 * heads
 
 
-def hybrid_to_env(act):
-    """(..., 6) -> env action (..., 5): power where it kicks (at least a touch), -1 (no kick) otherwise."""
-    power = torch.where(act[..., 3] > 0.5, act[..., 4].clamp(0.05, 1.0), -1.0)
-    return torch.cat([act[..., :3], power[..., None], act[..., 5:6]], -1).clamp(-1, 1)
+def split_heads(sd: dict, heads: int, zero_shot: bool = False) -> dict:
+    """A HighNet state dict (plain or Mirror) grown from one shared mean to `heads` (3) with the same policy: the mean is
+    copied to move / dribble / shoot. zero_shot: the shoot mean starts at 0 (a residual shot then starts as the
+    scripted one)."""
+    out = {}
+    for k, v in sd.items():
+        if k.endswith(("mean.weight", "mean.bias")):
+            h0 = v.shape[0] // 2
+            if h0 == 1:
+                v = v.repeat(heads, *[1] * (v.dim() - 1))
+                if zero_shot:
+                    v[4:6] = 0.0
+        elif k.endswith("out_sign"):  # logits, then a (1, -1) pair per head
+            extra = heads - next(m.shape[0] // 2 for j, m in sd.items() if j.endswith("mean.bias"))
+            v = torch.cat([v, v[-2:].repeat(extra)]) if extra > 0 else v
+        out[k] = v
+    return out
+
+
+class HighDist:
+    """Categorical choice x masked Gaussian direction. Actions are (..., 3): [choice, tx, ty]."""
+    def __init__(self, out, log_std, shot=False, heads=1):
+        self.logits, self.shot, self.heads = out[..., : -2 * heads].float(), shot, heads  # shot: SHOOT is directed
+        self.mus = out[..., -2 * heads :].float().unflatten(-1, (heads, 2))
+        self.std = log_std.clamp(-5, 1).exp().expand_as(self.mus[..., 0, :])
+
+    def _mu(self, c):
+        """The direction mean of choice c: one shared mean, or move / dribble / shoot each its own."""
+        if self.heads == 1:
+            return self.mus[..., 0, :]
+        h = torch.where(c == 2, 1, torch.where(c == 3, 2, 0))
+        return self.mus.gather(-2, h[..., None, None].expand(*h.shape, 1, 2))[..., 0, :]
+
+    def sample(self):
+        g = -torch.log(-torch.log(torch.rand_like(self.logits).clamp(1e-9, 1 - 1e-9)))  # Gumbel-max: graph-safe
+        c = (self.logits + g).argmax(-1)
+        mu = self._mu(c)
+        return torch.cat([c[..., None].float(), mu + self.std * torch.randn_like(mu)], -1)
+
+    def mode(self):
+        c = self.logits.argmax(-1)
+        return torch.cat([c[..., None].float(), self._mu(c)], -1)
+
+    def log_prob(self, act):
+        """(..., 1) so callers can .sum(-1) as for a Gaussian."""
+        c = act[..., 0].long()
+        lc = torch.log_softmax(self.logits, -1).gather(-1, c[..., None])[..., 0]
+        lt = torch.distributions.Normal(self._mu(c), self.std).log_prob(act[..., 1:]).sum(-1)
+        directed = (c == 0) | (c == 2) | ((c == 3) & self.shot)
+        return (lc + directed * lt)[..., None]
+
+
+class HighAgent(nn.Module):
+    def __init__(self, din, hidden, n, log_std_init, shot=False, heads=1):
+        super().__init__()
+        self.shot, self.heads = shot, heads
+        self.actor, self.critic = HighNet(din, hidden, n, heads=heads), mlp(din, hidden, 1, 1.0)
+        self.log_std = nn.Parameter(torch.full((2,), log_std_init))
+
+    def value(self, obs):
+        return self.critic(obs).squeeze(-1)
+
+    def dist(self, obs):
+        return HighDist(self.actor(obs), self.log_std, self.shot, self.heads)

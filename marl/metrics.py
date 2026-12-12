@@ -12,6 +12,9 @@ Attack funnel (per game): f3_in / box_in: entries of the ball into the attacking
 real proportions) while ours has it; near_shots: shots from 12 m or closer; lost_own / lost_mid / lost_f3: possessions
 lost to the opponent, by the third the ball was in. shots_b{0,1,2} / goals_b{0,1,2}: shots and goals (by the distance of
 our last kick) within 12 m, 12-20 m and beyond 20 m of the goal line (about 17 / 29 m on a full-size pitch).
+Sharing: touch_balance: entropy of the field players' shares of our touches (a new toucher counts once), normalized to
+[0, 1] (1: all touch equally); touchers: distinct players per possession of ours (spells between the other team's
+touches); box_shot_share: share of shots from within 12 m (the box depth).
 """
 import torch
 
@@ -39,6 +42,9 @@ class FootballMetrics:
         self.owner_kick = torch.zeros(B, dtype=torch.bool, device=dev)
         self.owner_ball = z(B, 2)
         self.carrier = torch.full((B,), -1, dtype=torch.long, device=dev)
+        self.touches = z(B, n)
+        self.spell_mask = torch.zeros(B, n, dtype=torch.bool, device=dev)
+        self.poss_n, self.poss_touchers = z(B), z(B)
 
     def update(self, ball_prev, kicked, power, info):
         """After bm.step: ball_prev (B, 2) ball before the step, kicked (B, P) bool, power (B, P) kick action."""
@@ -100,6 +106,15 @@ class FootballMetrics:
         s["lost_mid"] += (lost & (dprev > bm.L / 3) & (dprev <= 2 * bm.L / 3)).float()
         s["lost_own"] += (lost & (dprev > 2 * bm.L / 3)).float()
         new = touch >= 0
+        slot = (touch - ours * n).clamp(0, n - 1)
+        mine_t = new & (team_of(touch) == ours)
+        first = mine_t & (touch != self.owner)
+        self.touches += torch.nn.functional.one_hot(slot, n) * first[:, None]
+        end = (new & ~mine_t) | goal
+        open_ = self.spell_mask.any(1)
+        self.poss_n += (end & open_).float()
+        self.poss_touchers += torch.where(end & open_, self.spell_mask.sum(1).float(), 0.0)
+        self.spell_mask = self.spell_mask & ~end[:, None] | (torch.nn.functional.one_hot(slot, n).bool() & mine_t[:, None])
         self.owner_kick = torch.where(new, torch.gather(kicked, 1, touch.clamp(min=0)[:, None])[:, 0], self.owner_kick)
         self.owner_ball = torch.where(new[:, None], ball_prev, self.owner_ball)
         self.owner = torch.where(goal, -1, torch.where(new, touch, self.owner))
@@ -111,6 +126,10 @@ class FootballMetrics:
         total = self.pos_sq.mean(1) / T - mu.mean(1).pow(2).sum(-1)
         between = (mu - mu.mean(1, keepdim=True)).pow(2).sum(-1).mean(1)
         att = s["pass_att"].sum()
+        f = self.touches[:, 1:] if self.touches.shape[1] > 2 else self.touches
+        share = f / f.sum(1, keepdim=True).clamp(min=1)
+        ent = -(share * share.clamp(min=1e-9).log()).sum(1) / max(torch.tensor(float(f.shape[1])).log().item(), 1e-9)
+        played = f.sum(1) > 0
         return {"spread": (s["spread"] / T).mean().item(), "spread_L": (s["spread"] / T / L).mean().item(),
                 "guard": (s["guard"] / T).mean().item(), "role_r2": (between / total.clamp(min=1e-9)).mean().item(),
                 "pass_att": s["pass_att"].mean().item(), "pass_ok": s["pass_ok"].mean().item(),
@@ -121,5 +140,8 @@ class FootballMetrics:
                 "control": (s["control"] / T).mean().item(), "carries": s["carries"].mean().item(),
                 "shot_dist": (s["shot_d"].sum() / s["shots"].sum().clamp(min=1)).item(),
                 "goal_dist": (s["goal_d"].sum() / s["goals"].sum().clamp(min=1)).item(),
+                "touch_balance": (ent[played].mean() if played.any() else ent.new_zeros(())).item(),
+                "touchers": (self.poss_touchers.sum() / self.poss_n.sum().clamp(min=1)).item(),
+                "box_shot_share": (s["near_shots"].sum() / s["shots"].sum().clamp(min=1)).item(),
                 **{k: s[k].mean().item() for k in ("f3_in", "box_in", "near_shots", "lost_own", "lost_mid", "lost_f3",
                                                     "shots_b0", "shots_b1", "shots_b2", "goals_b0", "goals_b1", "goals_b2")}}

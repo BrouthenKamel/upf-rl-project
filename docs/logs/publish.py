@@ -1,4 +1,5 @@
-"""Copy the runs listed in manifest.txt (logs, config, checkpoints, curves) and the evaluation CSVs from runs/ into docs/logs.
+"""Copy the runs listed in manifest.txt (logs, config, checkpoints, curves) and the single-agent evaluation CSVs from runs/
+into docs/logs. Paper data (docs/logs/marl/paper) is copied by hand.
 
 python docs/logs/publish.py [--runs-dir runs]
 
@@ -33,9 +34,6 @@ def main():
     os.makedirs(os.path.join(HERE, "evals"), exist_ok=True)
     for f in glob.glob(os.path.join(args.runs_dir, "*eval*.csv")):
         shutil.copy2(f, os.path.join(HERE, "evals"))
-    for f in glob.glob(os.path.join(args.runs_dir, "marl", "*.csv")) + glob.glob(os.path.join(args.runs_dir, "marl", "*.txt")):
-        os.makedirs(os.path.join(HERE, "marl"), exist_ok=True)
-        shutil.copy2(f, os.path.join(HERE, "marl"))
     print(f"published {len(list(filter(None, runs)))} runs to {HERE}")
 
 

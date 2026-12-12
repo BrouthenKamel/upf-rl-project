@@ -1,4 +1,4 @@
-"""N-v-N matches: environment factory, team policies and head-to-head evaluation."""
+"""N-v-N matches on the CPU (PettingZoo) env: environment factory, checkpoint team policies and single games; used by tests."""
 from typing import Callable, Dict
 
 import numpy as np
@@ -45,11 +45,6 @@ def neural_team(ckpt: dict, deterministic: bool = True) -> TeamPolicy:
     return lambda observations: dict(zip(observations, act(np.stack(list(observations.values())))))
 
 
-def random_team(seed: int = 0) -> TeamPolicy:
-    rng = np.random.default_rng(seed)
-    return lambda observations: {n: rng.uniform(-1, 1, 5).astype(np.float32) for n in observations}
-
-
 def play(env: FootballEnv, team0: TeamPolicy, team1: TeamPolicy, seed: int) -> dict:
     """One game; returns goals per team and passes/turnovers (consecutive touches by mates/opponents).
     Stochastic policies draw from numpy's global RNG, which forked workers share: it is seeded per game."""
@@ -77,20 +72,3 @@ def _play(env, team0, team1, seed):
                 turnovers[t] += 1
         last = toucher if toucher is not None else last
     return {"goals": np.array(env.game_state.score), "passes": passes, "turnovers": turnovers}
-
-
-def head_to_head(a: TeamPolicy, b: TeamPolicy, team_size: int, games: int = 20, game_time: float = 60.0,
-                 seed: int = 10_000) -> dict:
-    """`a` vs `b` over full games (play restarts at kickoff after a goal), sides swapped every game."""
-    env = make_match_env(team_size, max_game_time=game_time, terminate_on_goal=False, p_random=0.0)
-    gf = ga = wins = draws = passes = 0
-    for g in range(games):
-        flip = g % 2
-        out = play(env, *((b, a) if flip else (a, b)), seed=seed + g)
-        mine, theirs = out["goals"][flip], out["goals"][1 - flip]
-        gf, ga, passes = gf + mine, ga + theirs, passes + out["passes"][flip]
-        wins, draws = wins + (mine > theirs), draws + (mine == theirs)
-    env.close()
-    return {"win": wins / games, "draw": draws / games, "loss": 1 - (wins + draws) / games,
-            "goals_for": gf / games, "goals_against": ga / games, "passes": passes / games,
-            "score": (wins + 0.5 * draws) / games}

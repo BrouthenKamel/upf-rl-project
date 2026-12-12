@@ -4,9 +4,10 @@ import pytest
 import torch
 
 from env.batched import PRESETS, BatchedMatch
+from drivers import rusher as rusher_team
 from gameai.batched_bots import BOTS
 from marl.gpu_eval import play_games, random_team
-from marl.suite import bot
+from marl.eval.suite import bot
 
 OOB = {"out_of_bounds": True}
 
@@ -115,7 +116,7 @@ def test_out_of_bounds_keeps_shaping_telescoping():
                       rules={**OOB, "goal_width": 6.0, "kick_noise": 0.47})
     obs = bm.reset()
     start, total = bm.potential.sum(1).clone(), torch.zeros(32, 6, dtype=torch.float64)
-    rusher = BOTS["rusher"](bm)
+    rusher = rusher_team(bm)
     for _ in range(400):
         act = torch.cat([rusher(obs[:, :3]), rusher(obs[:, 3:])], 1)
         obs, r, *_ = bm.step((act + 0.1 * torch.randn_like(act)).clamp(-1, 1))
@@ -125,7 +126,7 @@ def test_out_of_bounds_keeps_shaping_telescoping():
 
 
 def test_football_metrics_in_range():
-    r = play_games(bot("scripted"), random_team, 3, games=8, game_time=10.0, device="cpu", rules=OOB, metrics=True)
+    r = play_games(bot("pro_direct"), random_team, 3, games=8, game_time=10.0, device="cpu", rules=PRESETS["real2"], metrics=True)
     assert 0 <= r["role_r2"] <= 1 and 0 <= r["guard"] <= 1 and 0 <= r["pass_success"] <= 1 and r["spread"] > 2
     assert r["pass_ok"] <= r["pass_att"] and 0 <= r["full_power"] <= 1 and r["outs"] >= 0
 
@@ -184,11 +185,10 @@ def test_kick_lockout_blocks_the_other_team_after_a_kick():
 
 
 def test_bots_ignore_the_stamina_feature():
-    bm = BatchedMatch(3, 4, "cpu", rules={"stamina": 1.0})
+    bm = BatchedMatch(3, 4, "cpu", rules={**PRESETS["real2"], "stamina": 1.0})
     obs = bm.reset()
-    ref = BatchedMatch(3, 4, "cpu")
     torch.manual_seed(0)
-    a = BOTS["scripted"](bm)(obs[:, :3])
+    a = BOTS["pro_direct"](bm)(obs[:, :3])
     assert a.shape == (4, 3, 5) and torch.isfinite(a).all()
 
 
@@ -362,38 +362,6 @@ def test_kickoff_goes_to_a_random_team_then_to_the_conceding_one():
     assert (info["goal"] == 1).all() and (bm.restart == 1).all()  # team 1 conceded and kicks off
 
 
-def test_xt_potential_states_and_mirror():
-    import numpy as np
-    table = np.arange(7 * 12 * 3, dtype=np.float32).reshape(7, 12, 3)
-    bm = BatchedMatch(2, 2, rules=PRESETS["control"], reward_weights={"xt": 1.0}, xt_table=table)
-    bm.reset()
-    bm.ball[0], bm.ball[1] = torch.tensor([0.12 * bm.L, bm.W / 2]), torch.tensor([0.88 * bm.L, bm.W / 2])
-    bm.bvel[:] = 0.0
-    bm.restart[:] = -1
-    bm.owner[:] = torch.tensor([0, 2])  # game 0: team 0 carries at its own end; game 1: team 1, mirrored
-    phi = bm._xt()
-    assert phi[0, 0] == table[0, 1, 0] and phi[0, 2] == table[3, 10, 0]  # ours-control near our goal / theirs near their goal
-    assert torch.equal(phi[0], phi[1].roll(2))  # the mirrored game swaps the teams' values
-    bm.owner[:] = -1
-    bm.toucher[:] = torch.tensor([0, 2])
-    bm.ball[0] = torch.tensor([0.96 * bm.L, bm.W / 2])
-    bm.bvel[0] = torch.tensor([20.0, 0.0])
-    phi = bm._xt()
-    assert phi[0, 0] == table[5, 11, 0] and phi[0, 2] == table[6, 0, 0]  # a rolling shot: ours / theirs
-
-
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="cuda")
-def test_xt_potential_in_cuda_graph():
-    import numpy as np
-    bm = BatchedMatch(4, 64, "cuda", rules=PRESETS["control"], terminate_on_goal=False,
-                      reward_weights={"xt": 1.0, "ball_progress": 0.0, "ball_proximity": 0.0}, xt_table=np.random.randn(7, 12, 3))
-    bm.capture()
-    bm.reset()
-    for _ in range(100):
-        _, r, *_ = bm.step(torch.rand(64, 8, 5, device="cuda") * 2 - 1)
-        assert torch.isfinite(r).all()
-
-
 def _carry_toward_keeper(claim):
     bm = BatchedMatch(4, 256, rules={**PRESETS["control"], "keeper_claim": claim})
     bm.reset()
@@ -437,81 +405,6 @@ def test_keeper_faster_in_box():
     assert out[1] - (bm.W / 2 - 2.0) > 1.5 * (out[0] - (bm.W / 2 - 2.0))
 
 
-def test_support_potential_counts_open_teammates():
-    bm = BatchedMatch(4, 1, rules=PRESETS["control"], reward_weights={"support": 1.0})
-    bm.reset()
-    W = bm.W
-    pos = torch.tensor([[[3.0, W / 2], [30.0, W / 2], [40.0, 8.0], [40.0, W - 8.0],
-                         [bm.L - 3.0, W / 2], [39.0, 9.5], [60.0, W / 2], [60.0, 10.0]]])
-    bm.set_state(torch.arange(1), pos, torch.zeros(1, 8), pos[:, 1] + torch.tensor([0.7, 0.0]))
-    bm.owner[:] = 1
-    bm.restart[:] = -1
-    phi = bm._support()
-    assert abs(phi[0, 0].item() - 1 / 3) < 1e-6 and (phi[0, 4:] == 0).all()  # player 3 open, player 2 marked
-
-
-def _rollout(bm, steps=300, seed=0):
-    torch.manual_seed(seed)
-    bm.reset()
-    red, blue = BOTS["scripted"](bm), BOTS["pro_direct"](bm)
-    obs, goals = bm.observe(), 0
-    for _ in range(steps):
-        act = torch.cat([red(obs[:, :bm.n]), blue(obs[:, bm.n:])], 1)
-        obs, _, _, _, info = bm.step(act)
-        goals += int((info["goal"] != 0).sum())
-    return bm.pos.clone(), bm.ball.clone(), goals
-
-
-@pytest.mark.parametrize("dev", ["cpu"] + (["cuda"] if torch.cuda.is_available() else []))
-def test_rules_curriculum_endpoints_match_presets(dev):
-    anneal = {k: PRESETS["real"][k] for k in ("goal_width", "keeper_speed", "keeper_claim")}
-    mk = lambda rules, **k: BatchedMatch(4, 32, dev, rules=rules, terminate_on_goal=False, max_game_time=20.0, **k)
-    cur = mk(PRESETS["control"], anneal=anneal)
-    if dev == "cuda":
-        cur.capture()
-    cur.set_alpha(1.0)  # after capture: the graph reads the live values
-    real = mk(PRESETS["real"])
-    if dev == "cuda":
-        real.capture()
-    a, b = _rollout(cur), _rollout(real)
-    assert torch.equal(a[0], b[0]) and torch.equal(a[1], b[1])
-    cur.set_alpha(0.0)
-    ctrl = mk({**PRESETS["control"], "keeper_claim": 1e-30})  # same random draws as the smother, never smothers
-    if dev == "cuda":
-        ctrl.capture()
-    a, b = _rollout(cur), _rollout(ctrl)
-    assert torch.allclose(a[0], b[0]) and torch.allclose(a[1], b[1])
-
-
-def test_rules_curriculum_interpolates():
-    bm = BatchedMatch(4, 2, rules=PRESETS["control"], anneal={"goal_width": 8.0, "keeper_speed": 1.75, "keeper_claim": 0.3})
-    bm.set_alpha(0.5)
-    assert bm.goal_width.item() == pytest.approx(9.5) and bm.keeper_speed.item() == pytest.approx(1.375)
-    assert bm.keeper_claim.item() == pytest.approx(0.15) and bm.goal_hi.item() - bm.goal_lo.item() == pytest.approx(9.5)
-    for name in ("scripted", "tactical", "pro_possession", "pro_press"):
-        bm.reset()
-        assert BOTS[name](bm)(bm.observe()[:, :4]).isfinite().all()
-
-
-@pytest.mark.parametrize("score,expect", [((1, 0), (2.0, -2.0)), ((0, 2), (-2.0, 2.0)), ((1, 1), (-1.0, -1.0))])
-def test_points_reward_at_the_final_whistle_only(score, expect):
-    w = {"goal": 1.0, "ball_proximity": 0.0, "ball_progress": 0.0, "win": 2.0, "draw": 1.0}
-    bm = BatchedMatch(2, 3, "cpu", max_game_time=1.0, terminate_on_goal=False, p_random=0.0, reward_weights=w, rules=PRESETS["real"])
-    bm.reset()
-    act = torch.zeros(3, 4, 5)
-    total = torch.zeros(3, 4)
-    for t in range(10):
-        if t == 5:
-            bm.score[:] = torch.tensor(score)
-        _, r, _, trunc, _ = bm.step(act)
-        total += r
-        assert bool(trunc.all()) == (t == 9)
-    assert torch.allclose(total, torch.tensor([expect[0]] * 2 + [expect[1]] * 2).expand(3, 4))
-    bm2 = BatchedMatch(2, 3, "cpu", max_game_time=1.0, terminate_on_goal=True, p_random=0.0, reward_weights=w, rules=PRESETS["real"])
-    bm2.reset()
-    assert sum(bm2.step(act)[1].abs().sum() for _ in range(10)) == 0
-
-
 def test_keeper_dives_only_at_a_shot_with_dive_on_shot():
     def keeper_speed(rolling_on_target):
         bm = BatchedMatch(2, 1, "cpu", max_game_time=10.0, terminate_on_goal=False, p_random=0.0,
@@ -527,3 +420,181 @@ def test_keeper_dives_only_at_a_shot_with_dive_on_shot():
             bm.step(act)
         return bm.vel[0, 0].norm().item()
     assert keeper_speed(True) > 1.5 * keeper_speed(False)
+
+
+def test_possession_potential_signs():
+    bm = BatchedMatch(3, 3, "cpu", rules=PRESETS["real2"], reward_weights={"possession": 1.0})
+    bm.reset()
+    bm.ball[:, 0] = torch.tensor([0.75, 0.75, 0.75]) * bm.L
+    bm.owner = torch.tensor([1, 4, -1])  # ours (team 0) carries, theirs carries, loose
+    bm.restart[:] = -1
+    bm.toucher[:] = -1
+    phi = bm._possession()
+    assert torch.allclose(phi[0, :3], torch.tensor(1.25)) and torch.allclose(phi[0, 3:], torch.tensor(-1.25))
+    assert torch.allclose(phi[1, 3:], torch.tensor(0.75)) and torch.allclose(phi[1, :3], torch.tensor(-0.75))  # team 1 attacks x = 0
+    assert (phi[2] == 0).all()
+    bm.toucher[2] = 2  # a pass of ours in flight stays ours
+    assert torch.allclose(bm._possession()[2, :3], torch.tensor(1.25))
+
+
+def test_touch_reward_pays_each_new_field_player_once_per_possession():
+    bm = BatchedMatch(3, 1, "cpu", rules=PRESETS["real2"], reward_weights={"touch": 1.0})
+    bm.reset()
+    T = lambda *v: torch.tensor(v)
+    steps = [(1, -1, False),  # team 0 wins the ball: no pass, no bonus
+             (2, 0, True),    # pass to a new field player
+             (1, 0, False),   # back to one who already touched
+             (2, 0, False),   # and again: no ping-pong pay
+             (0, 0, False),   # the keeper never pays
+             (4, -1, False),  # the other team touches: possession over
+             (1, -1, False), (2, 0, True)]  # a new possession pays again
+    for touch, passed, want in steps:
+        assert bm._new_toucher(T(touch), T(passed)).item() == want, (touch, passed)
+
+
+def test_possession_shaping_telescopes_in_play():
+    """With shaping gamma 1 the possession and touch terms leave only the touch events beyond phi(now) - phi(start)."""
+    torch.manual_seed(0)
+    w = {"goal": 1.0, "ball_proximity": 0.0, "ball_progress": 0.0, "possession": 1.0, "gamma": 1.0}
+    bm = BatchedMatch(4, 16, "cpu", dtype=torch.float64, max_game_time=60.0, terminate_on_goal=False, p_random=0.0,
+                      rules=PRESETS["real2"], reward_weights=w)
+    obs = bm.reset()
+    red, blue = BOTS["pro_possession"](bm), BOTS["pro_direct"](bm)
+    start, total = bm.kpot.clone(), torch.zeros(16, 8, dtype=torch.float64)
+    for _ in range(150):
+        obs, r, *_ = bm.step(torch.cat([red(obs[:, :4]), blue(obs[:, 4:])], 1))
+        total += r - bm.last_components["goal"]
+    goals = bm.score.sum(1) > 0
+    torch.testing.assert_close(total[~goals], (bm.kpot - start)[~goals])
+    assert (total.sum(1).abs() < 1e-6).all()  # zero-sum between the teams
+
+
+def _carry_scene(rules, carrier_x, speed=0.0, held_for=1.0):
+    """One game: player 1 (team 0) carries the ball facing +x at carrier_x, for held_for s; team 1 stands far away."""
+    bm = BatchedMatch(4, 1, "cpu", dtype=torch.float64, rules={**PRESETS["real3"], **rules}, p_random=0.0)
+    bm.reset()
+    bm.restart[:] = -1
+    bm.pos[0] = torch.tensor([[2.0, 5.0], [carrier_x, bm.W / 2], [10.0, 5.0], [10.0, 40.0],
+                              [60.0, 5.0], [60.0, 40.0], [70.0, 5.0], [70.0, 40.0]], dtype=torch.float64)
+    bm.ori[0] = 0.0
+    bm.vel[0] = 0.0
+    bm.vel[0, 1, 0] = speed
+    bm.owner[:] = 1
+    bm.time[:] = 5.0
+    bm.own_t[:] = 5.0 - held_for
+    bm._control(torch.full((1,), -1), bm.bvel.clone())  # places the ball for the carrier's speed
+    return bm
+
+
+def test_dribble_gap_grows_with_speed():
+    slow = _carry_scene({}, 30.0).ball[0, 0] - 30.0
+    fast = _carry_scene({}, 30.0, speed=0.8 * 4.8667).ball[0, 0] - 30.0
+    assert fast - slow == pytest.approx(1.2, abs=1e-6)
+
+
+@pytest.mark.parametrize("held_for,steals", [(1.0, True), (0.1, False)])
+def test_an_opponent_reaching_a_carried_ball_takes_it(held_for, steals):
+    bm = _carry_scene({"steal": 1.0}, 30.0, held_for=held_for)
+    bm.pos[0, 5] = bm.ball[0] + torch.tensor([0.5, 0.0], dtype=torch.float64)  # body on the ball
+    bm._control(torch.full((1,), -1), bm.bvel.clone())
+    assert (bm.owner.item() == 5) == steals
+
+
+def test_keeper_hands_take_a_carried_ball_in_the_box():
+    bm = _carry_scene({"steal": 0.0001}, 66.0)
+    bm.pos[0, 4] = bm.ball[0] + torch.tensor([1.5, 0.0], dtype=torch.float64)  # in reach of hands, not of the body
+    bm._control(torch.full((1,), -1), bm.bvel.clone())
+    assert bm.owner.item() == 4
+
+
+def _pass_scene(n, mates, rules=None):
+    """Team 0's player 1 holds the ball at (30, W/2) facing +x; its other field players stand at `mates`; team 1 far away."""
+    bm = BatchedMatch(n, 1, "cpu", dtype=torch.float64, p_random=0.0,
+                      rules={**PRESETS["real3"], "kick_noise": 0.0, "pass_assist": 1.0, **(rules or {})})
+    bm.reset()
+    bm.restart[:] = -1
+    far = [[70.0, 3.0 + 6.0 * i] for i in range(n)]
+    own = [[2.0, bm.W / 2], [30.0, bm.W / 2]] + [list(m) for m in mates]
+    bm.pos[0] = torch.tensor(own + far, dtype=torch.float64)
+    bm.ori[0], bm.vel[0] = 0.0, 0.0
+    bm.owner[:], bm.time[:], bm.own_t[:] = 1, 5.0, 4.0
+    bm._control(torch.full((1,), -1), bm.bvel.clone())
+    return bm
+
+
+def _pass_action(bm, aim_deg, pass_flag=1.0, power=0.5):
+    act = torch.zeros(1, bm.P, bm.act_dim, dtype=torch.float64)
+    act[..., 3] = -1.0
+    if bm.act_dim > 5:
+        act[..., 5] = -1.0
+        act[0, 1, 5] = pass_flag
+    act[0, 1, 3], act[0, 1, 4] = power, math.radians(aim_deg) / bm.phys.kick_angle_range
+    return act
+
+
+@pytest.mark.parametrize("n", [2, 4, 5])
+def test_assisted_pass_reaches_a_teammate_at_any_team_size(n):
+    bm = _pass_scene(n, [[10.0 + 3.0 * i, 5.0] for i in range(n - 2)])
+    target = 0 if n == 2 else 2  # 2v2: the only teammate is the keeper
+    bm.pos[0, target] = torch.tensor([45.0, bm.W / 2], dtype=torch.float64)  # 15 m straight ahead, standing
+    assert bm.act_dim == 6
+    act = _pass_action(bm, 10.0)  # roughly towards it
+    bm.step(act)
+    assert bool(bm.assisted[0, 1])
+    act[0, 1, 3] = -1.0
+    for _ in range(60):
+        bm.step(act)
+        if bm.owner.item() == target:
+            break
+    assert bm.owner.item() == target
+
+
+def test_assisted_pass_snaps_to_the_mate_nearest_the_aim():
+    bm = _pass_scene(4, [[45.0, 20.0], [36.0, 30.0]])  # about 0 deg (y = W/2 ~ 22) and about 50 deg
+    W2 = bm.W / 2
+    bm.pos[0, 2] = torch.tensor([45.0, W2], dtype=torch.float64)
+    bm.pos[0, 3] = torch.tensor([30.0 + 10.0 * math.cos(math.radians(50)), W2 + 10.0 * math.sin(math.radians(50))], dtype=torch.float64)
+    ball = bm.ball[0].clone()
+    bm._assist(torch.tensor([[0.0, 0.5, 0, 0, 0, 0, 0, 0]], dtype=torch.float64),
+               torch.tensor([[0.0, math.radians(40) / bm.phys.kick_angle_range, 0, 0, 0, 0, 0, 0]], dtype=torch.float64),
+               torch.tensor([[False, True] + [False] * 6]))
+    assert bool(bm.assisted[0, 1])
+    power, angle = bm._assist(torch.full((1, 8), 0.5, dtype=torch.float64),
+                              torch.full((1, 8), math.radians(40) / bm.phys.kick_angle_range, dtype=torch.float64),
+                              torch.tensor([[False, True] + [False] * 6]))
+    to3 = math.atan2(bm.pos[0, 3, 1] - ball[1], bm.pos[0, 3, 0] - ball[0])
+    assert angle[0, 1].item() * bm.phys.kick_angle_range == pytest.approx(to3, abs=1e-6)
+
+
+def test_pass_without_a_mate_in_the_cone_is_a_plain_kick():
+    bm = _pass_scene(4, [[45.0, 22.0], [10.0, 5.0]])
+    power = torch.full((1, 8), 0.7, dtype=torch.float64)
+    angle = torch.full((1, 8), math.radians(-60) / bm.phys.kick_angle_range, dtype=torch.float64)
+    p2, a2 = bm._assist(power, angle, torch.tensor([[False, True] + [False] * 6]))
+    assert not bool(bm.assisted[0, 1]) and p2[0, 1] == 0.7 and a2[0, 1] == angle[0, 1]
+
+
+def test_pass_flag_is_ignored_with_the_rule_off():
+    a, b = (_pass_scene(4, [[45.0, 22.0], [10.0, 5.0]], {"pass_assist": v}) for v in (0.0, 0.0))
+    assert a.act_dim == 5
+    act = _pass_action(_pass_scene(4, [[45.0, 22.0], [10.0, 5.0]]), 0.0)  # 6 dims
+    a.step(act)
+    b.step(act[..., :5])
+    assert torch.equal(a.ball, b.ball) and torch.equal(a.bvel, b.bvel)
+
+
+def test_set_wait_holds_the_taker_then_lets_the_set_piece_be_played():
+    bm = _match({**OOB, "set_wait": 1.0})
+    _place(bm, [30.0, bm.W - 0.3], [0.0, 10.0], [[30.0, bm.W - 2.0], [10.0, 10.0], [32.0, bm.W - 6.0], [50.0, 10.0]], toucher=0)
+    bm.step(_idle(bm))
+    act = _idle(bm)
+    act[0, 2, 3] = 1.0  # the taker kicks at once: not yet
+    act[0, 0, 0] = 1.0  # the other team runs at the ball: still held back
+    assert not bm.can_kick()[0, 2]
+    for _ in range(round(0.9 / bm.dt)):
+        bm.step(act)
+        assert bm.restart[0] == 1 and bm.bvel[0].norm() == 0
+        assert (bm.pos[0, 0] - bm.ball[0]).norm() >= bm.rules["set_distance"] - 1e-6
+    for _ in range(round(0.2 / bm.dt) + 1):
+        bm.step(act)
+    assert bm.restart[0] == -1 and bm.toucher[0] == 2 and bm.bvel[0].norm() > 1

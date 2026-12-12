@@ -8,29 +8,55 @@ import torch
 
 from env.batched import PRESETS, BatchedMatch
 from marl.metrics import FootballMetrics
-from marl.nets import hybrid_to_env, build_actor, encoder
+from gameai.macro import controller_for
+from marl.nets import HighDist, build_actor, encoder
 
 TeamFn = Callable[[torch.Tensor], torch.Tensor]
 
 
-def torch_team(ckpt: dict, device="cuda", deterministic: bool = False) -> TeamFn:
-    """Team policy from a self-play checkpoint (any architecture in marl.nets)."""
+def fit(a, k):
+    """Team actions to k env dims: a missing pass flag is -1 (no pass), extra dims are dropped."""
+    return torch.cat([a, -torch.ones_like(a[..., :1]).expand(*a.shape[:-1], k - a.shape[-1])], -1) if a.shape[-1] < k else a[..., :k]
+
+
+def torch_team(ckpt: dict, device="cuda", deterministic: bool = False, bm=None) -> TeamFn:
+    """Team policy from a self-play checkpoint (any architecture in marl.nets). High-level checkpoints need the match
+    for their controller: with bm=None they come back as a factory fn(bm) (needs_bm), as the bots do."""
     actor, enc = build_actor(ckpt).to(device), encoder(ckpt, device)
     noise = ckpt["log_std"].clamp(-5, 1).exp().to(device)
+    if ckpt.get("actions") == "high":
+        def make(bm):
+            ctrl, log_std = controller_for(bm, ckpt), ckpt["log_std"].to(device)
+            enc_b = encoder(ckpt, device, bm)
+            shot = ckpt.get("shot", "scripted") != "scripted"
 
-    hybrid = ckpt.get("hybrid", False)
+            @torch.no_grad()
+            def act(obs):
+                d = HighDist(actor(enc_b(obs)), log_std, shot, ckpt.get("heads", 1))
+                return ctrl(obs, d.mode() if deterministic else d.sample())
+            return act
+        if bm is not None:
+            return make(bm)
+        make.needs_bm = True
+        return make
 
-    @torch.no_grad()
-    def act(obs):
-        a = actor(enc(obs))
-        if hybrid:
-            k = (a[..., 3] > 0).float() if deterministic else torch.bernoulli(torch.sigmoid(a[..., 3]))
-            a = a if deterministic else a + noise * torch.randn_like(a)
-            return hybrid_to_env(torch.cat([a[..., :3], k[..., None], a[..., 4:]], -1))
-        if not deterministic:
-            a = a + noise * torch.randn_like(a)
-        return a.clamp(-1, 1)
-    return act
+    def low(enc):
+        @torch.no_grad()
+        def act(obs):
+            a = actor(enc(obs))
+            if not deterministic:
+                a = a + noise * torch.randn_like(a)
+            return a.clamp(-1, 1)
+        return act
+    if ckpt.get("obs_features") != "geo":
+        return low(enc)
+
+    def make_low(bm):  # geometry features are computed on the match
+        return low(encoder(ckpt, device, bm))
+    if bm is not None:
+        return make_low(bm)
+    make_low.needs_bm = True
+    return make_low
 
 
 _GRAPH_POOL = None
@@ -95,10 +121,10 @@ def play_games(team_a: TeamFn, team_b: TeamFn, team_size: int, games: int = 256,
     flip = torch.arange(games, device=bm.dev) % 2 == 1
     fm = FootballMetrics(bm, flip.long()) if metrics else None
     ev, od = torch.nonzero(~flip).squeeze(-1), torch.nonzero(flip).squeeze(-1)
-    act = torch.zeros(games, 2 * n, 5, device=bm.dev)
+    act = torch.zeros(games, 2 * n, bm.act_dim, device=bm.dev)
     for _ in range(round(game_time / bm.dt)):
-        a = team_a(torch.cat([obs[ev, :n], obs[od, n:]]))
-        b = team_b(torch.cat([obs[ev, n:], obs[od, :n]]))
+        a = fit(team_a(torch.cat([obs[ev, :n], obs[od, n:]])), bm.act_dim)
+        b = fit(team_b(torch.cat([obs[ev, n:], obs[od, :n]])), bm.act_dim)
         act[ev, :n], act[od, n:] = a[: len(ev)], a[len(ev):]
         act[ev, n:], act[od, :n] = b[: len(ev)], b[len(ev):]
         if fm is None:
@@ -133,6 +159,9 @@ def add_rule_args(p):
     p.add_argument("--goal-width", type=float, help="goal width in m (rule variant)")
     p.add_argument("--keeper-claim", type=float, help="per-step chance a keeper in its box smothers a carried ball in reach")
     p.add_argument("--keeper-speed", type=float, help="speed factor of a keeper inside its own box (a dive)")
+    p.add_argument("--dribble-gap", type=float, help="extra m a carried ball runs ahead of its carrier at full carry speed")
+    p.add_argument("--steal", type=float, help="per-step chance an opponent whose body reaches a carried ball wins it")
+    p.add_argument("--pass-assist", type=float, help="> 0: a 6th action dim, the pass flag, snaps a kick to the teammate in its direction (env.batched._assist)")
     p.add_argument("--kick-noise", type=float, help="kick-angle noise std in rad at full power (rule variant)")
     p.add_argument("--kick-noise-exp", type=float, help="kick noise grows as power ** exp (2: soft kicks stay accurate)")
     p.add_argument("--set-shift", type=float, help="fraction of the way players jog to their role spots at a set piece")
@@ -147,6 +176,6 @@ def add_rule_args(p):
 
 def rules_from(args) -> dict:
     keys = ("goal_width", "kick_noise", "kick_scale", "out_of_bounds", "keeper_reach", "stamina", "trap", "kick_lockout", "features",
-            "kick_noise_exp", "set_shift", "control", "kickoff", "tackle", "trap_speed", "carry_speed")
+            "kick_noise_exp", "set_shift", "control", "kickoff", "tackle", "trap_speed", "carry_speed", "keeper_claim", "keeper_speed", "dribble_gap", "steal", "pass_assist")
     base = dict(PRESETS[args.rules]) if getattr(args, "rules", None) else {}
     return {**base, **{k: getattr(args, k) for k in keys if getattr(args, k, None) is not None}}

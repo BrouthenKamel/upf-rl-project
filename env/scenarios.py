@@ -6,7 +6,7 @@ import math
 import torch
 
 # name -> drill time cap (s)
-TASKS = {"shot_1v1": 6.0, "counter_2v1": 10.0, "final_third": 8.0, "keeper_shot": 3.0, "build_up": 12.0}
+TASKS = {"shot_1v1": 6.0, "counter_2v1": 10.0, "final_third": 8.0, "keeper_shot": 3.0, "build_up": 12.0, "pass_2v1": 8.0}
 
 
 def _u(N, a, b, g, dev):
@@ -95,8 +95,26 @@ def build_up(bm, N, g):
     return s, ball, torch.zeros(N, 2, device=s.dev)
 
 
+def pass_2v1(bm, N, g):
+    """Only a pass scores: the carrier, 22-28 m out, has a defender square in front blocking the shot and the dribble;
+    a free teammate stands 12-16 m from goal, 4-8 m off centre (about 1v1 with the keeper once it receives). Everyone else is behind
+    the play, at the far end."""
+    s = _Layout(bm, N, g)
+    x, y = s.L - s.u(22, 28), s.u(0.3, 0.7) * s.W
+    ball = s.carrier(x, y)
+    face = s.ori[:, 1]
+    d = s.u(3, 5)
+    s.put(s.n + 1, x + d * face.cos(), y + d * face.sin(), math.pi)  # the defender, goal side
+    if s.n > 2:  # 2v2 has no outfield teammate: the drill is then a blocked 1v1
+        side = torch.where(y < s.W / 2, 1.0, -1.0)
+        s.put(2, s.L - s.u(12, 16), (s.W / 2 + side * s.u(4, 8)).clamp(3, s.W - 3))  # free, inside-left/right of goal
+    s.rest(0, range(3, s.n), 0.05, 0.2)
+    s.rest(1, range(2, s.n), 0.05, 0.2)
+    return s, ball, torch.zeros(N, 2, device=s.dev)
+
+
 GENERATORS = {"shot_1v1": shot_1v1, "counter_2v1": counter_2v1, "final_third": final_third,
-              "keeper_shot": keeper_shot, "build_up": build_up}
+              "keeper_shot": keeper_shot, "build_up": build_up, "pass_2v1": pass_2v1}
 
 
 def generate(bm, name, N, g=None):

@@ -2,13 +2,10 @@ import numpy as np
 import torch
 
 from env.environment import FootballEnv
-from env.opponents import make_noop_opponent
-from gameai.scripted_team import make_scripted_team
-from marl.match import head_to_head, make_match_env, neural_actor, neural_team, play
+from marl.match import make_match_env, neural_actor, neural_team, play
 from marl.transfer import _layout, grow
-from marl.tournament import elo
-from marl.vec import MatchVecEnv
-from rl.ppo.train import Agent
+from marl.eval.tournament import elo
+from rl.common.nets import Agent
 
 
 def test_team_proximity_uses_closest_teammate():
@@ -17,24 +14,6 @@ def test_team_proximity_uses_closest_teammate():
     d = np.linalg.norm(env.world.pos - env.world.ball_pos, axis=1)
     expected = -np.repeat([d[:2].min(), d[2:].min()], 2) / env.diagonal
     assert np.allclose(env._potentials()[0], expected)
-
-
-def test_match_vec_env_shapes_and_autoreset():
-    env = MatchVecEnv(lambda: make_match_env(2, max_game_time=0.5), num_envs=3, num_workers=2)
-    obs = env.reset()
-    assert obs.shape == (3, 4, 7 * 4 + 17)
-    ended = []
-    for _ in range(6):
-        obs, rew, term, trunc, final, done_info = env.step(np.zeros((3, 4, 5), np.float32))
-        ended += done_info
-    env.close()
-    assert rew.shape == (3, 4) and final.shape == obs.shape
-    assert len(ended) >= 3 and all(e["length"] == 5 for e in ended)  # 0.5 s at dt = 0.1, truncated
-
-
-def test_scripted_team_beats_standing_team():
-    out = head_to_head(make_scripted_team(make_match_env(3)), make_noop_opponent(), 3, games=2, game_time=30.0)
-    assert out["goals_for"] > 0 and out["goals_against"] == 0
 
 
 def test_neural_team_acts_for_every_player_in_bounds():

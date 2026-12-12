@@ -2,15 +2,17 @@
 
 Teams: random | idle | a game-AI bot (gameai.batched_bots) | a self-play checkpoint (.pt). Red = team 0, attacking right.
 
-python -m env.simulation --red tiki --blue press                          # 4v4 tactics, control rules
-python -m env.simulation --red runs/marl/long_v4_best/model.pt --blue scripted   # a checkpoint under its own rules
-python -m env.simulation --red random --blue wing --rules v4 --team-size 3 --out docs/media/x.mp4
+python -m env.simulation --red pro_possession --blue pro_press --rules real2   # 4v4 tactics
+python -m env.simulation --red runs/marl/long_v4_best/model.pt --blue pro_direct   # a checkpoint under its own rules
+python -m env.simulation --red random --blue pro_counter --rules real2 --out docs/media/x.mp4
+python -m env.simulation --red ckpt.pt --blue pro_possession --seconds 600 --highlights 8 --out goals.mp4   # goals only
 python -m env.simulation --list
 
 Overlays: shaded disc in team colour = a keeper's blocking reach (inside its box), white ring = ball carrier
 (control rule), orange ring = set-piece hold. Keys: space pause, esc quit.
 """
 import argparse
+import collections
 import os
 import subprocess
 import sys
@@ -25,7 +27,8 @@ import torch
 from env.batched import PRESETS, BatchedMatch
 from env.environment import FootballEnv
 from gameai.batched_bots import BOTS
-from marl.gpu_eval import add_rule_args, random_team, rules_from, torch_team
+from gameai.macro import GEO_DIM
+from marl.gpu_eval import add_rule_args, fit, random_team, rules_from, torch_team
 
 FPS = 10  # one env step (0.1 s) per frame: real time
 
@@ -41,6 +44,8 @@ def parse_args():
     p.add_argument("--deterministic", action="store_true", help="checkpoints play their mean action")
     p.add_argument("--speed", type=float, default=1.0, help="playback speed (1: real time; up to about 4x on CPU)")
     p.add_argument("--out", help="write an mp4 instead of opening a window")
+    p.add_argument("--highlights", type=float, default=0.0, help="with --out: keep only the last N seconds before each "
+                   "goal (and 1.5 s after it)")
     p.add_argument("--list", action="store_true", help="list teams and rule presets")
     add_rule_args(p)  # --rules preset (default: the checkpoint's rules, else control) and single rule flags on top
     return p.parse_args()
@@ -52,10 +57,11 @@ def load(src):
 
 def make_team(src, ck, bm, noise, deterministic):
     if ck is not None:
-        if ck["obs_dim"] - ck["team_size"] != bm.obs_dim and ck.get("arch") != "entity":
-            sys.exit(f"{src} was trained on {ck['obs_dim'] - ck['team_size']} observations, these rules give {bm.obs_dim}: "
+        own = ck["obs_dim"] - ck["team_size"] - (GEO_DIM(ck["team_size"]) if ck.get("obs_features") == "geo" else 0)
+        if own != bm.obs_dim and ck.get("arch") != "entity":
+            sys.exit(f"{src} was trained on {own} observations, these rules give {bm.obs_dim}: "
                      f"drop --rules to use its own rules {ck['rules']}")
-        return torch_team(ck, "cpu", deterministic)
+        return torch_team(ck, "cpu", deterministic, bm=bm)
     if src == "random":
         return random_team
     if src == "idle":
@@ -105,7 +111,10 @@ def main():
     env.keeper_reach = bm.rules["keeper_reach"]
     pygame.init()
     font = pygame.font.SysFont(None, 28)
-    window, clock, frames, paused = None, pygame.time.Clock(), [], False
+    window, clock, paused = None, pygame.time.Clock(), False
+    writer, pre, post, goals = None, None, 0, 0
+    if args.highlights:
+        pre = collections.deque(maxlen=round(args.highlights / bm.dt))
     obs = bm.reset()
     for _ in range(round(args.seconds / bm.dt)):
         if window is not None:
@@ -117,7 +126,7 @@ def main():
             if paused:
                 clock.tick(FPS)
                 continue
-        act = torch.cat([teams[0](obs[:, :n]), teams[1](obs[:, n:])], 1)
+        act = torch.cat([fit(teams[0](obs[:, :n]), bm.act_dim), fit(teams[1](obs[:, n:]), bm.act_dim)], 1)
         obs, *_ = bm.step(act)
         w = env.world
         w.pos[:], w.ori[:], w.ball_pos[:], w.time = bm.pos[0].numpy(), bm.ori[0].numpy(), bm.ball[0].numpy(), float(bm.time[0])
@@ -125,7 +134,22 @@ def main():
         env.render()
         overlay(env, bm, font, labels)
         if args.out:
-            frames.append(np.transpose(np.array(pygame.surfarray.pixels3d(env._screen)), (1, 0, 2)).copy())
+            frame = np.transpose(np.array(pygame.surfarray.pixels3d(env._screen)), (1, 0, 2))
+            writer = writer or _writer(frame, args.out, round(FPS * args.speed))
+            if pre is None:
+                writer(frame)
+                continue
+            scored = int(bm.score[0].sum()) > goals
+            goals = int(bm.score[0].sum())
+            if scored and post <= 0:
+                for f in pre:
+                    writer(f)
+                pre.clear()
+            post = round(1.5 / bm.dt) if scored else post - 1
+            if post > 0:
+                writer(frame)
+            else:
+                pre.append(frame.copy())
             continue
         if window is None:
             window = pygame.display.set_mode(env._screen.get_size())
@@ -134,17 +158,25 @@ def main():
         pygame.display.flip()
         clock.tick(FPS * args.speed)
     print(f"final score {bm.score[0].tolist()}, passes {bm.passes[0].tolist()}")
-    if args.out:
-        h, wd = frames[0].shape[0] // 2 * 2, frames[0].shape[1] // 2 * 2
-        p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{wd}x{h}",
-                              "-r", str(round(FPS * args.speed)), "-i", "-", "-pix_fmt", "yuv420p", "-vcodec", "libx264", args.out],
-                             stdin=subprocess.PIPE)
-        for f in frames:
-            p.stdin.write(np.ascontiguousarray(f[:h, :wd]).tobytes())
-        p.stdin.close()
-        p.wait()
+    if writer is not None:
+        writer(None)
         print(f"wrote {args.out}")
     pygame.quit()
+
+
+def _writer(first, out, fps):
+    """Streams rgb frames to ffmpeg (h264 mp4); call with None to finish."""
+    h, w = first.shape[0] // 2 * 2, first.shape[1] // 2 * 2
+    p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}",
+                          "-r", str(fps), "-i", "-", "-pix_fmt", "yuv420p", "-vcodec", "libx264", out], stdin=subprocess.PIPE)
+
+    def write(frame):
+        if frame is None:
+            p.stdin.close()
+            p.wait()
+        else:
+            p.stdin.write(np.ascontiguousarray(frame[:h, :w]).tobytes())
+    return write
 
 
 if __name__ == "__main__":

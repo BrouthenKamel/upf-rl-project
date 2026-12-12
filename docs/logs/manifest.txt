@@ -1,89 +1,16 @@
 # Runs published to docs/logs (paths relative to runs/). One per line; '#' starts a comment.
 # Republish after editing: python docs/logs/publish.py
 
-# keeper: main results (paper Table 2, Fig. 1 left)
-ppo/final_s0
-ppo/final_s1
-ppo/final_s2
-sac/final_s0
-sac/final_s1
-sac/final_s2
-ddpg/final_s0
-ddpg/final_s1
-ddpg/final_s2
-ddpg/final_s3
-ddpg/final_s4
+# The staged team (2.15B steps over five full-state resumes; the paper's "staged" team)
+marl/r7
 
-# keeper: shaping ablation, PPO (Fig. 2a)
-ppo/abl_diff_s0
-ppo/abl_diff_s1
-ppo/abl_gamma_s0
-ppo/abl_gamma_s1
-ppo/abl_sparse_s0
-ppo/abl_sparse_s1
-
-# keeper: DDPG stabilisers, added cumulatively (Fig. 2b): vanilla, +3-step/LN, +inverting grads, Gaussian 0.3, +OU
-ddpg/p3_base
-ddpg/p3_n3_ln
-ddpg/p4_ig_n3_ln
-ddpg/p5_noise03
-ddpg/p6_ou02
-
-# keeper: SAC 1-step vs 3-step returns
-sac/p3_base
-sac/p3_n3
-
-# defender: from scratch, speed randomisation, warm-started from keeper (Table 3, Fig. 1 right)
-ppo/def_s0
-ppo/def_s0_cont
-ppo/defrand_s1
-ppo/tr_s0
-sac/def_s0
-sac/defrand_s1
-sac/tr_s0
-sac/tr_s1
-ddpg/def_s0
-ddpg/defrand_s1
-ddpg/tr_s0
-ddpg/tr_s1
-
-# self-play (paper Secs. 5-6, Table 4, Fig. 3); marl/*.csv: final eval, tournaments. Snapshot pools are not published (~100 MB)
-marl/sp3_space_s0
-marl/sp3_s0
-marl/sp3_naive_s0
-marl/pilot_noid_sp3_s0
-marl/sp5_curr_s0
-marl/sp5_curr_nospace_s0
-marl/sp5_space_s0
-marl/pilot_nospace_sp5_s0
-
-# GPU league self-play (paper Sec. 7, Tables 5-6, Fig. 4); marl/league_*.csv: suite, tournaments, zero-shot, distillation
-marl/g3_recent_s0
-marl/g3_recent_s1
-marl/g3_recent_s2
-marl/g3_pfsp_s0
-marl/g3_pfsp_s1
-marl/g3_pfsp_s2
-marl/g3_xp_s0
-marl/g3_bots_s0
-marl/g3_league_s0
-marl/g3_pfsp_fg_s0
-marl/g3_pfsp_anneal_s0
-marl/g3_pfsp_fix_s0
-marl/g3_pfsp_fix_s1
-marl/g3_pfsp_fix_s2
-marl/g3_ent_pfsp_s0
-marl/g3_ent_pfsp_s1
-marl/g3_ent_pfsp_s2
-marl/g5_pfsp_s0
-marl/g5_pfsp_grow_s0
-marl/g5_ent_pfsp_s0
-
-# 4v4 final team: rules curriculum control -> real, 1B steps (three legs; docs/plan/checkpoint_2026_12_07.md)
-marl/real_r6_curriculum_r0
-marl/real_r6_curriculum_r1
-marl/real_r6_curriculum_r2
-# 4v4 attacking team: R6 fine-tuned on the recalibrated real2 rules (60M probes, then 400M; docs/plan/checkpoint_2026_12_07.md)
-marl/atk_p0_plain
-marl/atk_p1_points
-marl/atk_real2_long
+# From-scratch ablations, 100M steps each under real6 (paper, Sec. 5.1). abl_full_s12 stopped at 94M steps.
+# abl_nodrills is the recommended recipe.
+marl/abl_full
+marl/abl_full_s12
+marl/abl_low
+marl/abl_nobots
+marl/abl_nodrills
+marl/abl_nogeo
+marl/abl_nomirror
+marl/abl_sparse
