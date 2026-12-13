@@ -1,8 +1,9 @@
 """Figures and tables of the paper, from the data in docs/paper/data.
 
-    python docs/paper/figures.py      # writes docs/paper/figs/*.pdf and docs/paper/tables/*.tex
+    python docs/paper/figures.py      # writes docs/paper/figs/ (plots, goal frames) and docs/paper/tables/*.tex
 """
 import csv
+import subprocess
 from collections import defaultdict
 from pathlib import Path
 
@@ -28,7 +29,7 @@ LABEL = {"motor_500m": "Motor, 500M", "macro_100m": "Macro, 100M", "macro_500m":
 PLAIN = {k: v.replace("$^*$", "").replace("$\\frac14$", "1/4") for k, v in LABEL.items()}
 
 plt.rcParams.update({
-    "font.family": "serif", "font.serif": ["Times", "Times New Roman", "DejaVu Serif"], "font.size": 8,
+    "font.family": "serif", "font.serif": ["STIX Two Text", "STIXGeneral", "STIX", "DejaVu Serif"], "mathtext.fontset": "stix", "font.size": 8,
     "axes.titlesize": 8, "axes.labelsize": 8, "xtick.labelsize": 7, "ytick.labelsize": 7, "legend.fontsize": 7,
     "axes.edgecolor": INK2, "axes.labelcolor": INK, "xtick.color": INK2, "ytick.color": INK2, "axes.linewidth": 0.6,
     "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True, "grid.color": "#e6e6e6", "grid.linewidth": 0.5,
@@ -95,29 +96,30 @@ def fig_long_training():
     fixed = curves()
     per = [fixed[("macro_500m", o, "score")] for o in SCRIPTED]
     if per[0][0]:
-        a.plot(per[0][0], np.mean([y for _, y in per], 0), color=ORANGE, lw=1.0, label="5-min, fixed recipe")
+        a.plot(per[0][0], np.mean([y for _, y in per], 0), color=ORANGE, lw=1.0, label="5-min, final recipe")
     a.axhline(0.5, color=INK2, lw=0.5, ls=":")
     a.set(xlabel="environment steps (M)", ylabel="score vs scripted teams", ylim=(0.3, 0.7), xlim=(0, 520))
     a.legend(loc="lower left", handlelength=1.2, fontsize=5.5)
     a.set_title("(a) game length", loc="left")
     steps = sorted(d[("choice_get_ball", 60)])
-    names = [("choice_move", "move"), ("choice_get_ball", "get ball"), ("choice_dribble", "dribble"), ("choice_shoot", "shoot")]
-    shades = [GRAY, BLUE, ORANGE, INK2]
+    choices = {"move": ["choice_move"], "get ball": ["choice_get_ball"], "dribble": ["choice_dribble"],
+               "pass": ["choice_pass_1", "choice_pass_2", "choice_pass_3"], "shoot": ["choice_shoot"]}
+    shades = [GRAY, BLUE, ORANGE, "#9cc5f0", INK2]
     bottom = np.zeros(len(steps))
-    for (k, label), color in zip(names, shades):
-        v = np.array([d[(k, 60)][s] for s in steps])
+    for (label, keys), color in zip(choices.items(), shades):
+        v = np.array([sum(d[(k, 60)][s] for k in keys) for s in steps])
         b.bar(range(len(steps)), v, bottom=bottom, color=color, width=0.7, label=label)
         bottom += v
-    b.set_xticks(range(len(steps)), [str(s) for s in steps], fontsize=5.5, rotation=45)
+    b.set_xticks(range(len(steps)), [str(s) for s in steps], fontsize=6)
     b.set(xlabel="environment steps (M)", ylabel="share of choices", ylim=(0, 1))
-    b.legend(loc="upper center", ncol=2, fontsize=5.5, handlelength=0.8, columnspacing=0.8, bbox_to_anchor=(0.5, -0.45))
+    b.legend(loc="upper center", ncol=3, fontsize=5.5, handlelength=0.8, columnspacing=0.8, bbox_to_anchor=(0.5, -0.3))
     b.grid(axis="x", visible=False)
     b.set_title("(b) choices (original)", loc="left")
     x = sorted(d[("choice_entropy", 60)])
     e.plot(x, [d[("choice_entropy", 60)][s] for s in x], color=GRAY, marker="o", ms=3, label="original")
     xs, ys = fixed[("macro_500m", "", "choice_entropy")]
     if xs:
-        e.plot(xs, smooth(ys, 15), color=ORANGE, lw=1.0, label="fixed recipe")
+        e.plot(xs, smooth(ys, 15), color=ORANGE, lw=1.0, label="final recipe")
     e.set(xlabel="environment steps (M)", ylabel="choice entropy (nats)", ylim=(0, 2), xlim=(0, 520))
     e.legend(loc="upper right", handlelength=1.2, fontsize=5.5)
     e.set_title("(c) entropy", loc="left")
@@ -151,29 +153,59 @@ def fig_head_to_head():
     fig.savefig(FIGS / "fig_head_to_head.pdf")
 
 
-def fig_evaluation():
-    """(a) The same matchup scored at different game lengths; (b) goals after own set pieces before and after a rule fix."""
-    fig, (a, b) = plt.subplots(1, 2, figsize=(2.75, 1.55), gridspec_kw={"wspace": 0.6})
-    g = defaultdict(dict)
-    for r in rows("game_length.csv"):
-        g[r["play"]][int(r["minutes"])] = r
-    minutes = sorted(g["mode"])
-    a.plot(minutes, [float(g["mode"][t]["score"]) for t in minutes], color=BLUE, marker="o", ms=3, label="score")
-    a.plot(minutes, [float(g["mode"][t]["draw"]) for t in minutes], color=GRAY, marker="^", ms=3, label="draws")
-    a.axhline(0.5, color=INK2, lw=0.5, ls=":")
-    a.set(xlabel="game length (min)", xticks=minutes, ylim=(0, 0.9))
-    a.legend(loc="lower right", handlelength=1.2)
-    a.set_title("(a) game length", loc="left")
-    s = rows("set_piece_goals.csv")
-    x = np.arange(len(s))
-    b.bar(x - 0.18, [float(r["goal_share_pct"]) for r in s], width=0.34, color=BLUE, label="goals")
-    b.bar(x + 0.18, [float(r["time_share_pct"]) for r in s], width=0.34, color=GRAY, label="time")
-    b.set_xticks(x, ["instant\nrestart", "1.5 s\nwait"])
-    b.set(ylabel="% after own set piece", ylim=(0, 40))
-    b.legend(loc="upper right", handlelength=1.0)
-    b.set_title("(b) a loophole", loc="left")
-    b.grid(axis="x", visible=False)
-    fig.savefig(FIGS / "fig_evaluation.pdf")
+def goal_frames():
+    """Frames of a motor-control goal, cut from the game-renderer video in docs/media (no plotting)."""
+    video = HERE.parent / "media" / "league" / "motor_500m_vs_possession_goals.mp4"
+    (FIGS / "goals").mkdir(exist_ok=True)
+    for i, t in enumerate((10, 14, 16.5, 17.4), 1):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(t), "-i", str(video), "-frames:v", "1",
+                        "-vf", "crop=560:330:500:275", str(FIGS / "goals" / f"motor_{i}.png")], check=True)
+
+
+ABLATION_NAME = {"full": "Full recipe", "full_seed2": "Full recipe (seed 2)", "no_drills": "$-$ drills",
+                 "motor_actions": "Motor control", "no_geometry": "$-$ geometry features",
+                 "no_scripted_opponents": "$-$ scripted partners", "no_mirror": "$-$ mirror symmetry",
+                 "goals_only": "$-$ shaping (goals only)", "possession": "Possession", "direct": "Direct",
+                 "counter": "Counter", "press": "Press"}
+
+
+def fig_ablations():
+    """Each 100M-step variant's mean score and goals per game against the rest of the ablation league."""
+    score, goals = defaultdict(list), defaultdict(lambda: np.zeros(3))
+    for r in rows("ablation_league_matches.csv"):
+        a, b, s, n = r["team_a"], r["team_b"], float(r["score"]), int(r["games"])
+        gf, ga = float(r["goals_for"]), float(r["goals_against"])
+        score[a].append(s)
+        score[b].append(1 - s)
+        goals[a] += (gf * n, ga * n, n)
+        goals[b] += (ga * n, gf * n, n)
+    teams = sorted(ABLATION_NAME, key=lambda t: np.mean(score[t]))
+    mean = [np.mean(score[t]) for t in teams]
+    y = np.arange(len(teams))
+    color = [GRAY if t in SCRIPTED else INK2 if t.startswith("full") else BLUE for t in teams]
+    fig, (a, b) = plt.subplots(1, 2, figsize=(5.5, 2.3), sharey=True, gridspec_kw={"wspace": 0.08, "width_ratios": [1.25, 1]})
+    lo, hi = sorted(np.mean(score[t]) for t in ("full", "full_seed2"))
+    for ax in (a, b):
+        ax.grid(axis="y", visible=False)
+    a.axvspan(lo, hi, color=INK2, alpha=0.12, lw=0)
+    a.barh(y, mean, color=color, height=0.62)
+    for yi, m in zip(y, mean):
+        a.text(m + 0.008, yi, f"{m:.2f}", va="center", fontsize=6, color=INK)
+    a.axvline(0.5, color=INK2, lw=0.5, ls=":")
+    a.set_yticks(y, [ABLATION_NAME[t] for t in teams])
+    for tick, t in zip(a.get_yticklabels(), teams):
+        tick.set_color(INK2 if t in SCRIPTED else INK)
+    a.set(xlim=(0.2, 0.85), xlabel="mean score against the league")
+    a.set_title("(a) strength", loc="left")
+    g = np.array([goals[t][:2] / goals[t][2] for t in teams])
+    b.hlines(y, g[:, 1], g[:, 0], color=GRAY, lw=1.0)
+    b.scatter(g[:, 0], y, color=BLUE, s=14, zorder=3, label="scored")
+    b.scatter(g[:, 1], y, color=ORANGE, s=14, zorder=3, label="conceded")
+    b.set(xlim=(0, 2.3), xlabel="goals per five-minute game")
+    b.legend(loc="center right", handletextpad=0.2)
+    b.set_title("(b) goals", loc="left")
+    b.tick_params(axis="y", length=0)
+    fig.savefig(FIGS / "fig_ablations.pdf")
 
 
 def league_tex(name, bold=1):
@@ -195,6 +227,7 @@ if __name__ == "__main__":
     fig_learning()
     fig_long_training()
     fig_head_to_head()
-    fig_evaluation()
-    for league in ("final_league", "ablation_league", "annealing_league"):
+    fig_ablations()
+    goal_frames()
+    for league in ("final_league", "ablation_league"):
         league_tex(league)

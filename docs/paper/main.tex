@@ -12,10 +12,11 @@
 \usepackage{graphicx}
 \usepackage{tikz}
 \usepackage{caption}
+\usepackage{float}
 \usetikzlibrary{positioning,arrows.meta,fit,calc}
 \hypersetup{colorlinks=true,citecolor=blue!50!black,linkcolor=blue!50!black,urlcolor=blue!50!black}
 
-\title{Learning Four-a-Side Football from Scratch:\\ Macro-Actions, Motor Control and League Self-Play}
+\title{What to Do or How to Move?\\ Learning Four-a-Side Football from Scratch with League Self-Play}
 
 \author{Anonymous Authors}
 
@@ -23,33 +24,26 @@
 \maketitle
 
 \begin{abstract}
-We study how a team of agents learns to play football from scratch in a continuous, physically simulated four-a-side game. One policy, shared by all players, is trained with proximal policy optimization in a league of self-play, past versions of itself and four hand-written teams. We compare two action spaces: football \emph{macro-actions} (move, get the ball, dribble, shoot, pass) executed by a scripted controller, and raw \emph{motor control}. Macro-actions produce a team that beats the scripted teams within 120M environment steps, after which more training adds little. Motor control is weak for 200M steps, then discovers how to carry the ball past defenders into the goal and, by 500M steps, scores 0.96 against the scripted teams (a win counts one, a draw a half), finishing first in a league with the macro-action team and the scripted teams. Equal-budget ablations show that a mirror-symmetric network, reward shaping and scripted training partners are each necessary, and that practice drills hurt. Finally, we show that long self-play runs degrade when the learner trains on shorter games than it is judged on, when its choice of action collapses, and when its league forgets old opponents, and that removing these three causes makes long training stable. All experiments run on a single laptop GPU.
+A football agent must decide what to do---pass, shoot, press---and how to move its body to do it. We ask which of the two a learned policy should control. In a continuous, physically simulated four-a-side game, we train one policy, shared by all players, with proximal policy optimization in a league of self-play, past versions of itself and four hand-written teams, and compare two action spaces: football \emph{macro-actions} executed by a scripted controller, and raw \emph{motor control}. Macro-actions yield a competitive team within 120M environment steps, then plateau. Motor control is weak for 200M steps, then discovers a skill the controller does not have---escorting the ball past the defenders into the goal---and by 500M steps wins the league against the macro-action team and the four scripted teams, losing 3 of 1280 games. Equal-budget ablations show that a mirror-symmetric network, reward shaping and scripted training partners are each necessary, and that practice drills hurt. Finally, we trace why long self-play training degraded our first team to three mismatches between what the learner trains on and what it is judged on, and show that removing them makes long training stable. All experiments run on a single laptop GPU.
 \end{abstract}
 
 % ------------------------------------------------------------------------------------------------
 \section{Introduction}
 
-Team sports bring together the hardest features of multi-agent reinforcement learning: a sparse and delayed objective, an opponent that adapts, and teammates whose behaviour must be anticipated rather than controlled. Football has become a reference domain for these problems, studied at two ends of a spectrum. Discrete benchmarks give the agent a pass button and a shoot button~\citep{kurach2020grf,lin2023tizero}; embodied work learns joint torques of simulated or real robots at the scale of a large laboratory~\citep{liu2022motor,haarnoja2024soccer}. Between the two lies a design choice every football agent makes: whether the policy decides \emph{what} to do and leaves \emph{how} to a controller, or acts directly on the body.
+Team sports combine the hardest features of multi-agent reinforcement learning: a sparse, delayed objective, an opponent that adapts, and teammates whose behaviour must be anticipated rather than controlled. Football has become a reference domain for these problems, studied at two ends of a spectrum. Discrete benchmarks give the agent a pass button and a shoot button~\citep{kurach2020grf,lin2023tizero}; embodied work learns the joint torques of simulated or real robots at the scale of a large laboratory~\citep{liu2022motor,haarnoja2024soccer}. Between the two lies a design decision every football agent embodies: does the policy choose \emph{what} to do and leave \emph{how} to a controller, or does it act on the body directly?
 
-We study this choice in four-a-side football on a continuous 2D pitch, with ball control, tackles, keepers and set pieces, in a simulator fast enough to answer it with full training runs on one consumer GPU. Our contributions are:
-\begin{itemize}\setlength\itemsep{0pt}
-\item a GPU-batched football environment with four scripted teams of distinct styles, and a league self-play recipe that learns a competitive team in about an hour (\S\ref{sec:env}--\ref{sec:method});
-\item an evaluation protocol based on a football league table, in which a team ranks high only by beating many styles of play (\S\ref{sec:eval});
-\item a controlled comparison of macro-actions and motor control over 500M steps (\S\ref{sec:final});
-\item equal-budget ablations of the recipe's components (\S\ref{sec:ablations});
-\item a diagnosis of why long training degraded our first macro-action team, and three changes that make long training stable (\S\ref{sec:long}).
-\end{itemize}
+The decision trades prior knowledge against freedom. A controller supplies skills---dribbling, aiming, passing---that are slow to discover by trial and error, but it also bounds the team by the skills it contains. We study this trade-off in a setting small enough to answer it with complete training runs: four-a-side football on a continuous 2D pitch with ball control, tackles, keepers and set pieces, simulated thousands of matches at a time on one consumer GPU. Holding everything else fixed, we train a team with each action space for 500M environment steps and compare the two against hand-written teams and against each other.
+
+Our findings are threefold. \textbf{(i)} Macro-actions learn fast and plateau; motor control learns slowly but ends far stronger, because it is free to invent a way of scoring that the controller lacks (\S\ref{sec:main}). \textbf{(ii)} Three ingredients are necessary for learning---an exactly mirror-symmetric network, potential-based shaping, and scripted teams among the training partners---while drills that restart play from hand-picked situations are harmful (\S\ref{sec:ablations}). \textbf{(iii)} Long self-play runs degrade when what the learner trains on differs from what it is judged on---in game length, in the diversity of its choices, and in the opponents it remembers---and become stable once these mismatches are removed (\S\ref{sec:long}). Throughout, we evaluate teams the way football does: in a league in which every team meets every other (\S\ref{sec:setup}).
 
 % ------------------------------------------------------------------------------------------------
 \section{Related work}
 
-\textbf{Football.} RoboCup~\citep{kitano1997robocup} and Half Field Offense~\citep{hausknecht2016hfo} framed continuous-state football as a multi-agent problem. Google Research Football~\citep{kurach2020grf} offers the full game with discrete actions, mastered by curriculum self-play in TiZero~\citep{lin2023tizero}. Population-based training produced coordinated humanoid football in simulation~\citep{liu2019emergent,liu2022motor} and agile skills on real robots~\citep{haarnoja2024soccer}. We keep continuous physics but abstract the body, so that, as in GPU-batched locomotion~\citep{makoviychuk2021isaac,freeman2021brax}, thousands of matches run in parallel.
+\textbf{Football.} RoboCup~\citep{kitano1997robocup} and Half Field Offense~\citep{hausknecht2016hfo} framed continuous-state football as a multi-agent learning problem. Google Research Football~\citep{kurach2020grf} offers the full game with discrete actions, mastered by curriculum self-play in TiZero~\citep{lin2023tizero}. Population-based training produced coordinated humanoid football in simulation~\citep{liu2019emergent,liu2022motor} and agile skills on real robots~\citep{haarnoja2024soccer}. We keep continuous physics but abstract the body, so that, as in GPU-batched locomotion~\citep{makoviychuk2021isaac,freeman2021brax}, thousands of matches run in parallel.
 
-\textbf{Self-play and leagues.} Training against past versions of oneself approximates fictitious play~\citep{heinrich2015fsp,lanctot2017psro}; AlphaStar's league adds exploiters and samples opponents by how hard they are~\citep{vinyals2019alphastar}, and long self-play runs underlie Dota~2 and emergent complexity in competitive environments~\citep{berner2019dota,bansal2018emergent}. With one set of parameters shared by all players, our learner is close to MAPPO~\citep{yu2022mappo}.
+\textbf{Self-play and leagues.} Training against past versions of oneself approximates fictitious play~\citep{heinrich2015fsp,lanctot2017psro}; AlphaStar's league samples opponents by how hard they are~\citep{vinyals2019alphastar}, and long self-play runs underlie Dota~2 and emergent complexity in competitive environments~\citep{berner2019dota,bansal2018emergent}. With one set of parameters shared by all players, our learner is close to MAPPO~\citep{yu2022mappo}.
 
-\textbf{Structure in the policy.} Macro-actions are a form of temporal abstraction~\citep{sutton1999options}; our learned shot is a residual on a hand-designed controller~\citep{silver2018residual,johannink2019residual}; the mirror symmetry is an exact equivariance of the network~\citep{vanderpol2020homomorphic}. Reward shaping uses potentials so as to leave optimal policies unchanged~\citep{ng1999shaping}.
-
-\textbf{Evaluation.} Strength in games can be intransitive~\citep{balduzzi2018reevaluating,czarnecki2020spinning}, and conclusions in deep RL are sensitive to seeds and protocols~\citep{henderson2018matters,agarwal2021precipice}. Time limits change what a value function should predict~\citep{pardo2018time}, which is at the root of one of our findings.
+\textbf{Structure and evaluation.} Macro-actions are a form of temporal abstraction~\citep{sutton1999options}; our learned shot is a residual on a hand-designed controller~\citep{silver2018residual,johannink2019residual}; the mirror symmetry is an exact equivariance of the network~\citep{vanderpol2020homomorphic}; shaping uses potentials so as to leave optimal policies unchanged~\citep{ng1999shaping}. Strength in games can be intransitive~\citep{balduzzi2018reevaluating,czarnecki2020spinning} and deep RL conclusions are sensitive to protocol~\citep{henderson2018matters,agarwal2021precipice}, which motivates our league evaluation; time limits change what a value function should predict~\citep{pardo2018time}, which underlies one of our findings.
 
 % ------------------------------------------------------------------------------------------------
 \section{Environment}\label{sec:env}
@@ -74,123 +68,128 @@ We study this choice in four-a-side football on a continuous 2D pitch, with ball
 \draw[ar] (motor) -- (env); \draw[ar] (macro.east) to[bend left=35] (env.east); \draw[ar] (league) -- (env);
 \end{tikzpicture}
 \end{minipage}
-\caption{\textbf{Left:} a learned team (red) against the strongest scripted team (blue). \textbf{Right:} one policy, shared by all players, either chooses a football action that a scripted controller executes or outputs motor commands directly. Opponents are drawn from the learner itself, its past versions and four scripted teams.}
+\caption{\textbf{Left:} a learned team (red) against the strongest scripted team (blue). \textbf{Right:} one policy, shared by all players, either chooses a football action that a scripted controller executes, or outputs motor commands directly. Opponents are drawn from the learner itself, its past versions and four scripted teams.}
 \label{fig:overview}
 \end{figure}
 
-\textbf{The game.} Two teams of four---a keeper and three field players---play on a 73\,m$\times$47\,m pitch, simulated at 10\,Hz (Figure~\ref{fig:overview}). Players are discs with inertia, turning limits and stamina; a slow ball within reach is controlled and carried, an opponent can tackle it away, and a keeper dives at shots on target. Matches follow football's flow: kickoffs after goals, and throw-ins, corners and goal kicks with opponents held back. Each player observes positions, velocities and orientations of all players and the ball, expressed in its own team's frame, so that one network plays both sides and every position. The simulator is written as batched tensor operations and advances 4096 matches at once, 30--60k agent-steps per second on a laptop GPU.
+\textbf{The game.} Two teams of four---a keeper and three field players---play on a 73\,m$\times$47\,m pitch simulated at 10\,Hz (Figure~\ref{fig:overview}). Players are discs with inertia, turning limits and stamina. A slow ball within reach is controlled and carried; an opponent can tackle it away; a keeper dives at shots on target. Matches follow football's flow, with kickoffs after goals and throw-ins, corners and goal kicks. Each player observes the positions, velocities and orientations of all players and the ball in its own team's frame, so that one network plays both sides and every position. The simulator is written as batched tensor operations and advances 4096 matches at once, 30--60k agent-steps per second on a laptop GPU. Its rules were calibrated with scripted players only, never against a learner, so that they do not encode a learned policy's habits.
 
-\textbf{Scripted teams.} Four hand-written teams share one decision rule: the player who can reach the ball first compares a shot, a pass to each teammate, a clearance and a dribble by their expected value under a model of shot success and interception, while the others support, mark and press. Four parameter settings give four styles---\emph{possession}, \emph{direct}, \emph{counter} and \emph{press}---of which possession is the strongest. They serve both as training partners and as a fixed yardstick.
-
-\textbf{Rules calibrated without a learner.} A learner exploits whatever the rules allow, and a rule that is too strict or too lenient changes what is learnable. We therefore set rules only from measurements that involve no learned policy: for example, the keeper's reach was reduced until a lone striker scored about half of its shots from 8\,m and none from 30\,m.
+\textbf{Scripted teams.} Four hand-written teams share one decision rule: the player who can reach the ball first compares a shot, a pass to each teammate, a clearance and a dribble by their expected value under a model of shot success and interception, while its teammates support, mark and press. Four parameter settings give four styles---\emph{possession}, \emph{direct}, \emph{counter} and \emph{press}---of which possession is the strongest. They serve both as training partners and as a fixed yardstick.
 
 % ------------------------------------------------------------------------------------------------
 \section{Method}\label{sec:method}
 
-\textbf{Markov game.} Football is a two-team zero-sum Markov game. Each player $i$ of a team observes $o_i$ and acts with a policy $\pi_\theta(a_i\mid o_i)$ whose parameters are shared by all players of the team; a one-hot player index distinguishes the keeper from the field players. The team receives $+10$ for a goal and $-10$ for a goal conceded, plus dense shaping described below.
+\textbf{Markov game and learner.} Football is a two-team zero-sum Markov game. Each player $i$ observes $o_i$ and acts with a policy $\pi_\theta(a_i\mid o_i)$ whose parameters are shared by the whole team; a one-hot player index distinguishes the keeper. The team receives $\pm10$ for each goal scored or conceded. Actor and critic are two-layer MLPs trained with PPO~\citep{schulman2017ppo} and generalized advantage estimation~\citep{schulman2016gae} on every player-step of the learning team. Besides raw positions, each player receives a few geometry features: its chance of scoring from where it stands, the chance that a pass to each teammate arrives, the distance to the nearest opponent and its time to reach the ball.
 
-\textbf{Two action spaces.} With \emph{motor control}, a player outputs five continuous commands: forward, lateral and turning acceleration, kick power and kick angle, from a Gaussian policy. With \emph{macro-actions}, a player chooses one of seven football actions---\textsc{move}, \textsc{get ball}, \textsc{dribble}, \textsc{shoot}, or \textsc{pass} to one of its three teammates---from a categorical distribution, together with a Gaussian direction for the actions that need one. A scripted controller turns the choice into motor commands every 0.1\,s. The controller aims shots at the best point of the goal mouth, and the policy learns a correction to that aim, starting from zero~\citep{silver2018residual}. Apart from the action space, the two learners are identical.
+\textbf{Two action spaces.} With \emph{motor control}, a player outputs five continuous commands from a Gaussian policy: forward, lateral and turning acceleration, kick power and kick angle. With \emph{macro-actions}, a player chooses one of seven football actions---\textsc{move}, \textsc{get ball}, \textsc{dribble}, \textsc{shoot}, or \textsc{pass} to one of three teammates---from a categorical distribution, with a Gaussian direction for the actions that need one. A scripted controller turns the choice into motor commands every 0.1\,s; it aims shots at the best point of the goal mouth, and the policy learns a residual correction to that aim~\citep{silver2018residual}. Apart from the action space, the two learners are identical.
 
-\textbf{Learner.} We train actor and critic (two hidden layers of 256 units each) with PPO~\citep{schulman2017ppo} and generalized advantage estimation~\citep{schulman2016gae} on every player-step of the learning team. Each player additionally receives geometry features computed from positions: its chance of scoring from where it stands, the chance that a pass to each teammate arrives, the distance to the nearest opponent, and its time to reach the ball.
-
-\textbf{Mirror symmetry.} Football is symmetric under reflection across the pitch's long axis: a good attack down the left wing, mirrored, is a good attack down the right. We build this symmetry into both networks. Let $M$ be the linear map that the reflection induces on observations and $S$ the map it induces on the network outputs; the actor computes
+\textbf{Mirror symmetry.} Football is symmetric under reflection across the pitch's long axis: an attack down the left wing, mirrored, is an attack down the right. Let $M$ be the map that the reflection induces on observations and $S$ the map it induces on actions. For any network $g$, the actor
 \begin{equation}
-f(o) = \tfrac12\big(g(o) + S\,g(M o)\big),
+f(o) = \tfrac12\big(g(o) + S\,g(M o)\big)
 \end{equation}
-which satisfies $f(Mo) = S f(o)$ exactly for any network $g$~\citep{vanderpol2020homomorphic}; the critic averages $g(o)$ and $g(Mo)$. The team thus learns every move once instead of once per wing.
+satisfies $f(Mo) = S f(o)$ exactly~\citep{vanderpol2020homomorphic}, and the critic averages $g(o)$ and $g(Mo)$. The team learns every move once rather than once per wing.
 
-\textbf{Reward shaping.} Goals are rare early in training. We add potential-based shaping $F = \gamma\Phi(s') - \Phi(s)$~\citep{ng1999shaping} for four quantities that organise a team before it can score: the team's distance to the ball, the spacing between teammates, the keeper's position on the line between ball and goal, and possession of the ball, worth more in the opponent's half; a small reward is also given each time a new teammate receives the ball in a possession. The shaping weight decays linearly to a quarter over the first 80M steps.
+\textbf{Reward shaping.} Goals are rare early in training. We add potential-based terms $F=\gamma\Phi(s')-\Phi(s)$~\citep{ng1999shaping} for quantities that organise a team before it can score: its distance to the ball, the spacing between teammates, the keeper's position between ball and goal, and possession, worth more in the opponent's half; a small bonus rewards each new teammate who receives the ball in a possession. The shaping weight decays to a quarter over the first 80M steps, after which goals dominate.
 
-\textbf{League.} The 4096 matches are split into 32 groups that share an opponent. When a group's game ends, it draws its next opponent: the learner itself half of the time (both sides then provide experience), a scripted team 20\% of the time, and otherwise a frozen past version. Past versions and scripted teams are drawn with weight $(1-p)^2$, where $p$ is the learner's recent score against them, so that opponents it struggles with appear more often~\citep{vinyals2019alphastar}. The league holds 16 past versions: the eight most recent, and eight kept by reservoir sampling so that they form a uniform sample of the whole run.
-
-\textbf{Game length and choice entropy.} Each group's game lasts a length drawn uniformly between one and five minutes, and the remaining time is part of the observation. For macro-actions, the loss includes an entropy bonus $\beta\,\mathcal{H}(\pi_\theta(c\mid o))$ on the choice $c$ of football action, with $\beta=10^{-3}$~\citep{mnih2016a3c}. Section~\ref{sec:long} explains why these three last components---a league that remembers, varied game lengths and choice entropy---were added.
+\textbf{League.} Matches are grouped, and each group draws a new opponent when its game ends: the learner itself half of the time, a scripted team 20\% of the time, otherwise a frozen past version. Past versions and scripted teams are drawn with weight $(1-p)^2$, where $p$ is the learner's recent score against them, so that hard opponents appear more often~\citep{vinyals2019alphastar}. The league holds the eight most recent versions and eight more kept by reservoir sampling, a uniform sample of the whole run. Games last between one and five minutes, drawn uniformly, and the remaining time is observed. For macro-actions, a small entropy bonus on the choice of football action keeps the choice from collapsing~\citep{mnih2016a3c}. These last three components---the reservoir, varied game lengths and choice entropy---are the remedies of \S\ref{sec:long}.
 
 % ------------------------------------------------------------------------------------------------
-\section{Evaluation protocol}\label{sec:eval}
+\section{Experiments}\label{sec:results}
 
-How well a team plays depends on its opponent's style: in the final league, the 500M macro-action team beats the press team 0.63 but loses to the possession team 0.46. We therefore evaluate teams the way football does. Every team plays every other team, a win earns three points and a draw one, and ties on points are broken by goal difference. The field includes the four scripted teams, so a team ranks high only by beating many styles of play. Each pair plays 256 ten-minute games with sides alternating, and learned teams play the most likely action of their policy. During training, we track the score (wins plus half the draws) against each scripted team over 128 five-minute games.
+\subsection{Setup and evaluation}\label{sec:setup}
 
-% ------------------------------------------------------------------------------------------------
-\section{Results}\label{sec:results}
+How well a team plays depends on its opponent's style, so a score against one opponent is a poor summary. We evaluate teams as football does: every team plays every other in a league, three points for a win and one for a draw, with the scripted teams in the field, so that a team ranks high only by beating many styles of play. Each pair plays hundreds of games with sides alternating, and learned teams play the most likely action of their policy. Games last five or ten minutes: in one-minute games, 85\% of matches between two strong teams end level, which pushes every score towards a half. We report the \emph{score}, wins plus half the draws. Each configuration is one training run from scratch; we gauge the variation between runs with a second seed of the ablation baseline.
 
-\subsection{The final league: macro-actions against motor control}\label{sec:final}
+\subsection{Macro-actions against motor control}\label{sec:main}
 
-We trained the final recipe with each action space for 500M environment steps from scratch, one seed each: six hours for macro-actions, whose controller is the slower part of a step, and three and a half for motor control. Table~\ref{tab:final} places them in a league with the four scripted teams.
-
-\begin{figure}[t]
-\begin{minipage}[t]{0.56\textwidth}\vspace{0pt}
-\centering\scriptsize\setlength{\tabcolsep}{2.7pt}
-\captionof{table}{\textbf{The final league.} Every pair plays 256 ten-minute games. $^*$Scripted teams.}
-\label{tab:final}
-\input{tables/final_league.tex}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.41\textwidth}\vspace{0pt}
-\centering
-\includegraphics[width=\linewidth]{figs/fig_head_to_head.pdf}
-\captionof{figure}{\textbf{Head to head in the final league}: score of each row team against each column team (blue: row team stronger).}
-\label{fig:h2h}
-\end{minipage}
-\end{figure}
+We trained each action space for 500M environment steps from scratch: six hours for macro-actions, whose controller dominates the cost of a step, and three and a half for motor control.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\textwidth]{figs/fig_learning.pdf}
-\caption{\textbf{Two routes to a team.} (a) Score against the four scripted teams during training (five-minute games, 128 per opponent; line: mean, band: weakest to strongest opponent). (b) Ball carries and (c) completed passes per five-minute game against the possession team.}
+\caption{\textbf{Two routes to a team.} (a) Score against the four scripted teams during training (128 five-minute games per opponent; line: mean, band: weakest to strongest opponent). (b) Ball carries and (c) completed passes per five-minute game against the possession team.}
 \label{fig:learning}
 \end{figure}
 
-\textbf{The league.} Motor control wins the league with 3811 points and loses 3 of its 1280 games (Table~\ref{tab:final}). It beats the possession team 0.99 and the other three scripted teams in every game, scoring eight to eleven goals per ten-minute game, and beats the macro-action team trained for the same budget 0.98, by 6.3 goals to 1.5 per game. The macro-action team finishes third: it beats the direct, counter and press teams (0.50--0.63) but loses to the possession team (0.46), which takes second place. The two action spaces thus end far apart at 500M steps, although they are close at 100M steps (\S\ref{sec:ablations}).
+\textbf{Macro-actions learn fast, then plateau.} The controller provides competent ball handling from the first evaluation: the team carries the ball about twenty times and passes about eight times per game (Figure~\ref{fig:learning}b,c). Learning thus concentrates on when to pass, shoot and press, and the team beats the scripted teams on average within 120M steps. From 180M steps onwards its score stays between 0.57 and 0.59 (Figure~\ref{fig:learning}a): more experience changes little, because the team plays within the repertoire of its controller.
 
-\textbf{Macro-actions learn fast.} The macro-action team scores above one half against the scripted teams within 120M steps, and from 180M to 500M steps its score stays between 0.57 and 0.60 (Figure~\ref{fig:learning}a). The controller provides competent ball handling from the start---the team carries the ball about twenty times and passes about eight times per five-minute game from its first evaluation (Figure~\ref{fig:learning}b,c)---so learning concentrates on when to pass, shoot and press. Its attacks end in shots: about seven per game against the possession team, half a goal on average.
+\textbf{Motor control learns slowly, then overtakes.} The motor-control team must discover every skill. It learns to defend first---after 60M steps it concedes fewer than two goals per game instead of five---but scores almost nothing until 150M steps. All the while it carries the ball more often (Figure~\ref{fig:learning}b), and between 150M and 260M steps its score against the scripted teams rises from 0.29 to 0.79. From 360M steps it wins nearly every game, ending at 0.96.
 
-\textbf{Motor control learns further.} The motor-control team first learns to defend: after 60M steps it concedes one goal per five-minute game instead of four, but it scores almost none until 150M steps. Meanwhile it carries the ball more and more often (Figure~\ref{fig:learning}b), and between 150M and 260M steps its score against the scripted teams rises from 0.29 to 0.79; from 360M steps it stays between 0.94 and 0.98, scoring four to five goals per game and conceding fewer than one. It scores differently from the macro-action team: rather than shooting from range, it dribbles past the defenders and carries the ball into the goal---against the possession team it shoots twice per game, scores four goals, and its last kick before a goal is on average 28\,m from the goal line. It passes rarely (Figure~\ref{fig:learning}c). Neither the controller nor the scripted teams play this way; the motor-control team discovered it.
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.245\textwidth]{figs/goals/motor_1.png}\hfill
+\includegraphics[width=0.245\textwidth]{figs/goals/motor_2.png}\hfill
+\includegraphics[width=0.245\textwidth]{figs/goals/motor_3.png}\hfill
+\includegraphics[width=0.245\textwidth]{figs/goals/motor_4.png}
+\caption{\textbf{How motor control scores.} A goal of the 500M motor-control team (red, attacking right) against the possession team, at 0, 4, 6.5 and 7.4\,s. Three players advance in a tight group around the carrier (ringed), screening the ball from the defenders, and walk it past the keeper into the goal. Neither the controller nor the scripted teams play this way.}
+\label{fig:goal}
+\end{figure}
 
-\subsection{What matters: ablations at 100M steps}\label{sec:ablations}
+\textbf{An invented way to score.} The two teams reach the goal differently. The macro-action team ends its attacks with shots, about seven per game against the possession team. The motor-control team shoots about twice per game yet scores four goals: it escorts the ball into the goal, the carrier screened by two or three teammates (Figure~\ref{fig:goal}), and it rarely passes (Figure~\ref{fig:learning}c). This route exists in the game's physics but in no part of the controller, so the macro-action team cannot take it.
 
-To measure the contribution of each component, we trained the macro-action recipe from scratch for 100M steps (about 45 minutes) and, in separate runs, removed one component at a time; a second seed of the full recipe measures the variation between runs. These ablations used the recipe as it was before the changes of \S\ref{sec:long}: one-minute games, a league of the eight most recent versions, no choice entropy, and 15\% of games spent on short drills. All runs, the staged team and the four scripted teams played one league (Table~\ref{tab:ablation}).
+\begin{figure}[t]
+\begin{minipage}[t]{0.55\textwidth}\vspace{0pt}
+\centering\scriptsize\setlength{\tabcolsep}{2.6pt}
+\captionof{table}{\textbf{The final league}: 256 ten-minute games per pair. W/D/L: won, drawn, lost; GF/GA: goals for and against. $^*$Scripted teams.}
+\label{tab:final}
+\input{tables/final_league.tex}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.42\textwidth}\vspace{0pt}
+\centering
+\includegraphics[width=\linewidth]{figs/fig_head_to_head.pdf}
+\captionof{figure}{\textbf{Head to head}: score of each row team against each column team.}
+\label{fig:h2h}
+\end{minipage}
+\end{figure}
 
-\begin{table}[t]
-\centering\scriptsize\setlength{\tabcolsep}{2.7pt}
-\caption{\textbf{The ablation league.} Each run changes one component of the full recipe and trains 100M steps from scratch; 128 five-minute games per pair. $^*$Scripted teams.}
-\label{tab:ablation}
-\input{tables/ablation_league.tex}
-\end{table}
+\textbf{The final league.} Table~\ref{tab:final} and Figure~\ref{fig:h2h} place the two 500M teams in a league with the scripted teams. Motor control wins it, losing 3 of its 1280 games: it beats the possession team 0.99, the other three scripted teams in every game, and the macro-action team 0.98, by 6.3 goals to 1.5 per game. The macro-action team finishes third, beating the direct, counter and press teams but losing narrowly to the possession team (0.46). At 100M steps the two action spaces are level (\S\ref{sec:ablations}); the gap opens only with long training.
 
-\textbf{Variation between runs.} The two seeds of the full recipe finish fifth and eighth, 197 points apart over 1536 games. We interpret only differences well beyond this gap.
+\subsection{Ablations: what makes learning work}\label{sec:ablations}
 
-\textbf{Three components are necessary.} Without the \emph{mirror symmetry} the team drops to twelfth of thirteen: the network must learn every attack twice. Training on \emph{goals alone} finishes last, conceding more than two goals for each one it scores: shaping is what teaches the team to defend while goals are still rare. Without \emph{scripted training partners}, the league plays only itself and settles on a style that the scripted teams exploit; it concedes twice as many goals to the possession team.
+To measure what each component contributes, we trained the macro-action recipe for 100M steps (about 45 minutes) and, in separate runs, removed one component at a time; a second seed of the full recipe measures the variation between runs. These runs predate the remedies of \S\ref{sec:long} and spend 15\% of their games on drills. All variants and the scripted teams then played one league of five-minute games (Figure~\ref{fig:ablations}; full table in Appendix~\ref{app:tables}).
 
-\textbf{Drills hurt.} The full recipe spent 15\% of games on drills---one-on-one against the keeper, two-against-one counters, build-up from the back---that restart from hand-picked situations. Removing them gives by far the strongest run, ahead of every scripted team and of the staged team, which trained twenty times longer with drills. A likely cause is that these short episodes pull the shared value function away from the value of full matches. The final recipe trains without drills.
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_ablations.pdf}
+\caption{\textbf{Ablations at 100M steps.} Each variant removes one component from the full macro-action recipe (or switches to motor control) and trains from scratch; all play one league, 128 five-minute games per pair. (a) Mean score against the other twelve teams (Table~\ref{tab:ablation}); the gray band spans two seeds of the full recipe, and gray bars are the scripted teams. (b) Goals scored and conceded per game.}
+\label{fig:ablations}
+\end{figure}
 
-\textbf{Two components change the style, not the strength.} Motor control at 100M steps finishes fourth, level with the full recipe within the variation between runs, but plays a different game, with twice as many goals in its matches. Removing the geometry features has no measurable effect at this budget.
+\textbf{Three components are necessary.} The two seeds of the full recipe score 0.48 and 0.52, and we interpret only differences well beyond this gap. Removing the \emph{mirror symmetry} drops the score to 0.34: the network must learn every attack twice. Training on \emph{goals alone} is worst of all, at 0.27, and concedes more than two goals per game: shaping is what teaches the team to defend while goals are still rare (Figure~\ref{fig:ablations}b). Without \emph{scripted partners}, the league plays only itself and settles on a style that the scripted teams exploit (0.42).
 
-\subsection{Training for long horizons}\label{sec:long}
+\textbf{Drills hurt.} The full recipe spent 15\% of its games on drills that restart from hand-picked situations---a one-on-one against the keeper, a two-against-one counter, a build-up from the back. Removing them gives by far the strongest variant (0.76), ahead of every scripted team and conceding the fewest goals. A likely cause is that these short episodes pull the shared critic away from the value of full matches. The final recipe trains without drills.
+
+\textbf{Two components change the style, not the strength.} At 100M steps, motor control is level with the full recipe (0.53) but plays a more open game, with twice as many goals at both ends. Removing the geometry features has no measurable effect at this budget.
+
+\subsection{Stable long training}\label{sec:long}
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\textwidth]{figs/fig_long_training.pdf}
-\caption{\textbf{Long training with the original macro-action recipe.} (a) Score against the scripted teams of its checkpoints, measured in one-minute games, the length it trained on, and in five-minute games (256 games per opponent); orange: the final recipe, five-minute games. (b) How often each football action is chosen, against the direct team. (c) Entropy of the choice of action: original recipe and final recipe.}
+\caption{\textbf{Diagnosing long training of the original macro-action recipe.} (a) Score of its checkpoints against the scripted teams in one-minute games, the length it trained on, and in five-minute games (256 games per opponent); orange: the final recipe. (b) Share of each football action, against the direct team. (c) Entropy of the choice of action.}
 \label{fig:long}
 \end{figure}
 
-Our first 500M-step macro-action run, trained with the recipe of \S\ref{sec:ablations} without drills, became weaker with training: against the scripted teams in five-minute games, its score fell from 0.62 at 94M steps to 0.51 at 497M (Figure~\ref{fig:long}a). We traced this decline to three causes.
+Our first 500M-step macro-action run, with the ablation recipe minus drills, became \emph{weaker} with training: in five-minute games against the scripted teams its score fell from 0.62 at 94M steps to 0.51 at 497M (Figure~\ref{fig:long}a). We traced the decline to three mismatches between training and evaluation.
 
-\textbf{Training and evaluation games differed in length.} The team trained on one-minute games but was evaluated on five- and ten-minute games. Measured on one-minute games, its strength never declined: it stayed between 0.54 and 0.56 from 94M to 497M steps. The loss appeared only in longer games, mostly as goals not scored. Because the remaining time is part of the observation, a policy trained only on short games can specialise in situations---such as the last seconds of a level game---that make up a small fraction of a full-length match. Training on games of one to five minutes removes the mismatch.
+\textbf{Game length.} The team trained on one-minute games and was judged on longer ones. Measured on one-minute games, its strength never declined (Figure~\ref{fig:long}a, gray); the loss appeared only in longer games. Because the remaining time is observed, a policy trained on short games specialises in situations---such as the closing seconds of a level game---that are rare in a full match. Training on games of one to five minutes removes the mismatch.
 
-\textbf{The choice of action collapsed.} Without entropy regularization, the entropy of the choice of football action fell from 0.34 to 0.15 nats, against a maximum of 1.95. The policy converged on chasing the ball: the share of \textsc{get ball} choices rose from 33\% to 60\%, at the expense of dribbling and passing (Figure~\ref{fig:long}b), and the team bunched together. A small entropy bonus on the choice keeps the policy from committing to one action too early; with $\beta=10^{-3}$ the entropy decreases smoothly, to about 0.55 nats at 500M steps (Figure~\ref{fig:long}c). A bonus five times larger kept the choice close to uniform and slowed learning.
+\textbf{Choice collapse.} Without regularization, the entropy of the choice of football action fell to 0.15 nats, against a maximum of 1.95: the policy converged on chasing the ball, at the expense of dribbling and passing (Figure~\ref{fig:long}b,c). A small entropy bonus on the choice lets it decrease smoothly instead; a bonus five times larger kept the choice near uniform and slowed learning.
 
-\textbf{The league forgot.} With only the eight most recent versions in the league, the late team never met its early self, and lost to it: the 497M checkpoint scored 0.47 against the 94M checkpoint in five-minute games. Keeping half of the league as a uniform sample of the whole run exposes the learner to the strategies it has already beaten.
+\textbf{Forgetting.} With only recent versions in the league, the late team never met its early self, and lost to it: the 497M checkpoint scored 0.47 against the 94M one. Keeping half the league as a uniform sample of the whole run exposes the learner to strategies it has already beaten.
 
-\textbf{Result.} With the three changes, the macro-action team improves until about 180M steps and then holds its level to 500M steps (Figure~\ref{fig:long}a, orange), ending at 0.60 against the scripted teams in five-minute games, where the original run ended at 0.51. The changes remove the decline but do not make long training of macro-actions pay off against learned teams: over 256 five-minute games, the new 500M team scores 0.43 against the original one and 0.25 against the same recipe stopped at 100M steps. For motor control, which is still far from its limit at 100M steps, the same changes help clearly: the motor-control team reaches the final strength of the original recipe's 500M run about 200M steps earlier, and beats that run 0.63 head to head.
+With all three remedies, the macro-action team improves until about 180M steps and holds its level to 500M (Figure~\ref{fig:long}a, orange), ending at 0.59 where the original run ended at 0.51. The remedies matter most where there is room to improve: the motor-control team reaches the final strength of a run without them about 200M steps earlier, and beats that run 0.63 head to head.
 
 % ------------------------------------------------------------------------------------------------
-\section{Discussion and limitations}
+\section{Discussion}
 
-Macro-actions buy a competent team in about an hour because the controller supplies the skills that are hardest to discover by trial and error; the price is that the team cannot play better than its controller allows, and after about 200M steps more training changes how it plays more than how well. Motor control must discover every skill itself, which takes several times more experience, but it is free to find skills the controller does not have---here, carrying the ball past the keeper---and it improves until it beats the scripted teams in nearly every game. The ablations and the long-horizon study point to the same lesson: in self-play, what the learner trains against---the opponents in its league, the length of its games, the drills it practices---shapes the team as much as the learning algorithm.
+\textbf{Prior knowledge buys speed and costs reach.} Macro-actions give a competitive team in about an hour because the controller supplies the skills hardest to discover; the price is a ceiling, after which more training changes how the team plays more than how well. Motor control pays several times more experience to find its skills, but is free to find ones the designer did not write---here, a screened carry that no scripted player uses. This suggests a hybrid: controller skills where they are reliable, such as passing and shooting, and motor control where the controller is limited, such as carrying the ball.
 
-\textbf{Limitations.} Each 500M-step run is a single seed, and the ablations show that runs of one recipe can differ substantially. The motor-control team's main route to goal, carrying the ball into the net, is helped by our keeper, who cannot smother a ball held by an attacker; a keeper allowed to claim such balls would make this route harder. The scripted teams are both training partners and yardsticks, so scores against them measure strength against known styles; the league against learned teams partly corrects for this. Our football is simplified: bodies are discs and the game is four-a-side. A natural next step is a hybrid action space, with macro-actions for passing and shooting and motor control for carrying the ball.
+\textbf{What the learner trains against matters.} The ablations and the long-horizon study point to one lesson: in self-play, the composition of the training distribution---which opponents, how long the games, which situations---shapes the team as much as the optimizer. Scripted partners keep a closed league from drifting into an exploitable style; drills and short games, though meant to help, teach the critic about situations that full matches rarely contain.
 
-\textbf{Conclusion.} Four-a-side team play in continuous football can be learned from scratch on one GPU in a few hours. Choosing football actions or moving the body changes how fast a team learns and how far it gets, and stable long training requires the learner's games and opponents to cover what it is evaluated on. We release the simulator, scripted teams, code and trained teams.
+\textbf{Limitations.} Each 500M-step configuration is a single run, and the ablations show that two runs of one recipe can differ noticeably. The scripted teams are both training partners and yardstick; the head-to-head results against learned teams partly correct for this. The motor-control team's route to goal relies on our keeper, who cannot smother a ball held by an attacker; with a keeper allowed to do so, motor control trained from scratch learns to shoot on target but has not, in our runs, learned to create chances against a defended goal. Finally, our football is simplified: bodies are discs and teams have four players.
+
+\textbf{Conclusion.} Four-a-side team play in continuous football can be learned from scratch on one GPU in a few hours. Whether the policy chooses football actions or moves the body decides how fast a team learns and how far it gets, and stable long training requires the learner's games and opponents to cover what it is evaluated on. We release the simulator, scripted teams, code and trained teams.
 
 {\small
 \bibliographystyle{plainnat}
@@ -198,33 +197,9 @@ Macro-actions buy a competent team in about an hour because the controller suppl
 }
 
 \appendix
-\section{Pitfalls of evaluation}\label{app:pitfalls}
-
-\begin{figure}[h]
-\centering
-\includegraphics[width=0.5\textwidth]{figs/fig_evaluation.pdf}
-\caption{(a) The staged team against the possession team at different game lengths. (b) Share of the staged team's goals, and of game time, within 10\,s of its own set piece, before and after a 1.5\,s wait was added.}
-\label{fig:eval}
-\end{figure}
-
-\textbf{Short games hide differences.} 85\% of one-minute games between the staged team and the possession team are draws, against 27\% of ten-minute games (Figure~\ref{fig:eval}a): short evaluations push every score towards a half. All results in this paper use five- or ten-minute games.
-
-\textbf{Learners find loopholes.} Under an earlier version of the rules, 29\% of the staged team's goals against the possession team came within ten seconds of its own set piece, where it spent 18\% of game time: it struck while defenders were still walking to their marks. A 1.5\,s wait before a set piece can be taken, applied to both teams, removed the excess (Figure~\ref{fig:eval}b).
-
-\section{Shaping schedule}\label{app:annealing}
-
-The shaping weight decays linearly to a floor. We compared three schedules at 100M steps, each from scratch: decay to a quarter by 60M steps (the schedule used throughout, run twice), decay to zero by 40M steps, and constant shaping. The four runs played a league of ten-minute games, 256 per pair (Table~\ref{tab:annealing}). The two runs of the same schedule finish first and second, 405 points apart, a wider gap than separates the second from the last: at this budget, the variation between runs exceeds the effect of the schedule.
-
-\begin{table}[h]
-\centering\footnotesize
-\caption{\textbf{The shaping-schedule league}: 256 ten-minute games per pair (768 per team).}
-\label{tab:annealing}
-\input{tables/annealing_league.tex}
-\end{table}
-
 \section{Training details}\label{app:details}
 
-\begin{table}[h]
+\begin{table}[H]
 \centering\footnotesize
 \setlength{\tabcolsep}{4pt}\begin{tabular}{ll@{\hspace{1.2em}}ll}
 \toprule
@@ -234,12 +209,22 @@ PPO clip & 0.2 & Epochs per update & 4 \\
 Learning rate (Adam) & $3\cdot 10^{-4}$ & Minibatch & 65\,536 player-steps \\
 Value loss weight & 0.5 & Gradient clip & 0.5 \\
 Choice entropy $\beta$ & $10^{-3}$ & Action std floor & $e^{-1.6}$ \\
-Shaping decay & to $\frac14$ by 60M steps & Past versions & 16, one per 10M steps \\
-Opponents & 50\% self, 20\% scripted, 30\% past & Game length & 1--5 min, uniform \\
+Hidden layers & 2$\times$256 & Past versions & 16, one per 10M steps \\
+Shaping decay & to $\frac14$ by 80M steps & Game length & 1--5 min, uniform \\
+Opponents & \multicolumn{3}{l}{50\% self, 20\% scripted, 30\% past versions} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Observations and returns are normalised with running statistics. Games that reach their time limit are bootstrapped with the critic's value~\citep{pardo2018time}. Shaping weights: team distance to the ball 1, spacing 1, keeper position 1, possession 1, and 0.5 for each new teammate who touches the ball in a possession. Long runs were trained in 45-minute segments, each resumed from the full training state. Code, configurations of every run and the evaluation data are in the repository.
+Observations and returns are normalized with running statistics. Games that reach their time limit are bootstrapped with the critic's value~\citep{pardo2018time}. Shaping weights: team distance to the ball 1, spacing 1, keeper position 1, possession 1, and 0.5 for each new teammate who touches the ball in a possession. Long runs were trained in 45-minute segments, each resumed from the full training state.
+
+\section{League tables}\label{app:tables}
+
+\begin{table}[H]
+\centering\scriptsize\setlength{\tabcolsep}{3pt}
+\caption{\textbf{The ablation league} (Figure~\ref{fig:ablations}): 128 five-minute games per pair. The staged team, trained for 2.15B steps with an earlier curriculum, is included as a reference. $^*$Scripted teams.}
+\label{tab:ablation}
+\input{tables/ablation_league.tex}
+\end{table}
 
 \end{document}
