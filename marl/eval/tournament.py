@@ -23,14 +23,17 @@ from marl.policy import load_team, random_team, team_from_checkpoint
 def elo(names, results, iters=2000):
     """Bradley-Terry fit on (a, b, score of a in [0,1], games); returns Elo with names[0] fixed at 0."""
     index = {name: i for i, name in enumerate(names)}
-    rating = np.zeros(len(names))
-    for _ in range(iters):  # gradient ascent on the log-likelihood, in Elo units
+    rating, played = np.zeros(len(names)), np.zeros(len(names))
+    for a, b, _, games in results:
+        played[index[a]] += games
+        played[index[b]] += games
+    for _ in range(iters):  # gradient ascent on the log-likelihood, in Elo units, each player's step scaled by its games
         gradient = np.zeros_like(rating)
         for a, b, score, games in results:
             expected = 1 / (1 + 10 ** ((rating[index[b]] - rating[index[a]]) / 400))
             gradient[index[a]] += games * (score - expected)
             gradient[index[b]] -= games * (score - expected)
-        rating += 4.0 * gradient / max(1, len(results))
+        rating += 200.0 * gradient / np.maximum(played, 1)
         rating -= rating[0]
     return dict(zip(names, rating))
 

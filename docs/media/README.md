@@ -8,23 +8,24 @@ in the top-left corner.
 ## league/: the final league's teams
 | File | Shows |
 |---|---|
-| [motor_500m_goal.gif](league/motor_500m_goal.gif) | the README's opening clip: the league winner carries the ball from the halfway line and scores against the possession team |
-| [motor_500m_vs_possession_goals.mp4](league/motor_500m_vs_possession_goals.mp4) | the league winner (motor control, 500M steps) against the strongest scripted team, a 10-minute game: 4-0 |
+| [motor_500m_goal.gif](league/motor_500m_goal.gif) | the README's opening clip: the motor-control team carries the ball from the halfway line into the possession team's goal |
+| [motor_500m_vs_possession_goals.mp4](league/motor_500m_vs_possession_goals.mp4) | motor control at 500M steps against the strongest scripted team, a 10-minute game: 7-1 |
 | [motor_500m_vs_direct_goals.mp4](league/motor_500m_vs_direct_goals.mp4) | … against the direct team |
 | [motor_500m_vs_counter_goals.mp4](league/motor_500m_vs_counter_goals.mp4) | … against the counter team |
 | [motor_500m_vs_press_goals.mp4](league/motor_500m_vs_press_goals.mp4) | … against the press team |
 | [motor_500m_vs_macro_100m_goals.mp4](league/motor_500m_vs_macro_100m_goals.mp4) | the winner against the runner-up, the macro-action team at 100M steps |
 | [motor_500m_vs_macro_500m_goals.mp4](league/motor_500m_vs_macro_500m_goals.mp4) | the two 500M-step teams: motor control against macro-actions |
+| [macro_500m_vs_possession_goals.mp4](league/macro_500m_vs_possession_goals.mp4) | the 500M-step macro-action team against the possession team, 30 minutes |
 | [macro_100m_vs_possession_goals.mp4](league/macro_100m_vs_possession_goals.mp4) | the 100M-step macro-action team against the possession team, 15 minutes: 3-1 |
 | [macro_100m_vs_staged_goals.mp4](league/macro_100m_vs_staged_goals.mp4) | the 100M-step macro-action team against the staged team, 15 minutes (the staged team wins this one 3-2, though over 256 games the macro-action team scores 0.81) |
 
 ## progression/: one run learning
 | File | Shows |
 |---|---|
-| [motor_10m_100m_500m.mp4](progression/motor_10m_100m_500m.mp4) | the motor-control run at 10M, 100M and 500M steps (top to bottom), each in the same minute against the possession team |
-| [motor_10m_100m_500m.gif](progression/motor_10m_100m_500m.gif) | 12 s of the same, side by side |
+| [motor_10m_250m_500m.mp4](progression/motor_10m_250m_500m.mp4) | the motor-control run at 10M, 250M and 500M steps (top to bottom), each in the same minute against the possession team: no plan, then the first carries, then the finished team |
+| [motor_10m_250m_500m.gif](progression/motor_10m_250m_500m.gif) | 12 s of the same, side by side |
 
-## game/: the rules in play (the league winner against the possession team; saves also against the direct team)
+## game/: the rules in play (motor control at 500M steps against the possession team; saves against the direct team)
 | File | Shows |
 |---|---|
 | [saves.mp4](game/saves.mp4) | keepers reaching shots on target; inside its box a keeper dives (faster) and blocks with its hands |

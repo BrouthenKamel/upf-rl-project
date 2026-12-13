@@ -28,6 +28,8 @@ def test_elo_orders_players_by_results():
     assert r["a"] == 0 and r["a"] < r["b"] < r["c"]
     even = elo(["a", "b"], [("a", "b", 0.5, 10)])
     assert abs(even["b"]) < 1
+    many = elo(["a", "b"], [("b", "a", 0.633, 256)])  # many games per pair: converges to the closed form
+    assert abs(many["b"] - 400 * np.log10(0.633 / 0.367)) < 0.5
 
 
 def test_spacing_potential_penalises_close_teammates_only():
