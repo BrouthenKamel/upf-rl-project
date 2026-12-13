@@ -20,7 +20,7 @@ from gameai.controller import controller
 from gameai.features import geometry_dim, geometry_features
 from gameai.teams import team_factory
 from marl.curriculum import Teacher
-from marl.nets import MAX_PLAYERS, Mirror, macro_out_dim, macro_out_sign, split_direction_heads, widen
+from marl.nets import MAX_PLAYERS, Mirror, macro_out_dim, macro_out_sign, motor_command, split_direction_heads, widen
 from marl.play import play_games
 from marl.policy import graphed, random_team, team_from_checkpoint
 from marl.train.config import parse
@@ -117,6 +117,7 @@ def main(argv=None):
                 "obs_dim": din, "act_dim": args.act_dim, "out_dim": out_dim, "actions": args.actions, "shot": args.shot,
                 "per_choice_directions": args.per_choice_directions, "geometry_features": args.geometry_features,
                 "hidden": args.hidden, "team_size": n, "rules": eval_rules, "arch": args.arch, "mirror": args.mirror,
+                "kick_trigger": args.kick_trigger,
                 **({"net": {"width": args.width, "layers": args.layers, "extra_dim": args.extra_dim}} if entity else {})}
 
     def league_members():  # saved in model.pt: a resumed run (--init) restarts with this league
@@ -166,6 +167,8 @@ def main(argv=None):
     flip_obs, flip_act = match.mirror_signs()
     flip_obs = torch.cat([flip_obs.float(), torch.ones(din - D, device=dev)])
     out_sign = macro_out_sign(n, dev, direction_heads(args)) if args.actions == "macro" else flip_act.float()
+    if args.kick_trigger:  # the trigger and the power are mirror-invariant
+        out_sign = torch.cat([out_sign, torch.ones(1, device=dev)])
 
     def sync_mirror():  # the mirror acts on normalised inputs: it follows the running statistics
         std = (obs_stats.var + 1e-8).sqrt()
@@ -219,6 +222,8 @@ def main(argv=None):
                         logp = dist.log_prob(a).sum(-1)
                         if args.actions == "macro":
                             a = macro_control(obs_blocks[ks, ss].reshape(-1, n, D), a.reshape(-1, n, 3)).reshape(len(ks), Eb, n, match.act_dim)
+                        elif args.kick_trigger:
+                            a = motor_command(a)
                         buf_logp[t, ks, ss], buf_value[t, ks, ss], buf_obs[t, ks, ss] = logp, learner.agent.value(x[ks, ss]), x[ks, ss]
                         buf_learner[t, ks, ss] = True
                     else:

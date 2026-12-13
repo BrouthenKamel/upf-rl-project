@@ -9,7 +9,7 @@ import torch
 
 from gameai.controller import controller_for
 from gameai.teams import SCRIPTED_TEAMS, team_factory
-from marl.nets import MacroDist, build_actor, direction_heads, encoder
+from marl.nets import MacroDist, build_actor, direction_heads, encoder, motor_command
 
 Team = Callable[[torch.Tensor], torch.Tensor]
 
@@ -39,11 +39,12 @@ def team_from_checkpoint(checkpoint: dict, device="cuda", deterministic: bool = 
                 return control(obs, dist.mode() if deterministic else dist.sample())
             return act
         noise = checkpoint["log_std"].clamp(-5, 1).exp().to(device)
+        command = motor_command if checkpoint.get("kick_trigger") else (lambda a: a.clamp(-1, 1))
 
         @torch.no_grad()
         def act(obs):
             a = actor(encode(obs))
-            return (a if deterministic else a + noise * torch.randn_like(a)).clamp(-1, 1)
+            return command(a if deterministic else a + noise * torch.randn_like(a))
         return act
 
     if match is not None:

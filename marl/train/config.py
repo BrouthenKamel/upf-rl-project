@@ -58,6 +58,10 @@ def parse(argv=None) -> argparse.Namespace:
     pol.add_argument("--layers", type=int, default=1, help="entity attention layers")
     pol.add_argument("--log-std-init", type=float, default=-0.5)
     pol.add_argument("--min-log-std", type=float, default=-1.6)
+    pol.add_argument("--kick-trigger", action="store_true", help="motor: a kick-trigger command and a separate kick power "
+                     "(six commands, marl.nets.motor_command) instead of kicking whenever the power is positive")
+    pol.add_argument("--min-kick-log-std", type=float, default=None, help="motor: floor of the kick commands' log std "
+                     "(default: --min-log-std)")
     pol.add_argument("--choice-entropy-coef", type=float, default=0.001, help="macro: entropy bonus on the choice of "
                      "football action, so the choice does not collapse onto chasing the ball")
 
@@ -115,7 +119,8 @@ def parse(argv=None) -> argparse.Namespace:
     args.rule_set = rules_from_args(args)
     assert args.rule_set["control"] and args.rule_set["out_of_bounds"], \
         "the scripted opponents and evaluations need ball control and set pieces (--control --out-of-bounds)"
-    args.act_dim = 3 if args.actions == "macro" else 5
+    assert not args.kick_trigger or args.actions == "motor", "--kick-trigger is a motor-control option"
+    args.act_dim = 3 if args.actions == "macro" else 6 if args.kick_trigger else 5
     args.min_game_time = min(args.min_game_time, args.game_time)  # --game-time alone: games of one length
     entity = args.arch == "entity"
     assert not entity or (args.actions == "motor" and not args.mirror and not args.geometry_features), \

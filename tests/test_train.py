@@ -14,7 +14,9 @@ TINY = ["--device", "cpu", "--no-compile", "--num-envs", "8", "--blocks", "2", "
                                    ["--actions", "motor", "--arch", "entity", "--no-mirror", "--no-geometry-features"],
                                    ["--actions", "motor", "--no-geometry-features"],
                                    ["--drills", "shot_1v1", "--drill-prob", "0"],  # listed drills at probability 0: no drills
-                                   ["--actions", "macro", "--no-per-choice-directions"]])
+                                   ["--actions", "macro", "--no-per-choice-directions"],
+                                   ["--actions", "motor", "--kick-trigger", "--min-kick-log-std", "-3", "--keeper-hands",
+                                    "--keeper-anchor", "--keeper-claim", "1.0", "--drills", "shot_1v1", "--drill-prob", "0.5"]])
 def test_league_trainer_runs_on_cpu_and_saves_playable_checkpoints(tmp_path, monkeypatch, extra):
     monkeypatch.chdir(tmp_path)
     train.main([*TINY, "--team-size", "2", "--blocks", "4", "--total-steps", "512", "--eval-every", "4", "--eval-games", "4",
@@ -103,3 +105,14 @@ def test_variable_game_length_trains(tmp_path, monkeypatch):
     train.main([*TINY, "--team-size", "2", "--min-game-time", "1", "--total-steps", "512", "--run-name", "v",
                 "--eval-every", "2", "--eval-games", "2", "--eval-game-time", "2", "--eval-opponents", "direct"])
     assert (tmp_path / "runs/marl/v/best.pt").exists()
+
+
+def test_kick_trigger_command_and_mirror():
+    from marl.nets import motor_command
+    a = torch.tensor([[0.3, -0.2, 0.1, -0.4, 0.5, 1.0], [0.3, -0.2, 0.1, 0.2, 0.5, -1.0], [0, 0, 0, 0.7, -0.3, 1.0]])
+    c = motor_command(a)
+    assert c.shape == (3, 5) and c[0, 3] < 0 and torch.isclose(c[1, 3], torch.tensor(0.05)) and c[2, 3] == 1.0
+    assert torch.equal(c[:, [0, 1, 2, 4]], a[:, [0, 1, 2, 4]])
+    flip = BatchedMatch(2, 1).mirror_signs()[1].float()
+    sign6 = torch.cat([flip, torch.ones(1)])  # the trainer's out_sign: trigger and power are mirror-invariant
+    assert torch.equal(motor_command(a * sign6), motor_command(a) * flip)

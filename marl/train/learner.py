@@ -57,6 +57,9 @@ class Learner:
         cuda = next(self.agent.parameters()).is_cuda
         self.opt = torch.optim.Adam(self.agent.parameters(), lr=args.lr, eps=1e-5, fused=cuda)
         self.skipped = 0  # updates dropped for a non-finite gradient
+        self.min_log_std = torch.full_like(self.agent.log_std.data, args.min_log_std)
+        if args.actions == "motor" and args.min_kick_log_std is not None:
+            self.min_log_std[3:] = args.min_kick_log_std  # the kick commands: power / trigger, angle (and power)
         self.amp = torch.autocast("cuda", dtype=torch.bfloat16, enabled=args.bf16 and cuda)
         self.loss = torch.compile(self._loss, dynamic=True) if args.compile and cuda else self._loss
 
@@ -92,7 +95,7 @@ class Learner:
                     self.skipped += 1
                     continue
                 self.opt.step()
-                self.agent.log_std.data.clamp_(min=a.min_log_std)
+                self.agent.log_std.data.clamp_(min=self.min_log_std)
                 stats.append(st)
         s = torch.stack(stats).mean(0).tolist() if stats else [0.0] * 5
         out = {"policy": s[0], "value": s[1], "approx_kl": s[2], "clipfrac": s[3],

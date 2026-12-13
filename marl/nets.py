@@ -102,6 +102,14 @@ class EntityAgent(nn.Module):
         return a, d.log_prob(a).sum(-1), self.value(obs)
 
 
+def motor_command(a: torch.Tensor) -> torch.Tensor:
+    """Kick-trigger actions (..., 6) [forward, lateral, turn, trigger, kick angle, power] -> the game's (..., 5): the
+    ball is kicked when the trigger is positive, at power (a5 + 1) / 2, so keeping the ball does not pull the power down."""
+    a = a.clamp(-1, 1)
+    power = torch.where(a[..., 3] > 0, ((a[..., 5] + 1) / 2).clamp(min=0.05), -1.0)
+    return torch.stack([a[..., 0], a[..., 1], a[..., 2], power, a[..., 4]], -1)
+
+
 def direction_heads(checkpoint: dict) -> int:
     """Direction means of a macro-action actor: one per directed choice (move, dribble, shoot) or one shared."""
     return 3 if checkpoint["per_choice_directions"] else 1
