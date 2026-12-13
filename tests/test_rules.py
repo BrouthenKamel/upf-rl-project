@@ -549,3 +549,28 @@ def test_scripted_keeper_releases_the_ball_inside_its_box():
         holding = torch.where(hold, holding + match.dt, 0.0)
         assert holding.max() <= match.rules["hands_time"] + 1.0
     assert out_of_box < 64  # at most a step past the line now and then
+
+
+def test_scripted_keeper_rushes_a_carrier_entering_its_box():
+    rules = {**STANDARD_RULES, "keeper_hands": True, "keeper_anchor": True, "keeper_claim": 1.0}
+    match = BatchedMatch(4, 64, "cpu", max_game_time=60.0, terminate_on_goal=False, p_random=0.0, rules=rules)
+    obs = match.reset()
+    pos = match.pos.clone()
+    pos[:, 0] = torch.tensor([1.2, match.W / 2])  # team 0's keeper on its spot
+    pos[:, 5] = torch.tensor([14.0, match.W / 2 + 7.0])  # team 1's carrier at the box, heading for the near post
+    pos[:, [1, 2, 3, 6, 7]] = torch.tensor([match.L / 2, 5.0])
+    ori = torch.zeros(64, 8)
+    ori[:, 5] = math.atan2(-2.5, -13.0)
+    match.set_state(torch.arange(64), pos, ori, pos[:, 5] + 0.7 * torch.stack([ori[:, 5].cos(), ori[:, 5].sin()], -1))
+    match.owner[:], match.restart[:] = 5, -1
+    obs = match.observe()
+    keeper = make_team(match, "possession")
+    took = torch.zeros(64, dtype=torch.bool)
+    for _ in range(40):
+        act = torch.zeros(64, 8, 5)
+        act[:, :4] = keeper(obs[:, :4])
+        act[:, [1, 2, 3]] = 0.0  # only the keeper defends
+        act[:, 5, 0] = 0.6  # the carrier walks on
+        obs, *_ = match.step(act)
+        took |= match.owner == 0
+    assert took.float().mean() > 0.8

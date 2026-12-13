@@ -277,6 +277,8 @@ def _keeper_spot(match, S, theirs_has):
     mine = (S.ball - S.pos[:, 0]).norm(dim=-1)
     t_opp = ((S.opp - S.ball[:, None]).norm(dim=-1) / match.phys.player_max_speed).amin(1)
     claim = in_box & (mine / (match.phys.player_max_speed * match.keeper_speed) < t_opp + 0.3)
+    if match.keeper_claim > 0:  # a keeper that can smother a carried ball rushes a carrier entering its box
+        claim = claim | (in_box & theirs_has)
     return torch.where(claim[:, None], S.ball, guard)
 
 
