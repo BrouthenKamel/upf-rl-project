@@ -17,6 +17,7 @@ HERE = Path(__file__).parent
 DATA, FIGS, TABLES = HERE / "data", HERE / "figs", HERE / "tables"
 BLUE, ORANGE, GRAY, INK, INK2 = "#257de0", "#f47230", "#b5b5b5", "#191919", "#666666"
 RUNS = {"macro_500m": ("macro-actions", BLUE), "motor_500m": ("motor control", ORANGE)}
+SCRIPTED = ["possession", "direct", "counter", "press"]
 LABEL = {"motor_500m": "Motor, 500M", "macro_100m": "Macro, 100M", "macro_500m": "Macro, 500M", "staged": "Staged, 2.15B",
          "possession": "Possession$^*$", "direct": "Direct$^*$", "counter": "Counter$^*$", "press": "Press$^*$",
          "full": "Full recipe", "full_seed2": "Full recipe, 2nd seed", "no_drills": "No drills",
@@ -45,34 +46,82 @@ def smooth(y, k=9):
     return np.convolve(pad, np.ones(k) / k, mode="valid")
 
 
-def fig_learning():
-    """(a) Score against the scripted teams at each saved checkpoint; (b, c) how each team plays during training."""
-    fig, axes = plt.subplots(1, 3, figsize=(5.5, 1.75), gridspec_kw={"wspace": 0.45})
-    curve = defaultdict(lambda: defaultdict(list))
+def curves():
+    """{(run, opponent, metric): (steps in M, values)} of the fixed-recipe 500M runs (in-training evaluation)."""
+    out = defaultdict(lambda: ([], []))
     for r in rows("learning_curves_500m.csv"):
-        curve[r["run"]][int(r["step"]) / 1e6].append(float(r["score"]))
+        x, y = out[(r["run"], r["opponent"], r["metric"])]
+        x.append(int(r["step"]) / 1e6)
+        y.append(float(r["value"]))
+    return out
+
+
+def fig_learning():
+    """(a) Score against the scripted teams in full-length games; (b, c) how each team plays against possession."""
+    c = curves()
+    fig, axes = plt.subplots(1, 3, figsize=(5.5, 1.75), gridspec_kw={"wspace": 0.45})
     ax = axes[0]
     for run, (label, color) in RUNS.items():
-        steps = sorted(curve[run])
-        ax.plot(steps, [np.mean(curve[run][s]) for s in steps], color=color, marker="o", ms=3, label=label)
-        ax.fill_between(steps, [min(curve[run][s]) for s in steps], [max(curve[run][s]) for s in steps],
-                        color=color, alpha=0.15, lw=0)
+        per = [c[(run, o, "score")] for o in SCRIPTED]
+        if not per[0][0]:
+            continue
+        steps, ys = per[0][0], np.array([y for _, y in per])
+        ax.plot(steps, ys.mean(0), color=color, marker="o", ms=2.5, label=label)
+        ax.fill_between(steps, ys.min(0), ys.max(0), color=color, alpha=0.15, lw=0)
     ax.axhline(0.5, color=INK2, lw=0.5, ls=":")
-    ax.set(xlabel="environment steps (M)", ylabel="score vs scripted teams", ylim=(0.25, 0.9), xlim=(0, 520))
-    ax.legend(loc="upper left", handlelength=1.2)
+    ax.set(xlabel="environment steps (M)", ylabel="score vs scripted teams", ylim=(0, 1.02), xlim=(0, 520))
     ax.set_title("(a) strength", loc="left")
-    diag = defaultdict(lambda: ([], []))
-    for r in rows("training_diagnostics_500m.csv"):
-        diag[(r["run"], r["metric"])][0].append(int(r["step"]) / 1e6)
-        diag[(r["run"], r["metric"])][1].append(float(r["value"]))
-    for ax, metric, title, ylabel in ((axes[1], "carries_vs_possession", "(b) carrying the ball", "carries per game"),
-                                      (axes[2], "passes_vs_possession", "(c) passing", "passes per game")):
-        for run, (_, color) in RUNS.items():
-            x, y = diag[(run, metric)]
-            ax.plot(x, smooth(y), color=color)
+    for ax, metric, title, ylabel in ((axes[1], "carries", "(b) carrying the ball", "carries per game"),
+                                      (axes[2], "passes", "(c) passing", "passes per game")):
+        for run, (label, color) in RUNS.items():
+            x, y = c[(run, "possession", metric)]
+            if x:
+                ax.plot(x, y, color=color, marker="o", ms=2.5, label=label)
         ax.set(xlabel="environment steps (M)", ylabel=ylabel, xlim=(0, 520), ylim=(0, None))
         ax.set_title(title, loc="left")
+    axes[2].legend(loc="center right", handlelength=1.2)
     fig.savefig(FIGS / "fig_learning.pdf")
+
+
+def fig_long_training():
+    """The original macro-action recipe in long training: (a) score by game length, (b) the choice distribution."""
+    d = defaultdict(dict)
+    for r in rows("long_training_diagnosis.csv"):
+        d[(r["metric"], int(r["game_seconds"]))][int(r["step_m"])] = float(r["value"])
+    fig, (a, b, e) = plt.subplots(1, 3, figsize=(5.5, 1.7), gridspec_kw={"wspace": 0.5})
+    for secs, color, label in ((60, GRAY, "1-min games (as trained)"), (300, BLUE, "5-min games")):
+        x = sorted(d[("score_mean", secs)])
+        a.plot(x, [d[("score_mean", secs)][s] for s in x], color=color, marker="o", ms=3, label=label)
+    fixed = curves()
+    per = [fixed[("macro_500m", o, "score")] for o in SCRIPTED]
+    if per[0][0]:
+        a.plot(per[0][0], np.mean([y for _, y in per], 0), color=ORANGE, lw=1.0, label="5-min, fixed recipe")
+    a.axhline(0.5, color=INK2, lw=0.5, ls=":")
+    a.set(xlabel="environment steps (M)", ylabel="score vs scripted teams", ylim=(0.3, 0.7), xlim=(0, 520))
+    a.legend(loc="lower left", handlelength=1.2, fontsize=5.5)
+    a.set_title("(a) game length", loc="left")
+    steps = sorted(d[("choice_get_ball", 60)])
+    names = [("choice_move", "move"), ("choice_get_ball", "get ball"), ("choice_dribble", "dribble"), ("choice_shoot", "shoot")]
+    shades = [GRAY, BLUE, ORANGE, INK2]
+    bottom = np.zeros(len(steps))
+    for (k, label), color in zip(names, shades):
+        v = np.array([d[(k, 60)][s] for s in steps])
+        b.bar(range(len(steps)), v, bottom=bottom, color=color, width=0.7, label=label)
+        bottom += v
+    b.set_xticks(range(len(steps)), [str(s) for s in steps], fontsize=5.5, rotation=45)
+    b.set(xlabel="environment steps (M)", ylabel="share of choices", ylim=(0, 1))
+    b.legend(loc="upper center", ncol=2, fontsize=5.5, handlelength=0.8, columnspacing=0.8, bbox_to_anchor=(0.5, -0.45))
+    b.grid(axis="x", visible=False)
+    b.set_title("(b) choices (original)", loc="left")
+    x = sorted(d[("choice_entropy", 60)])
+    e.plot(x, [d[("choice_entropy", 60)][s] for s in x], color=GRAY, marker="o", ms=3, label="original")
+    xs, ys = fixed[("macro_500m", "", "choice_entropy")]
+    if xs:
+        e.plot(xs, smooth(ys, 15), color=ORANGE, lw=1.0, label="fixed recipe")
+    e.set(xlabel="environment steps (M)", ylabel="choice entropy (nats)", ylim=(0, 2), xlim=(0, 520))
+    e.legend(loc="upper right", handlelength=1.2, fontsize=5.5)
+    e.set_title("(c) entropy", loc="left")
+    fig.savefig(FIGS / "fig_long_training.pdf")
 
 
 def fig_head_to_head():
@@ -113,7 +162,7 @@ def fig_evaluation():
     a.plot(minutes, [float(g["mode"][t]["draw"]) for t in minutes], color=GRAY, marker="^", ms=3, label="draws")
     a.axhline(0.5, color=INK2, lw=0.5, ls=":")
     a.set(xlabel="game length (min)", xticks=minutes, ylim=(0, 0.9))
-    a.legend(loc="upper right", handlelength=1.2)
+    a.legend(loc="lower right", handlelength=1.2)
     a.set_title("(a) game length", loc="left")
     s = rows("set_piece_goals.csv")
     x = np.arange(len(s))
@@ -144,6 +193,7 @@ if __name__ == "__main__":
     FIGS.mkdir(exist_ok=True)
     TABLES.mkdir(exist_ok=True)
     fig_learning()
+    fig_long_training()
     fig_head_to_head()
     fig_evaluation()
     for league in ("final_league", "ablation_league", "annealing_league"):

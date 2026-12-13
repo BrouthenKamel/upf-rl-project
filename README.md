@@ -24,21 +24,24 @@ learn; it ended with a team that wins a league against every scripted style, and
 | **Rules** | Calibrated without a learner: every rule change matches a policy-free measurement ([environment](docs/kb/environment.md#rules)). |
 | **Agent** | Shared-parameter PPO with a mirror-symmetric network, on either football macro-actions (move, get ball, dribble, shoot, pass to a teammate, run by a scripted controller) or raw motor commands. |
 | **League** | 50% self-play, 30% past snapshots and 20% scripted teams, opponents chosen by prioritized fictitious self-play. |
-| **Result** | Macro-actions learn fast: the best team at 100M steps (50 min). Motor control learns further: after 500M steps (2.5 h) it wins the final league and beats every scripted style 0.82–0.89 (win + ½ draw). |
+| **Result** | Macro-actions learn fast: a strong team at 100M steps (about an hour). Motor control learns further: after 500M steps (3.5 h) it wins the final league, beating every scripted style 0.99–1.00 (win + ½ draw) and drawing with the best macro-action team. |
 | **Ablations** | Mirror symmetry, reward shaping and scripted opponents matter; the drill curriculum we had kept all along hurt. |
 
 **The final league** (256 ten-minute games per pair, 3 points for a win, [results](docs/kb/results.md)):
 
 | Pos | Team | W | D | L | GF | GA | GD | Pts |
 |---|---|---|---|---|---|---|---|---|
-| 1 | **Motor control, 500M steps** ([model](docs/logs/teams/motor_500m/)) | 1214 | 246 | 332 | 5222 | 2356 | +2866 | **3888** |
-| 2 | Macro-actions, 100M steps ([model](docs/logs/ablations/no_drills/)) | 1166 | 309 | 317 | 3823 | 1799 | +2024 | 3807 |
-| 3 | Possession (scripted) | 873 | 408 | 511 | 2659 | 2018 | +641 | 3027 |
-| 4 | Staged, macro-actions, 2.15B steps ([model](docs/logs/teams/staged/)) | 808 | 438 | 546 | 2459 | 1832 | +627 | 2862 |
-| 5 | Macro-actions, 500M steps ([model](docs/logs/teams/macro_500m/)) | 439 | 435 | 918 | 1843 | 3242 | −1399 | 1752 |
-| 6 | Counter (scripted) | 377 | 417 | 998 | 1431 | 2969 | −1538 | 1548 |
-| 7 | Direct (scripted) | 356 | 451 | 985 | 1470 | 3110 | −1640 | 1519 |
-| 8 | Press (scripted) | 340 | 486 | 966 | 1195 | 2776 | −1581 | 1506 |
+| 1 | **Motor control, 500M steps** ([model](docs/logs/teams/motor_500m/)) | 1488 | 115 | 189 | 13025 | 2717 | +10308 | **4579** |
+| 2 | Macro-actions, 100M steps ([model](docs/logs/ablations/no_drills/)) | 1218 | 312 | 262 | 4140 | 1806 | +2334 | 3966 |
+| 3 | Possession (scripted) | 797 | 369 | 626 | 2629 | 3459 | −830 | 2760 |
+| 4 | Staged, macro-actions, 2.15B steps ([model](docs/logs/teams/staged/)) | 751 | 444 | 597 | 2408 | 2204 | +204 | 2697 |
+| 5 | Macro-actions, 500M steps ([model](docs/logs/teams/macro_500m/)) | 551 | 378 | 863 | 2194 | 3641 | −1447 | 2031 |
+| 6 | Direct (scripted) | 349 | 368 | 1075 | 1448 | 5121 | −3673 | 1415 |
+| 7 | Press (scripted) | 304 | 439 | 1049 | 1237 | 4582 | −3345 | 1351 |
+| 8 | Counter (scripted) | 300 | 395 | 1097 | 1326 | 4877 | −3551 | 1295 |
+
+Head to head, the league winner and the 100M macro-action team are level (0.50); the winner's lead comes from beating
+the scripted teams by 8–11 goals a game.
 
 ## Videos
 Every video is rendered with the game's own pygame viewer; the full index, with what each one shows, is in
@@ -46,8 +49,9 @@ Every video is rendered with the game's own pygame viewer; the full index, with 
 
 | | |
 |---|---|
-| **The league winner** | goals against [possession](docs/media/league/motor_500m_vs_possession_goals.mp4) · [direct](docs/media/league/motor_500m_vs_direct_goals.mp4) · [counter](docs/media/league/motor_500m_vs_counter_goals.mp4) · [press](docs/media/league/motor_500m_vs_press_goals.mp4) · [the 100M macro-action team](docs/media/league/motor_500m_vs_macro_100m_goals.mp4) · [the 500M macro-action team](docs/media/league/motor_500m_vs_macro_500m_goals.mp4) |
-| **How it learned** | [the same run at 10M, 100M and 500M steps](docs/media/progression/motor_10m_100m_500m.mp4) against the possession team |
+| **The league winner** | goals against [possession](docs/media/league/motor_500m_vs_possession_goals.mp4) · [direct](docs/media/league/motor_500m_vs_direct_goals.mp4) · [counter](docs/media/league/motor_500m_vs_counter_goals.mp4) · [press](docs/media/league/motor_500m_vs_press_goals.mp4) · [the 100M macro-action team](docs/media/league/motor_500m_vs_macro_100m_goals.mp4) (a level match) · [the 500M macro-action team](docs/media/league/motor_500m_vs_macro_500m_goals.mp4) |
+| **The macro-action teams** | [500M steps](docs/media/league/macro_500m_vs_possession_goals.mp4) and [100M steps](docs/media/league/macro_100m_vs_possession_goals.mp4) against the possession team |
+| **How it learned** | [the same run at 10M, 250M and 500M steps](docs/media/progression/motor_10m_250m_500m.mp4) against the possession team |
 | **The game** | [keeper saves](docs/media/game/saves.mp4) · [tackles](docs/media/game/tackles.mp4) · [set pieces](docs/media/game/set_pieces.mp4) |
 | **The scripted teams** | [possession vs press](docs/media/scripted/possession_vs_press.mp4) · [direct vs counter](docs/media/scripted/direct_vs_counter.mp4) |
 | **Ablations** | [full recipe vs no mirror symmetry](docs/media/ablations/full_vs_no_mirror_goals.mp4) · [goals-only reward](docs/media/ablations/goals_only_vs_possession.mp4) · [motor vs macro at 100M steps](docs/media/ablations/motor_vs_macro_100m.mp4) |
@@ -61,10 +65,10 @@ uv pip install -e ".[dev]"        # add a CUDA build of torch for GPU training: 
 # watch the league winner play the strongest scripted team (live window; --out x.mp4 to record)
 python -m env.simulation --red docs/logs/teams/motor_500m/model.pt --blue possession --deterministic
 
-# train the recommended recipe from scratch: macro-actions, 100M steps, about 50 min on a laptop RTX 4070
+# train the recommended recipe from scratch: macro-actions, 100M steps, about 1 h 10 min on a laptop RTX 4070
 python -m marl.train --run-name my_team --total-steps 100e6
-# ... or motor control, which needs longer: about 2.5 h for 500M steps
-python -m marl.train --run-name my_motor_team --actions motor --total-steps 500e6 --hours 3
+# ... or motor control, which needs longer: about 3.5 h for 500M steps
+python -m marl.train --run-name my_motor_team --actions motor --total-steps 500e6 --hours 4
 
 # put it in a league with the published teams and the scripted ones
 python -m marl.eval.tournament --deterministic --game-time 600 --games 128 --out league.csv \
@@ -93,7 +97,8 @@ python -m pytest tests/           # physics, rules, scripted teams, training, an
 5. **Football actions plus a learned correction.** Macro-actions, geometry features and a residual shot produced a staged team trained over 2.15B steps.
 6. **Honest evaluation.** Ten-minute games, greedy play, full-state resumes, and closing a set-piece loophole behind 29% of the team's goals.
 7. **Ablations from scratch.** Symmetry, shaping and scripted opponents matter. Removing the drills we had kept all along gave a better team in 100M steps than the staged one.
-8. **A league, and a long run per action space.** Macro-actions peaked early and then declined; motor control kept learning, discovered carrying the ball, and won.
+8. **A long run per action space.** Macro-actions learned fast and plateaued; motor control kept learning and discovered carrying the ball into the goal.
+9. **Long training, made stable.** The first macro-action run got weaker in full-length games as it trained. Training on games of 1–5 minutes, an entropy bonus on the choice of action and a league that remembers the whole run removed the decline.
 
 The full story, with numbers, is in [docs/kb/journey.md](docs/kb/journey.md).
 

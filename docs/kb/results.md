@@ -10,35 +10,61 @@ Each pair plays 256 ten-minute games.
 
 | Pos | Team | P | W | D | L | GF | GA | GD | Pts |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | Motor control, 500M steps | 1792 | 1214 | 246 | 332 | 5222 | 2356 | +2866 | 3888 |
-| 2 | Macro-actions, 100M steps | 1792 | 1166 | 309 | 317 | 3823 | 1799 | +2024 | 3807 |
-| 3 | Possession (scripted) | 1792 | 873 | 408 | 511 | 2659 | 2018 | +641 | 3027 |
-| 4 | Staged (macro-actions, 2.15B steps) | 1792 | 808 | 438 | 546 | 2459 | 1832 | +627 | 2862 |
-| 5 | Macro-actions, 500M steps | 1792 | 439 | 435 | 918 | 1843 | 3242 | −1399 | 1752 |
-| 6 | Counter (scripted) | 1792 | 377 | 417 | 998 | 1431 | 2969 | −1538 | 1548 |
-| 7 | Direct (scripted) | 1792 | 356 | 451 | 985 | 1470 | 3110 | −1640 | 1519 |
-| 8 | Press (scripted) | 1792 | 340 | 486 | 966 | 1195 | 2776 | −1581 | 1506 |
+| 1 | Motor control, 500M steps | 1792 | 1488 | 115 | 189 | 13025 | 2717 | +10308 | 4579 |
+| 2 | Macro-actions, 100M steps | 1792 | 1218 | 312 | 262 | 4140 | 1806 | +2334 | 3966 |
+| 3 | Possession (scripted) | 1792 | 797 | 369 | 626 | 2629 | 3459 | −830 | 2760 |
+| 4 | Staged (macro-actions, 2.15B steps) | 1792 | 751 | 444 | 597 | 2408 | 2204 | +204 | 2697 |
+| 5 | Macro-actions, 500M steps | 1792 | 551 | 378 | 863 | 2194 | 3641 | −1447 | 2031 |
+| 6 | Direct (scripted) | 1792 | 349 | 368 | 1075 | 1448 | 5121 | −3673 | 1415 |
+| 7 | Press (scripted) | 1792 | 304 | 439 | 1049 | 1237 | 4582 | −3345 | 1351 |
+| 8 | Counter (scripted) | 1792 | 300 | 395 | 1097 | 1326 | 4877 | −3551 | 1295 |
 
-- **Motor control wins.** It beats each scripted team 0.82–0.89 (score = P(win) + ½ P(draw)) and the macro-action
-  team trained alongside it 0.96.
-- **Strength is not transitive.** The winner loses 0.26 to the staged team, which the runner-up beats 0.81, while
-  the winner beats the runner-up 0.63. The table weighs this cycle against the whole field.
+- **Motor control wins by breadth.** It beats the possession team 0.99 and the other three scripted teams in all
+  256 games each (8–11 goals per game), and the macro-action team trained alongside it 0.98 (score = P(win) +
+  ½ P(draw)).
+- **Head to head, the best teams are level.** Motor control draws with the 100M macro-action team (0.50, 2.9 goals
+  to 2.8) and beats the staged team 0.57. The 100M macro-action team is the only team nobody beats; it ranks second
+  because it beats the scripted teams by less (0.63–0.90).
+- **The 500M macro-action team** finishes fifth, behind the possession team, and loses 0.17 to the 100M team.
 
 Teams: `docs/logs/teams/{motor_500m,macro_500m,staged}` and `docs/logs/ablations/no_drills` (the macro-action recipe at
 100M steps). Matches: [final_league_matches.csv](../paper/data/final_league_matches.csv).
 
 ## Macro-actions learn fast, motor control learns further
-Both 500M-step runs use the same recipe without drills; only the action space differs
-([learning_curves_500m.csv](../paper/data/learning_curves_500m.csv),
-[training_diagnostics_500m.csv](../paper/data/training_diagnostics_500m.csv)).
+Both 500M-step runs use the long-training recipe (games of 1–5 minutes, a league sampled over the whole run); only the
+action space differs, plus an entropy bonus on the macro choice. Scores are in 5-minute games against the four
+scripted teams, measured during training
+([learning_curves_500m.csv](../paper/data/learning_curves_500m.csv)).
 
-- **Macro-actions** peak at the first checkpoint (0.58 against the scripted teams at 96M steps) and decline slowly to
-  0.48 at 500M. While declining the team passes more and its players draw closer together (team spread 24 m → 19 m).
-  The action noise sits at its floor early and the policy barely moves (approximate KL near 0).
-- **Motor control** stays below the macro team for 300M steps (0.38 at 158M, 0.44 at 311M), then rises to 0.73 and
-  0.80. The rise coincides with a new skill: carrying the ball past opponents, from about one carry per game against
-  the possession team to three, and from no goals against it to one every two games.
-- Wall-clock: 4.4 h for macro-actions, 2.5 h for motor control on a laptop RTX 4070.
+- **Macro-actions** pass 0.5 by about 120M steps, reach 0.59 at 183M and then hold 0.57–0.60 to 500M steps (0.595
+  at the end). The controller bounds what the team can do with the ball, and it plateaus there.
+- **Motor control** spends its first 200M steps learning to defend (0.23–0.30), then climbs quickly: 0.51 at 217M,
+  0.80 at 293M, 0.96 at 472M, scoring 4.5 goals a game and conceding 0.7. It learns to carry the ball into the goal:
+  against the possession team it scores 3.9 goals from 2 shots a game, the last touch 28 m out on average, after 15
+  carries.
+- Wall-clock on a laptop RTX 4070: about 6 h for macro-actions (with evaluations), 3.4 h for motor control.
+
+## Training for long horizons
+The first 500M-step runs ([teams/first_recipe](../logs/teams/first_recipe/)) were trained on 1-minute games with a
+league of the 8 most recent snapshots. The macro-action team got weaker as it trained when judged in 5-minute games,
+although not in 1-minute ones ([long_training_diagnosis.csv](../paper/data/long_training_diagnosis.csv), 256 games
+per opponent and length):
+
+| Checkpoint | 94M | 181M | 265M | 348M | 432M | 497M |
+|---|---|---|---|---|---|---|
+| 1-minute games | 0.549 | 0.541 | 0.557 | 0.563 | 0.557 | 0.554 |
+| 5-minute games | 0.616 | 0.538 | 0.577 | 0.545 | 0.540 | 0.505 |
+
+- **Mismatch:** the policy kept improving at the game it trained on; the 5-minute game rewards a different balance.
+- **Collapse:** the entropy of the macro choice fell from 0.34 to 0.15 nats, and "get ball" rose from 33% to 60% of
+  decisions.
+- **Forgetting:** the 500M team lost 0.47 to its own 94M checkpoint, outside the league's recent memory.
+
+**The fix:** games of random length between 1 and 5 minutes per block of games, an entropy bonus of 0.001 on the
+choice, and a league whose older half is a reservoir sample of the whole run. With it the macro-action curve no longer
+declines, and the new motor-control team reaches the first run's final level about 200M steps earlier and beats it
+0.63 head to head. The new macro team loses 0.43 to the first one and 0.25 to the 100M team in 5-minute head-to-head
+games: a stable curve against the scripted teams does not make it the strongest macro-action team.
 
 ## Ablations at 100M steps
 Each run removes one component of the full macro-action recipe and trains from scratch for 100M steps; a second seed of

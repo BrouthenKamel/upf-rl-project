@@ -1,0 +1,276 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\graphicspath{{../paper/figs/}{frames/}}
+
+% --- football look: pitch-green bars, chalk lines, team colours ---------------------------------
+\definecolor{pitch}{HTML}{1E7A2E}
+\definecolor{pitchdark}{HTML}{14531F}
+\definecolor{chalk}{HTML}{F4F4F0}
+\definecolor{ink}{HTML}{191919}
+\definecolor{ink2}{HTML}{666666}
+\definecolor{red}{HTML}{D7263D}
+\definecolor{blue}{HTML}{257DE0}
+\definecolor{orange}{HTML}{F47230}
+\setbeamercolor{normal text}{fg=ink,bg=white}
+\setbeamercolor{frametitle}{fg=chalk,bg=pitchdark}
+\setbeamercolor{structure}{fg=pitch}
+\setbeamercolor{alerted text}{fg=red}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}{\color{pitch}$\bullet$}
+\setbeamertemplate{frametitle}{%
+  \nointerlineskip
+  \begin{beamercolorbox}[wd=\paperwidth,ht=2.4em,dp=0.9em,leftskip=1.2em]{frametitle}
+    \usebeamerfont{frametitle}\insertframetitle
+  \end{beamercolorbox}%
+  \vspace{-0.9em}{\color{chalk}\rule{\paperwidth}{0.6pt}}}
+\setbeamertemplate{footline}{%
+  \hfill{\color{ink2}\scriptsize\insertframenumber\hspace{1.2em}}\vspace{0.6em}}
+\tikzset{box/.style={draw, rounded corners=3pt, align=center, inner sep=5pt, fill=#1!8, draw=#1}}
+\newcommand{\key}[1]{{\color{pitch}\bfseries #1}}
+
+\title{Learning Four-a-Side Football from Scratch}
+\subtitle{Macro-actions, motor control and league self-play}
+\date{Reinforcement Learning --- final project}
+
+\begin{document}
+
+% ------------------------------------------------------------------------------------------------
+{\setbeamertemplate{footline}{}
+\begin{frame}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[pitch] (current page.south west) rectangle (current page.north east);
+  \begin{scope}[chalk, line width=0.8pt, opacity=0.55]
+    \draw ($(current page.south)+(0,0.5)$) -- ($(current page.north)+(0,-0.5)$);
+    \draw (current page.center) circle (1.6);
+    \fill (current page.center) circle (2.5pt);
+    \draw ($(current page.south west)+(0.5,0.5)$) rectangle ($(current page.north east)+(-0.5,-0.5)$);
+    \draw ($(current page.west)+(0.5,-2)$) rectangle ($(current page.west)+(2.4,2)$);
+    \draw ($(current page.east)+(-0.5,-2)$) rectangle ($(current page.east)+(-2.4,2)$);
+  \end{scope}
+  \node[chalk, align=center, font=\Huge\bfseries] at ($(current page.center)+(0,0.55)$) {Learning Four-a-Side Football\\[2pt] from Scratch};
+  \node[chalk, font=\large] at ($(current page.center)+(0,-1.0)$) {macro-actions, motor control and league self-play};
+  \node[chalk, font=\small, opacity=0.85] at ($(current page.south)+(0,1.0)$) {Reinforcement Learning --- final project};
+\end{tikzpicture}
+\end{frame}}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{The question}
+\begin{columns}[c]
+\column{0.5\textwidth}
+\begin{itemize}\setlength\itemsep{10pt}
+\item Football: sparse reward, an adapting opponent, teammates to anticipate
+\item Benchmarks give a \emph{pass button}; robotics learns \emph{joint torques}
+\item \key{Should a team choose what to do, or learn how to move?}
+\end{itemize}
+\column{0.46\textwidth}
+\centering
+\begin{tikzpicture}[font=\small]
+  \node[draw=pitch, rounded corners, fill=pitch!8, minimum width=5.2cm, align=center] (m) at (0,1.1) {\textbf{macro-actions}\\ move, get ball, dribble,\\ shoot, pass $\to$ controller};
+  \node[draw=orange, rounded corners, fill=orange!8, minimum width=5.2cm, align=center] (c) at (0,-1.1) {\textbf{motor control}\\ accelerate, turn,\\ kick power, kick angle};
+  \node[ink2] at (0,0) {same game, same learner};
+\end{tikzpicture}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{The game}
+\begin{columns}[c]
+\column{0.56\textwidth}
+\includegraphics[width=\linewidth]{possession_vs_press.png}
+\column{0.42\textwidth}
+\begin{itemize}\setlength\itemsep{8pt}
+\item 4 vs 4 on a 73\,m $\times$ 47\,m pitch, physics at 10\,Hz
+\item Ball control, tackles, a diving keeper, stamina
+\item Kickoffs, throw-ins, corners, goal kicks
+\item Each player sees the pitch from its own team's side
+\item \key{4096 matches at once on one laptop GPU}
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Four scripted teams: sparring partners and yardstick}
+\begin{columns}[c]
+\column{0.5\textwidth}
+\begin{itemize}\setlength\itemsep{8pt}
+\item The player first to the ball compares \emph{shot, pass, clearance, dribble} by expected value
+\item The others support, mark and press
+\item Four styles: \textbf{possession}, direct, counter, press
+\item Rules tuned with these teams only, never with a learner
+\end{itemize}
+\column{0.46\textwidth}
+\centering\small
+\begin{tabular}{lc}
+\toprule
+style & strength \\
+\midrule
+possession & \textcolor{pitch}{$\bullet\bullet\bullet\bullet$} \\
+counter & \textcolor{pitch}{$\bullet\bullet$} \\
+direct & \textcolor{pitch}{$\bullet\bullet$} \\
+press & \textcolor{pitch}{$\bullet\bullet$} \\
+\bottomrule
+\end{tabular}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Learning a team}
+\centering
+\begin{tikzpicture}[font=\small, ar/.style={-{Stealth[length=2.2mm]}, thick, ink2}]
+\node[box=blue] (obs) at (0,0.8) {observation\\ \footnotesize own team's frame};
+\node[box=blue] (geo) at (0,-0.8) {geometry\\ \footnotesize shot \& pass chances};
+\node[box=pitch, minimum height=1.6cm] (pi) at (4,0) {\textbf{one policy}\\ shared by all players\\ \footnotesize PPO, mirror-symmetric};
+\node[box=orange] (act) at (8,0) {macro-action\\ \emph{or} motor command};
+\node[box=ink2] (league) at (4,-2.3) {opponent: itself 50\%, scripted 20\%, past versions 30\%};
+\draw[ar] (obs.east) -- (pi); \draw[ar] (geo.east) -- (pi); \draw[ar] (pi) -- (act);
+\draw[ar] (league) -- (pi);
+\end{tikzpicture}
+\vspace{6pt}
+\begin{itemize}
+\item \textbf{Mirror symmetry}: $f(o)=\tfrac12\big(g(o)+S\,g(Mo)\big)$ --- every attack learned once, not once per wing
+\item \textbf{Reward}: $\pm10$ per goal $+$ potential-based shaping (ball, spacing, keeper, possession), decayed
+\end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Evaluating like football: a league table}
+\begin{columns}[c]
+\column{0.5\textwidth}
+\begin{itemize}\setlength\itemsep{8pt}
+\item Every team plays every team: \textbf{3 points} for a win, \textbf{1} for a draw
+\item Ties broken by goal difference
+\item 256 ten-minute games per pair, sides alternating
+\item Scripted teams are in the league: ranking high means beating \emph{many styles}
+\end{itemize}
+\column{0.46\textwidth}
+\centering
+\begin{tikzpicture}[font=\small, t/.style={draw=pitch, rounded corners=3pt, fill=pitch!10, minimum width=1.7cm, minimum height=0.9cm, align=center}, ar/.style={-{Stealth[length=2.2mm]}, thick}]
+\node[t, draw=orange, fill=orange!10] (m) at (-2.1,1.1) {Motor\\[-2pt]\footnotesize 500M};
+\node[t] (c) at (2.1,1.1) {Macro\\[-2pt]\footnotesize 100M};
+\node[t, draw=ink2, fill=ink2!8] (s) at (0,-1.1) {4 scripted\\[-2pt]\footnotesize teams};
+\draw[thick, ink2] (m) -- node[above=1pt, font=\footnotesize] {0.50} node[below=1pt, font=\footnotesize] {level} (c);
+\draw[ar, orange] (m) -- node[left, font=\footnotesize] {0.99--1.00} (s);
+\draw[ar, pitch] (c) -- node[right, font=\footnotesize] {0.63--0.90} (s);
+\end{tikzpicture}\\[4pt]
+{\footnotesize\color{ink2} head to head they are level;\\ the league rewards beating many styles decisively}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Final league}
+\begin{columns}[c]
+\column{0.58\textwidth}
+\centering\scriptsize\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+\resizebox{\linewidth}{!}{\input{../paper/tables/final_league.tex}}
+\column{0.4\textwidth}
+\includegraphics[height=0.5\textheight]{fig_head_to_head.pdf}
+\end{columns}
+\vspace{4pt}
+{\footnotesize\color{ink2} Learned teams: one seed each; head to head = score of row vs column. $^*$scripted teams.}\\[2pt]
+{\small \key{Motor control wins}: 7.3 goals a game, 1.00 against three scripted teams --- but only \key{0.50} against the 100M macro team.}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Two routes to a team}
+\centering
+\includegraphics[height=0.5\textheight]{fig_learning.pdf}
+\vspace{6pt}
+\begin{itemize}
+\item \textcolor{blue}{\textbf{Macro-actions}}: above 0.5 by 120M steps, then flat at 0.58 --- capped by the controller
+\item \textcolor{orange}{\textbf{Motor control}}: defends first, then learns to \emph{carry the ball into the goal}: 0.96, 4.5 goals a game
+\end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{What matters: one change at a time, 100M steps each}
+\begin{columns}[c]
+\column{0.5\textwidth}
+\centering\footnotesize
+\begin{tabular}{lr}
+\toprule
+change from the full recipe & league rank \\
+\midrule
+\textcolor{pitch}{\textbf{no drills}} & \textcolor{pitch}{\textbf{1}} / 13 \\
+motor control & 4 \\
+full recipe (two seeds) & 5, 8 \\
+no geometry features & 6 \\
+no scripted partners & 11 \\
+no mirror symmetry & 12 \\
+goals-only reward & 13 \\
+\bottomrule
+\end{tabular}
+\column{0.46\textwidth}
+\begin{itemize}\setlength\itemsep{6pt}
+\item Two seeds differ by 3 places: only large gaps count
+\item \textbf{Necessary}: mirror symmetry, shaping, scripted partners
+\item \textbf{Harmful}: drills --- short episodes skew the value of full matches
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Challenge: longer training made the team weaker}
+\centering
+\includegraphics[height=0.47\textheight]{fig_long_training.pdf}
+\vspace{2pt}
+\begin{columns}[t]
+\column{0.32\textwidth}\footnotesize
+\textbf{Game length.} Trained on 1-min games, judged on 5-min games: strong only in what it trained on.\\ \textcolor{pitch}{$\to$ games of 1--5 min}
+\column{0.32\textwidth}\footnotesize
+\textbf{Collapse.} Choices converge on \emph{get ball}: 33\% $\to$ 60\%.\\ \textcolor{pitch}{$\to$ entropy bonus on the choice}
+\column{0.32\textwidth}\footnotesize
+\textbf{Forgetting.} Late team loses to its early self.\\ \textcolor{pitch}{$\to$ league keeps a sample of the whole run}
+\end{columns}
+\vspace{4pt}
+{\footnotesize With the fixes: macro-actions hold 0.58--0.60 to 500M steps; motor control gets to the old run's final level 200M steps earlier and beats it 0.63.}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Takeaways}
+\begin{itemize}\setlength\itemsep{14pt}
+\item \key{Four-a-side team play can be learned from scratch on one GPU in hours}
+\item Macro-actions learn fast but stop at the controller's ceiling; motor control learns slower, then further --- it found a skill we never scripted
+\item What the learner trains against --- league, game length, drills --- shapes the team as much as the algorithm
+\item Judge teams like football: a league against many styles, full-length games
+\end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{Matches}
+\begin{columns}[c]
+\column{0.32\textwidth}\centering
+\includegraphics[width=\linewidth]{motor_500m_vs_possession_goals.png}\\[2pt]
+{\scriptsize motor control (red) vs possession}
+\column{0.32\textwidth}\centering
+\includegraphics[width=\linewidth]{possession_vs_press.png}\\[2pt]
+{\scriptsize scripted: possession vs press}
+\column{0.32\textwidth}\centering
+\includegraphics[width=\linewidth]{macro_100m_vs_possession_goals.png}\\[2pt]
+{\scriptsize macro-actions vs possession}
+\end{columns}
+\vspace{10pt}
+{\footnotesize\color{ink2} Clips in \texttt{docs/media/}: league goals, saves, tackles, set pieces, learning progression.}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\appendix
+\begin{frame}{Backup: evaluation pitfalls}
+\begin{columns}[c]
+\column{0.5\textwidth}
+\includegraphics[width=\linewidth]{fig_evaluation.pdf}
+\column{0.46\textwidth}
+\begin{itemize}\setlength\itemsep{8pt}
+\item \textbf{Short games hide differences}: 85\% draws in 1-min games, 27\% in 10-min games
+\item \textbf{Learners find loopholes}: 29\% of goals came right after own set pieces; a 1.5\,s wait removed it
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\end{document}

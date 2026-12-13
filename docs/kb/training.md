@@ -14,15 +14,17 @@ defaults are the recommended recipe, and `--help` lists every flag by group.
 ```bash
 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python -m marl.train --run-name my_team --total-steps 100e6
 ```
-This is the recipe behind the paper's from-scratch runs: 4v4 under the standard rules, about 50 min on a laptop RTX 4070.
+This is the recipe behind the paper's from-scratch runs: 4v4 under the standard rules, about 1 h 10 min per 100M steps on a laptop RTX 4070 for macro-actions (the 100M ablations, trained before the in-training evaluations and with 1-minute games, took 50 min).
 The run writes `runs/marl/my_team/` with `model.pt`, `progress.csv`, `config.json` and the league's snapshots in
 `snapshots/`. The paper's ablations are this command with one flag changed
 ([marl/cloud/sweeps/ablations.txt](../../marl/cloud/sweeps/ablations.txt)), and the motor-control team adds
 `--actions motor`.
 
 ## The league
-- **Blocks of games:** 4096 games run in parallel, split into 32 blocks. A block lasts one game (`--game-time`, 60 s)
-  and then redraws its opponent.
+- **Blocks of games:** 4096 games run in parallel, split into 32 blocks. A block lasts one game and then redraws its
+  opponent and its next game length, uniform between `--min-game-time` (60 s) and `--game-time` (300 s). Training only
+  on one-minute games made long runs weaker in full-length games (journey, stage 16); `--game-time 60` alone restores
+  fixed one-minute games.
 - **Sides:** side 0 is always the learner. Side 1 is drawn from:
 
   | Opponent | Share | How it is chosen |
@@ -31,8 +33,9 @@ The run writes `runs/marl/my_team/` with `model.pt`, `progress.csv`, `config.jso
   | a scripted team from `--scripted-teams` | `--scripted-prob` 0.2 | prioritized: the team it beats least |
   | a frozen past snapshot | the remaining 0.3 | prioritized, weight (1 − score)² |
 
-- **Snapshots:** one joins the league every `--snapshot-every` updates. `--max-snapshots` caps the league, and the
-  oldest is replaced.
+- **Snapshots:** one joins the league every `--snapshot-every` updates (about 10M steps). `--max-snapshots` (16) caps
+  the league: the newest half is kept as is, and the other half is a reservoir sample of the whole run, so the learner
+  keeps meeting its early selves. `model.pt` stores the league, and a run resumed with `--init` restarts with it.
 - **Drills:** `--drills` with `--drill-prob` makes the first games of each block practice situations, scheduled by a
   learning-progress teacher ([marl/curriculum.py](../../marl/curriculum.py)). At 4v4 they hurt: the run without them is
   the strongest at 100M steps. They are off by default.
@@ -47,7 +50,9 @@ The run writes `runs/marl/my_team/` with `model.pt`, `progress.csv`, `config.jso
     (tx, ty), and a scripted controller executes it;
   - `--per-choice-directions` (default) gives one direction mean each to move, dribble and shoot;
   - `--shot residual` (default) lets the policy correct the scripted shot: aim within a quarter of the goal mouth,
-    power ±0.15; `--shot learned` lets it aim freely (worse in every test).
+    power ±0.15; `--shot learned` lets it aim freely (worse in every test);
+  - `--choice-entropy-coef` (0.001) adds an entropy bonus on the choice. Without it the choice collapsed onto GET_BALL in
+    long runs; 0.005 kept it near uniform and slowed learning.
 - **`--actions motor`:** the five motor commands directly, as a Gaussian.
 - **`--geometry-features`** (default, either action space) appends to each player's input what the scripted teams
   weigh ([gameai/features.py](../../gameai/features.py)): its own shot chance, the pass chance to each teammate, the

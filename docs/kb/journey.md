@@ -146,8 +146,34 @@ How the project got from "PPO and SAC don't learn" to a 4v4 team that wins a lea
 - **Evaluation as a league:** every pair of teams plays many games; 3 points for a win, 1 for a draw, goal difference
   breaks ties. Unlike a single rating, the table shows how a team gets its points, and its head-to-head matrix keeps
   non-transitive cycles visible.
-- **Two 500M-step runs without drills,** one per action space:
+- **Two 500M-step runs without drills,** one per action space (now in
+  [docs/logs/teams/first_recipe/](../logs/teams/first_recipe/)):
   - **macro-actions** peaked at 100M steps and declined slowly, passing more while its players drew closer together;
-  - **motor control** stayed behind for 300M steps, then learned to carry the ball past opponents and **won the final
-    league**, ahead of the 100M macro-action team, the staged team and all four scripted teams.
+  - **motor control** stayed behind for 300M steps, then learned to carry the ball past opponents and won that league,
+    ahead of the 100M macro-action team, the staged team and all four scripted teams.
 - **Paper:** [docs/paper/main.pdf](../paper/main.pdf). **Results:** [results.md](results.md).
+
+## 16. Why long training degraded, and the fix (Dec 12–13)
+- **The question:** why did the 500M macro-action team end weaker than its own 100M checkpoint? No bug: resumes were
+  clean and PPO's statistics stable. Checkpoints about every 85M steps, replayed against the scripted teams, gave three causes:
+  - **game length:** in one-minute games, the length it trained on, it never declined (0.55 throughout); in five-minute
+    games it fell from 0.62 to 0.51, mostly by scoring less;
+  - **collapse of the choice:** without an entropy bonus the entropy of the football action fell from 0.34 to 0.15 nats,
+    and GET_BALL rose from 33% to 60% of choices;
+  - **forgetting:** with only the eight newest snapshots in the league, the 497M team lost to its 94M self (0.47).
+- **The fix** ([training.md](training.md#the-league)): games of 1–5 minutes, an entropy bonus of 0.001 on the choice
+  (0.005 kept it near uniform and slowed learning, so that run was stopped at 100M steps), a league whose older half is
+  a reservoir sample of the whole run and survives resumes, and evaluation on five-minute games with `best.pt`.
+- **Macro-actions again, 500M steps:** above 0.5 against the scripted teams by 120M steps, then flat at 0.57–0.60 to
+  500M, with no decline. Head to head it still loses to the 100M team (0.25): with macro-actions, extra training
+  stops paying off after about 200M steps.
+- **Motor control again, 500M steps:** defends first, scores almost nothing until 150M steps, then carries the ball
+  into the goal more and more: 0.79 at 260M, 0.94–0.98 from 360M, four to five goals per game. It reaches the old
+  run's final level 200M steps earlier and beats it 0.63 head to head. Its goals come from carrying, not shooting
+  (two shots, four goals per game against possession); the keeper cannot smother a carried ball under the standard
+  rules, which helps.
+- **The final league** (256 ten-minute games per pair): motor control first with 4579 points, beating the scripted
+  teams 0.99–1.00 and drawing with the 100M macro-action team (0.50); the 100M macro team second, unbeaten head to
+  head; the new 500M macro team fifth.
+- **Evidence:** [results.md](results.md), the paper's long-training section, `docs/logs/teams/`.
+

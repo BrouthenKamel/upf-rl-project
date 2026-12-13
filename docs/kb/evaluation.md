@@ -10,6 +10,13 @@ and goal difference breaks ties.
 - **Play enough games.** With 128 games, the standard error of a score is at most 0.045. The gap between two seeds of the same recipe is the real noise floor.
 - **Use the standard rules.** The evaluation tools play under them by default, whatever rules a checkpoint was trained under.
 
+## During training
+Every `--eval-every` updates (default 80, about 21M steps) the trainer plays `--eval-games` deterministic games of
+`--eval-game-time` (300 s) against each scripted team in `--eval-opponents` (all four) and against a fixed learned
+reference (`--eval-reference`, the 100M macro-action team of the ablations). It logs `eval/<opponent>_score` and the
+behaviour metrics, saves `model.pt`, and keeps the checkpoint with the best mean score against the scripted teams as
+`best.pt`. These curves are the learning curves of the paper.
+
 ## Tools
 All tools run batched games through `marl.play.play_games` (GPU by default, `--device cpu` works). A team is
 `label=<checkpoint.pt | possession | direct | counter | press | random>`.
@@ -25,6 +32,8 @@ All tools run batched games through `marl.play.play_games` (GPU by default, `--d
 
 ## Pitfalls we hit
 - **Short games:** 3-minute games ranked every team within 0.45–0.65.
+- **Training shorter games than you evaluate:** a team trained only on one-minute games held its level in one-minute games
+  while it declined in five-minute games (journey, stage 16). Train on the game you will be judged on.
 - **Training-time scores:** training-game scores against the league stay near 0.5 in every run, by construction (PFSP picks opponents the learner does not beat yet).
 - **Rule loopholes:** a learner exploits rule loopholes before it learns football. Watch videos (`env.simulation --highlights`) and count where goals come from (`marl.eval.setpieces`).
 - **Warm starts:** a warm start that resets the return normaliser or the optimiser handicaps the fine-tune by about 0.15. `--init` restores the full state.
