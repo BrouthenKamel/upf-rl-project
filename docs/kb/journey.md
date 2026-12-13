@@ -172,8 +172,7 @@ How the project got from "PPO and SAC don't learn" to a 4v4 team that wins a lea
   run's final level 200M steps earlier and beats it 0.63 head to head. Its goals come from carrying, not shooting
   (two shots, four goals per game against possession); the keeper cannot smother a carried ball under the standard
   rules, which helps.
-- **The final league** (256 ten-minute games per pair): motor control first with 4579 points, beating the scripted
-  teams 0.99–1.00 and drawing with the 100M macro-action team (0.50); the 100M macro team second, unbeaten head to
-  head; the new 500M macro team fifth.
+- **The final league** (the two 500M teams and the scripted teams, 256 ten-minute games per pair): motor control
+  first, losing 3 of 1280 games and beating the macro-action team 0.98; macro-actions third, behind the possession team.
 - **Evidence:** [results.md](results.md), the paper's long-training section, `docs/logs/teams/`.
 

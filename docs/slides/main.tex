@@ -150,15 +150,14 @@ press & \textcolor{pitch}{$\bullet\bullet$} \\
 \end{itemize}
 \column{0.46\textwidth}
 \centering
-\begin{tikzpicture}[font=\small, t/.style={draw=pitch, rounded corners=3pt, fill=pitch!10, minimum width=1.7cm, minimum height=0.9cm, align=center}, ar/.style={-{Stealth[length=2.2mm]}, thick}]
-\node[t, draw=orange, fill=orange!10] (m) at (-2.1,1.1) {Motor\\[-2pt]\footnotesize 500M};
-\node[t] (c) at (2.1,1.1) {Macro\\[-2pt]\footnotesize 100M};
-\node[t, draw=ink2, fill=ink2!8] (s) at (0,-1.1) {4 scripted\\[-2pt]\footnotesize teams};
-\draw[thick, ink2] (m) -- node[above=1pt, font=\footnotesize] {0.50} node[below=1pt, font=\footnotesize] {level} (c);
-\draw[ar, orange] (m) -- node[left, font=\footnotesize] {0.99--1.00} (s);
-\draw[ar, pitch] (c) -- node[right, font=\footnotesize] {0.63--0.90} (s);
+\begin{tikzpicture}[font=\small, t/.style={draw=pitch, rounded corners=3pt, fill=pitch!10, minimum width=1.9cm, minimum height=0.9cm, align=center}, ar/.style={-{Stealth[length=2.2mm]}, thick}]
+\node[t] (m) at (0,1.2) {Macro\\[-2pt]\footnotesize 500M};
+\node[t, draw=ink2, fill=ink2!8] (p) at (-1.9,-1.0) {Press$^*$};
+\node[t, draw=ink2, fill=ink2!8] (q) at (1.9,-1.0) {Possession$^*$};
+\draw[ar, pitch] (m) -- node[left=2pt, font=\footnotesize] {wins 0.63} (p);
+\draw[ar, red] (q) -- node[right=2pt, font=\footnotesize] {wins 0.54} (m);
 \end{tikzpicture}\\[4pt]
-{\footnotesize\color{ink2} head to head they are level;\\ the league rewards beating many styles decisively}
+{\footnotesize\color{ink2} strength depends on the opponent's style:\\ rank teams by beating many styles}
 \end{columns}
 \end{frame}
 
@@ -174,7 +173,7 @@ press & \textcolor{pitch}{$\bullet\bullet$} \\
 \end{columns}
 \vspace{4pt}
 {\footnotesize\color{ink2} Learned teams: one seed each; head to head = score of row vs column. $^*$scripted teams.}\\[2pt]
-{\small \key{Motor control wins}: 7.3 goals a game, 1.00 against three scripted teams --- but only \key{0.50} against the 100M macro team.}
+{\small \key{Motor control wins}: 3 losses in 1280 games, 9 goals a game; it beats the macro-action team \key{0.98}.}
 \end{frame}
 
 % ------------------------------------------------------------------------------------------------
@@ -252,7 +251,7 @@ goals-only reward & 13 \\
 \includegraphics[width=\linewidth]{possession_vs_press.png}\\[2pt]
 {\scriptsize scripted: possession vs press}
 \column{0.32\textwidth}\centering
-\includegraphics[width=\linewidth]{macro_100m_vs_possession_goals.png}\\[2pt]
+\includegraphics[width=\linewidth]{macro_500m_vs_possession_goals.png}\\[2pt]
 {\scriptsize macro-actions vs possession}
 \end{columns}
 \vspace{10pt}

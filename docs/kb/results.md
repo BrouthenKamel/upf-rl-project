@@ -6,29 +6,24 @@ standard rules, with each learned team playing its most likely action (mode play
 [docs/paper/data/](../paper/data/), and the trained teams are in [docs/logs/](../logs/README.md).
 
 ## The final league
-Each pair plays 256 ten-minute games.
+The two 500M-step teams and the four scripted teams; each pair plays 256 ten-minute games.
 
 | Pos | Team | P | W | D | L | GF | GA | GD | Pts |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | Motor control, 500M steps | 1792 | 1488 | 115 | 189 | 13025 | 2717 | +10308 | 4579 |
-| 2 | Macro-actions, 100M steps | 1792 | 1218 | 312 | 262 | 4140 | 1806 | +2334 | 3966 |
-| 3 | Possession (scripted) | 1792 | 797 | 369 | 626 | 2629 | 3459 | −830 | 2760 |
-| 4 | Staged (macro-actions, 2.15B steps) | 1792 | 751 | 444 | 597 | 2408 | 2204 | +204 | 2697 |
-| 5 | Macro-actions, 500M steps | 1792 | 551 | 378 | 863 | 2194 | 3641 | −1447 | 2031 |
-| 6 | Direct (scripted) | 1792 | 349 | 368 | 1075 | 1448 | 5121 | −3673 | 1415 |
-| 7 | Press (scripted) | 1792 | 304 | 439 | 1049 | 1237 | 4582 | −3345 | 1351 |
-| 8 | Counter (scripted) | 1792 | 300 | 395 | 1097 | 1326 | 4877 | −3551 | 1295 |
+| 1 | Motor control, 500M steps | 1280 | 1267 | 10 | 3 | 11671 | 1474 | +10197 | 3811 |
+| 2 | Possession (scripted) | 1280 | 628 | 242 | 410 | 1991 | 2737 | −746 | 2126 |
+| 3 | Macro-actions, 500M steps | 1280 | 431 | 264 | 585 | 1719 | 2730 | −1011 | 1557 |
+| 4 | Direct (scripted) | 1280 | 304 | 277 | 699 | 1143 | 4037 | −2894 | 1189 |
+| 5 | Press (scripted) | 1280 | 259 | 337 | 684 | 966 | 3652 | −2686 | 1114 |
+| 6 | Counter (scripted) | 1280 | 243 | 286 | 751 | 1003 | 3863 | −2860 | 1015 |
 
-- **Motor control wins by breadth.** It beats the possession team 0.99 and the other three scripted teams in all
-  256 games each (8–11 goals per game), and the macro-action team trained alongside it 0.98 (score = P(win) +
-  ½ P(draw)).
-- **Head to head, the best teams are level.** Motor control draws with the 100M macro-action team (0.50, 2.9 goals
-  to 2.8) and beats the staged team 0.57. The 100M macro-action team is the only team nobody beats; it ranks second
-  because it beats the scripted teams by less (0.63–0.90).
-- **The 500M macro-action team** finishes fifth, behind the possession team, and loses 0.17 to the 100M team.
+- **Motor control wins** and loses 3 of 1280 games: 0.99 against the possession team, every game against the other
+  three scripted teams (8–11 goals per game), and 0.98 against the macro-action team (6.3 goals to 1.5) (score =
+  P(win) + ½ P(draw)).
+- **Macro-actions finish third:** they beat the direct, counter and press teams (0.50–0.63) and lose to the
+  possession team (0.46).
 
-Teams: `docs/logs/teams/{motor_500m,macro_500m,staged}` and `docs/logs/ablations/no_drills` (the macro-action recipe at
-100M steps). Matches: [final_league_matches.csv](../paper/data/final_league_matches.csv).
+Teams: `docs/logs/teams/{motor_500m,macro_500m}`. Matches: [final_league_matches.csv](../paper/data/final_league_matches.csv).
 
 ## Macro-actions learn fast, motor control learns further
 Both 500M-step runs use the long-training recipe (games of 1–5 minutes, a league sampled over the whole run); only the

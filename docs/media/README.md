@@ -13,7 +13,7 @@ in the top-left corner.
 | [motor_500m_vs_direct_goals.mp4](league/motor_500m_vs_direct_goals.mp4) | … against the direct team |
 | [motor_500m_vs_counter_goals.mp4](league/motor_500m_vs_counter_goals.mp4) | … against the counter team |
 | [motor_500m_vs_press_goals.mp4](league/motor_500m_vs_press_goals.mp4) | … against the press team |
-| [motor_500m_vs_macro_100m_goals.mp4](league/motor_500m_vs_macro_100m_goals.mp4) | the winner against the runner-up, the macro-action team at 100M steps |
+| [motor_500m_vs_macro_100m_goals.mp4](league/motor_500m_vs_macro_100m_goals.mp4) | motor control against the macro-action recipe stopped at 100M steps |
 | [motor_500m_vs_macro_500m_goals.mp4](league/motor_500m_vs_macro_500m_goals.mp4) | the two 500M-step teams: motor control against macro-actions |
 | [macro_500m_vs_possession_goals.mp4](league/macro_500m_vs_possession_goals.mp4) | the 500M-step macro-action team against the possession team, 30 minutes |
 | [macro_100m_vs_possession_goals.mp4](league/macro_100m_vs_possession_goals.mp4) | the 100M-step macro-action team against the possession team, 15 minutes: 3-1 |

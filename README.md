@@ -24,24 +24,22 @@ learn; it ended with a team that wins a league against every scripted style, and
 | **Rules** | Calibrated without a learner: every rule change matches a policy-free measurement ([environment](docs/kb/environment.md#rules)). |
 | **Agent** | Shared-parameter PPO with a mirror-symmetric network, on either football macro-actions (move, get ball, dribble, shoot, pass to a teammate, run by a scripted controller) or raw motor commands. |
 | **League** | 50% self-play, 30% past snapshots and 20% scripted teams, opponents chosen by prioritized fictitious self-play. |
-| **Result** | Macro-actions learn fast: a strong team at 100M steps (about an hour). Motor control learns further: after 500M steps (3.5 h) it wins the final league, beating every scripted style 0.99–1.00 (win + ½ draw) and drawing with the best macro-action team. |
+| **Result** | Macro-actions learn fast: a strong team at 100M steps (about an hour). Motor control learns further: after 500M steps (3.5 h) it wins the final league, beating every scripted style 0.99–1.00 (win + ½ draw) and the macro-action team 0.98. |
 | **Ablations** | Mirror symmetry, reward shaping and scripted opponents matter; the drill curriculum we had kept all along hurt. |
 
 **The final league** (256 ten-minute games per pair, 3 points for a win, [results](docs/kb/results.md)):
 
 | Pos | Team | W | D | L | GF | GA | GD | Pts |
 |---|---|---|---|---|---|---|---|---|
-| 1 | **Motor control, 500M steps** ([model](docs/logs/teams/motor_500m/)) | 1488 | 115 | 189 | 13025 | 2717 | +10308 | **4579** |
-| 2 | Macro-actions, 100M steps ([model](docs/logs/ablations/no_drills/)) | 1218 | 312 | 262 | 4140 | 1806 | +2334 | 3966 |
-| 3 | Possession (scripted) | 797 | 369 | 626 | 2629 | 3459 | −830 | 2760 |
-| 4 | Staged, macro-actions, 2.15B steps ([model](docs/logs/teams/staged/)) | 751 | 444 | 597 | 2408 | 2204 | +204 | 2697 |
-| 5 | Macro-actions, 500M steps ([model](docs/logs/teams/macro_500m/)) | 551 | 378 | 863 | 2194 | 3641 | −1447 | 2031 |
-| 6 | Direct (scripted) | 349 | 368 | 1075 | 1448 | 5121 | −3673 | 1415 |
-| 7 | Press (scripted) | 304 | 439 | 1049 | 1237 | 4582 | −3345 | 1351 |
-| 8 | Counter (scripted) | 300 | 395 | 1097 | 1326 | 4877 | −3551 | 1295 |
+| 1 | **Motor control, 500M steps** ([model](docs/logs/teams/motor_500m/)) | 1267 | 10 | 3 | 11671 | 1474 | +10197 | **3811** |
+| 2 | Possession (scripted) | 628 | 242 | 410 | 1991 | 2737 | −746 | 2126 |
+| 3 | Macro-actions, 500M steps ([model](docs/logs/teams/macro_500m/)) | 431 | 264 | 585 | 1719 | 2730 | −1011 | 1557 |
+| 4 | Direct (scripted) | 304 | 277 | 699 | 1143 | 4037 | −2894 | 1189 |
+| 5 | Press (scripted) | 259 | 337 | 684 | 966 | 3652 | −2686 | 1114 |
+| 6 | Counter (scripted) | 243 | 286 | 751 | 1003 | 3863 | −2860 | 1015 |
 
-Head to head, the league winner and the 100M macro-action team are level (0.50); the winner's lead comes from beating
-the scripted teams by 8–11 goals a game.
+Motor control loses 3 of its 1280 games; the macro-action team trained for the same budget beats three of the
+scripted teams but loses to the possession team.
 
 ## Videos
 Every video is rendered with the game's own pygame viewer; the full index, with what each one shows, is in
@@ -49,7 +47,7 @@ Every video is rendered with the game's own pygame viewer; the full index, with 
 
 | | |
 |---|---|
-| **The league winner** | goals against [possession](docs/media/league/motor_500m_vs_possession_goals.mp4) · [direct](docs/media/league/motor_500m_vs_direct_goals.mp4) · [counter](docs/media/league/motor_500m_vs_counter_goals.mp4) · [press](docs/media/league/motor_500m_vs_press_goals.mp4) · [the 100M macro-action team](docs/media/league/motor_500m_vs_macro_100m_goals.mp4) (a level match) · [the 500M macro-action team](docs/media/league/motor_500m_vs_macro_500m_goals.mp4) |
+| **The league winner** | goals against [possession](docs/media/league/motor_500m_vs_possession_goals.mp4) · [direct](docs/media/league/motor_500m_vs_direct_goals.mp4) · [counter](docs/media/league/motor_500m_vs_counter_goals.mp4) · [press](docs/media/league/motor_500m_vs_press_goals.mp4) · [the 100M macro-action team](docs/media/league/motor_500m_vs_macro_100m_goals.mp4) · [the 500M macro-action team](docs/media/league/motor_500m_vs_macro_500m_goals.mp4) |
 | **The macro-action teams** | [500M steps](docs/media/league/macro_500m_vs_possession_goals.mp4) and [100M steps](docs/media/league/macro_100m_vs_possession_goals.mp4) against the possession team |
 | **How it learned** | [the same run at 10M, 250M and 500M steps](docs/media/progression/motor_10m_250m_500m.mp4) against the possession team |
 | **The game** | [keeper saves](docs/media/game/saves.mp4) · [tackles](docs/media/game/tackles.mp4) · [set pieces](docs/media/game/set_pieces.mp4) |
