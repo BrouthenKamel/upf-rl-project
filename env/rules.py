@@ -24,6 +24,10 @@ RULE_SPECS = {
     "keeper_speed": (1.0, "speed factor of a keeper inside its own box (a dive)"),
     "dive_on_shot": (False, "keeper_speed applies only while a loose ball rolls on target into the keeper's goal"),
     "keeper_claim": (0.0, "per-step chance a keeper in its box smothers a ball carried within its reach"),
+    "keeper_hands": (False, "a keeper holding the ball inside its own box has it in its hands: it cannot be tackled or "
+                            "stolen from and runs at full speed with the ball (for at most hands_time)"),
+    "hands_time": (5.0, "s a keeper may hold the ball in its hands; after that it is an ordinary carried ball"),
+    "keeper_anchor": (False, "a keeper inside its own box cannot be moved by opponents' bodies"),
     "stamina": (0.0, "stamina strength: effort drains speed, rest restores it; adds an own-stamina observation"),
     "control": (False, "players trap, carry and tackle: a slow loose ball within reach is held until kicked, an "
                        "opponent's kick on it is a tackle; adds a ball-control observation"),

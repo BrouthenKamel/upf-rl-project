@@ -482,3 +482,70 @@ def test_set_wait_holds_the_taker_then_lets_the_set_piece_be_played():
     for _ in range(round(0.2 / match.dt) + 1):
         match.step(act)
     assert match.restart[0] == -1 and match.toucher[0] == 2 and match.bvel[0].norm() > 1
+
+
+def _keeper_holding(rules, held_for=1.0, keeper_x=5.0):
+    """One game: team 0's keeper (player 0) holds the ball facing +x at keeper_x for held_for s, an opponent's body on
+    the ball."""
+    match = _carry_scene({"steal": 1.0, "tackle": 1.0, **rules}, 30.0)
+    match.pos[0, 0] = torch.tensor([keeper_x, match.W / 2], dtype=torch.float64)
+    match.owner[:] = 0
+    match.own_t[:] = 5.0 - held_for
+    match._control(torch.full((1,), -1), match.bvel.clone())  # the ball at the keeper's feet
+    match.pos[0, 5] = match.ball[0] + torch.tensor([0.5, 0.0], dtype=torch.float64)
+    return match
+
+
+@pytest.mark.parametrize("hands,held_for,keeper_x,kept", [(False, 1.0, 5.0, False), (True, 1.0, 5.0, True),
+                                                          (True, 6.0, 5.0, False), (True, 1.0, 25.0, False)])
+def test_keeper_hands_protect_the_ball_in_the_box_for_hands_time(hands, held_for, keeper_x, kept):
+    match = _keeper_holding({"keeper_hands": hands}, held_for, keeper_x)
+    match._control(torch.full((1,), -1), match.bvel.clone())  # a body steal
+    assert (match.owner.item() == 0) == kept
+    match = _keeper_holding({"keeper_hands": hands}, held_for, keeper_x)
+    match.ori[0, 5] = math.pi
+    kicking = torch.zeros(1, 8, dtype=torch.bool)
+    kicking[0, 5] = True
+    match._tackle(kicking, torch.ones(1, 8, dtype=torch.float64))  # a tackle
+    assert (match.owner.item() == 0) == kept
+
+
+def test_keeper_in_hands_runs_at_full_speed():
+    speeds = []
+    for hands in (False, True):
+        match = _keeper_holding({"keeper_hands": hands, "stamina": 0.0})
+        match.pos[0, 5] = torch.tensor([40.0, 40.0], dtype=torch.float64)
+        for _ in range(10):
+            match._move_players(torch.ones(1, 8, dtype=torch.float64), torch.zeros(1, 8, dtype=torch.float64), torch.zeros(1, 8, dtype=torch.float64))
+        speeds.append(match.vel[0, 0].norm().item())
+    assert speeds[1] > speeds[0] / match.rules["carry_speed"] * 0.99
+
+
+@pytest.mark.parametrize("anchor,mate,keeper_x,moved", [(False, False, 5.0, True), (True, False, 5.0, False),
+                                                        (True, True, 5.0, True), (True, False, 25.0, True)])
+def test_anchored_keeper_is_not_moved_by_opponents_in_its_box(anchor, mate, keeper_x, moved):
+    match = _carry_scene({"keeper_anchor": anchor}, 30.0)
+    match.owner[:] = -1
+    keeper = torch.tensor([keeper_x, match.W / 2], dtype=torch.float64)
+    match.pos[0, 0] = keeper
+    other = 2 if mate else 5
+    match.pos[0, other] = keeper + torch.tensor([0.6, 0.0], dtype=torch.float64)  # overlapping, running into the keeper
+    match.vel[0, other] = torch.tensor([-4.0, 0.0], dtype=torch.float64)
+    match._collide()
+    assert ((match.pos[0, 0] - keeper).norm().item() > 1e-6) == moved
+    assert torch.isfinite(match.pos).all()
+
+
+def test_scripted_keeper_releases_the_ball_inside_its_box():
+    match = BatchedMatch(4, 64, "cpu", max_game_time=60.0, terminate_on_goal=False, p_random=0.0,
+                         rules={**STANDARD_RULES, "keeper_hands": True, "keeper_anchor": True})
+    obs = match.reset()
+    red, blue = make_team(match, "possession"), make_team(match, "press")
+    holding, out_of_box = torch.zeros(64), 0
+    for _ in range(600):
+        obs, *_ = match.step(torch.cat([red(obs[:, :4]), blue(obs[:, 4:])], 1))
+        hold = match.owner == 0
+        out_of_box += int((hold & ~match._in_box()[:, 0]).sum())
+        holding = torch.where(hold, holding + match.dt, 0.0)
+        assert holding.max() <= match.rules["hands_time"] + 1.0
+    assert out_of_box < 64  # at most a step past the line now and then

@@ -132,7 +132,7 @@ def pass_options(match, S):
 
 def _decide(match, S, st, can_dribble):
     """Each player's best way to part with or keep the ball. -> release (N, n), aim (N, n, 2), power (N, n), run (N, n, 2)
-    where the player dribbles if it does not release."""
+    where the player dribbles if it does not release, sure (N, n): the chance the chosen pass arrives (0 otherwise)."""
     N, n, dev = len(S.pos), match.n, S.pos.device
     pos, W, L = S.pos, match.W, match.L
     inf = torch.finfo(pos.dtype).max
@@ -176,11 +176,12 @@ def _decide(match, S, st, can_dribble):
     aim = torch.gather(aims, 2, pick[..., None, None].expand(-1, -1, 1, 2))[:, :, 0]
     pw = torch.gather(powers, 2, pick[..., None])[..., 0]
     release = pick < n + 1
+    sure = torch.gather(torch.cat([chance, torch.zeros_like(chance[..., :2])], -1), 2, pick[..., None])[..., 0]
 
     best_pass = (chance * xg_e).masked_fill(~valid, 0.0).amax(-1)  # a teammate's chance beats ours: square it
     thr = st.shoot * (1 - 0.4 * torch.sigmoid((4.0 - near) * 1.5))
     shoot = (xg >= thr) & ~(xg * st.square < best_pass * (st.square > 0))
-    return release | shoot, torch.where(shoot[..., None], shot_aim, aim), torch.where(shoot, 0.85, pw), run
+    return release | shoot, torch.where(shoot[..., None], shot_aim, aim), torch.where(shoot, 0.85, pw), run, sure
 
 
 def arrival(match, S, pos):
@@ -305,7 +306,16 @@ def _team(match, st):
         fast = (rel > match.rules["trap_speed"] - 1.0) & ~(~field & in_box)
         touch = S.can & loose[:, None] & ((S.restart[:, None] > 0) | fast)
         actor = carrier | touch
-        release, aim, power, run = _decide(match, S, st, carrier & field)
+        release, aim, power, run, sure = _decide(match, S, st, carrier & field)
+        if match.rules["keeper_hands"]:  # the ball in our keeper's hands: walk it to a safe pass, release at the box edge
+            hands = carrier & ~field & in_box
+            edge = (S.pos[..., 0] > match.box_depth - 5.0) | ((S.pos[..., 1] - match.W / 2).abs() > match.box_half - 3.0)
+            hold = hands & (sure < 0.7) & ~edge
+            release = release & ~hold
+            near_opp = torch.gather(S.opp, 1, (S.opp[:, None] - S.pos[:, :, None]).norm(dim=-1).argmin(-1)[..., None].expand(-1, -1, 2))
+            walk = S.pos + 3.0 * unit(aim - S.pos) + 2.0 * unit(S.pos - near_opp) + const(S.pos, 4.0, 0.0)  # always toward the edge
+            lo, hi = const(S.pos, 1.0, match.W / 2 - match.box_half + 1.0), const(S.pos, match.box_depth - 1.0, match.W / 2 + match.box_half - 1.0)
+            run = torch.where(hold[..., None], torch.maximum(torch.minimum(walk, hi), lo), run)
 
         spots = _support_spots(match, S, st, S.ball, (idx == n - 1) & (n > 2))
         free_def = field & ~chaser & ~outlet & ~attack[:, None]
@@ -324,6 +334,8 @@ def _team(match, st):
         target = torch.where(touch[..., None], pred_us, target)
         keeper_t = _keeper_spot(match, S, theirs_has)
         target = torch.where(~field[..., None], keeper_t[:, None], target)
+        if match.rules["keeper_hands"]:
+            target = torch.where(hold[..., None], run, target)
 
         to_t = target - S.pos
         face = torch.where(carrier[..., None] & ~release[..., None], run - S.pos,

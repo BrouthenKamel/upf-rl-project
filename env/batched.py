@@ -53,6 +53,7 @@ class BatchedMatch:
         self.goal_hi = self.goal_lo + self.goal_width
         self.keeper_speed, self.keeper_claim = float(self.rules["keeper_speed"]), float(self.rules["keeper_claim"])
         self._dive, self._claim = self.keeper_speed != 1.0, self.keeper_claim > 0
+        self._hands, self._anchor = bool(self.rules["keeper_hands"]), bool(self.rules["keeper_anchor"])
         self.diag = math.hypot(self.L, self.W)
         self.base_obs_dim = PLAYER_FEATURES * self.P + EXTRA_FEATURES
         self.obs_dim = self.base_obs_dim + self.rules["out_of_bounds"] + self.rules["control"] + (self.rules["stamina"] > 0)
@@ -84,6 +85,8 @@ class BatchedMatch:
         self.keeper = (torch.arange(P, device=self.dev) % team_size == 0) & (team_size > 1)
         self.own_goal = t([[0.0 if k == 0 else self.L, self.W / 2] for k in self.team.tolist()], dtype=dtype)
         self.pairs = [(i, j) for i in range(P + 1) for j in range(i + 1, P + 1)]  # row-major, like np.argwhere(triu)
+        keepers = self.keeper.tolist()
+        self.keeper_pairs = {(i, j) for i, j in self.pairs if j < P and self.team[i] != self.team[j] and (keepers[i] or keepers[j])}
 
         z = lambda *s: torch.zeros(*s, device=self.dev, dtype=dtype)
         B = num_envs
@@ -342,7 +345,8 @@ class BatchedMatch:
         p, dt, stamina = self.phys, self.dt, self.rules["stamina"]
         f = 0.5 + 0.5 * self.stam if stamina else 1.0
         if self.rules["control"]:
-            f = f * torch.where(self._carrier(), self.rules["carry_speed"], 1.0)
+            carrying = self._carrier() & ~self._in_hands() if self._hands else self._carrier()
+            f = f * torch.where(carrying, self.rules["carry_speed"], 1.0)
         if self._dive:
             dive = self.keeper & self._in_box()
             if self.rules["dive_on_shot"]:
@@ -379,6 +383,11 @@ class BatchedMatch:
         """(B, P) the player holding the ball."""
         return torch.arange(self.P, device=self.dev) == self.owner[:, None]
 
+    def _in_hands(self):
+        """(B, P) the keeper holding the ball in its hands (keeper_hands): inside its own box, for at most hands_time."""
+        fresh = (self.time - self.own_t < self.rules["hands_time"] - 0.5 * self.dt)[:, None]
+        return self._carrier() & self.keeper & self._in_box() & fresh
+
     def _tackle(self, kicking, power):
         """Kicks on a held ball (see RULES): only the carrier's kick counts; if it does not kick, the strongest
         opponent's kick is a tackle that may win the ball. -> the kicks that move the ball."""
@@ -387,6 +396,8 @@ class BatchedMatch:
         mine = self.team[None] == self.team[self.owner.clamp(min=0)][:, None]
         released = (kicking & carrier).any(1, keepdim=True)
         tries = held & kicking & ~mine & ~released & (self.time - self.own_t >= self.rules["control_immunity"] - 0.5 * self.dt)[:, None]
+        if self._hands:
+            tries = tries & ~self._in_hands().any(1, keepdim=True)
         k = torch.where(tries, power, -1.0).argmax(1, keepdim=True)
         tackler = tries & (torch.arange(self.P, device=self.dev) == k)
         heading = torch.stack([self.ori.cos(), self.ori.sin()], -1)
@@ -417,8 +428,9 @@ class BatchedMatch:
         self.owner = torch.where(trap, torch.where(ok, d, math.inf).argmin(1), self.owner)
         self.own_t = torch.where(trap, self.time, self.own_t)
         self.last_kick = torch.where(hot & ~ok, self.time[:, None], self.last_kick)
+        open_ball = ~self._in_hands().any(1, keepdim=True) if self._hands else True  # not in a keeper's hands
         if self._claim:  # a keeper in its box smothers a ball an opponent carries within its reach
-            theirs = (self.owner >= 0)[:, None] & (self.team[None] != self.team[self.owner.clamp(min=0)][:, None])
+            theirs = (self.owner >= 0)[:, None] & (self.team[None] != self.team[self.owner.clamp(min=0)][:, None]) & open_ball
             near = catch & theirs & (d <= self.kick_dist + self.rules["keeper_reach"]) & (self.restart < 0)[:, None]
             claim = near & (torch.rand_like(d) < self.keeper_claim)
             got = claim.any(1)
@@ -426,7 +438,7 @@ class BatchedMatch:
             self.own_t = torch.where(got, self.time, self.own_t)
         if self.rules["steal"] > 0:  # whoever reaches a carried ball can take it: opponents' bodies, keepers' hands
             held = (self.owner >= 0)[:, None]
-            theirs = held & (self.team[None] != self.team[self.owner.clamp(min=0)][:, None])
+            theirs = held & (self.team[None] != self.team[self.owner.clamp(min=0)][:, None]) & open_ball
             body = d <= self.dims.player_radius + self.dims.ball_radius + 0.1
             hands = catch & (d <= self.kick_dist + self.rules["keeper_reach"])
             settled = (self.time - self.own_t >= 0.3 - 0.5 * self.dt)[:, None]
@@ -441,7 +453,10 @@ class BatchedMatch:
         gap = self.dims.player_radius + self.dims.ball_radius + 0.05
         if self.rules["dribble_gap"] > 0:
             speed = torch.gather(self.vel, 1, o[..., None].expand(-1, 1, 2))[:, 0].norm(dim=-1, keepdim=True)
-            gap = gap + self.rules["dribble_gap"] * (speed / (self.phys.player_max_speed * self.rules["carry_speed"])).clamp(max=1.0)
+            extra = self.rules["dribble_gap"] * (speed / (self.phys.player_max_speed * self.rules["carry_speed"])).clamp(max=1.0)
+            if self._hands:  # the ball stays in a keeper's hands
+                extra = torch.where(self._in_hands().any(1, keepdim=True), 0.0, extra)
+            gap = gap + extra
         front = pos + gap * torch.cat([ori.cos(), ori.sin()], -1)
         self.ball = torch.where(held[:, None], front, self.ball)
         self.bvel = torch.where(held[:, None], torch.gather(self.vel, 1, o[..., None].expand(-1, 1, 2))[:, 0], self.bvel)
@@ -490,6 +505,7 @@ class BatchedMatch:
         vel = torch.cat([self.vel, self.bvel[:, None]], 1)
         ball, rsum, inv = self.P, self._contact(), self.inv_mass
         touched = torch.zeros(self.B, self.P + 1, dtype=torch.bool, device=self.dev)
+        anchored = self.keeper & self._in_box() if self._anchor else None  # opponents bounce off a keeper in its box
         for _ in range(COLLISION_ITERATIONS):
             delta = pos[:, :, None] - pos[:, None]
             overlap = (delta ** 2).sum(-1) < rsum ** 2
@@ -501,15 +517,19 @@ class BatchedMatch:
                 ok = dist > 1e-8
                 safe = torch.where(ok, dist, 1.0)
                 normal = torch.stack([torch.where(ok, dx / safe, 1.0), torch.where(ok, dy / safe, 0.0)], -1)
-                inv_sum = inv[i] + inv[j]
-                corr = ((min_dist - dist) / inv_sum * act)[:, None] * normal
-                pos[:, i] += corr * inv[i]
-                pos[:, j] -= corr * inv[j]
+                inv_i, inv_j = inv[i], inv[j]
+                if anchored is not None and (i, j) in self.keeper_pairs:
+                    inv_i = torch.where(anchored[:, i], 0.0, inv_i)[:, None]
+                    inv_j = torch.where(anchored[:, j], 0.0, inv_j)[:, None]
+                inv_sum = (inv_i + inv_j).clamp(min=1e-9)  # two anchored keepers never touch
+                corr = ((min_dist - dist)[:, None] / inv_sum * act[:, None]) * normal
+                pos[:, i] += corr * inv_i
+                pos[:, j] -= corr * inv_j
                 closing = ((vel[:, i] - vel[:, j]) * normal).sum(-1)
                 e = self.e_ball if j == ball else self.phys.restitution_player_player
-                imp = (-(1 + e) * closing / inv_sum * (act & (closing < 0)))[:, None] * normal
-                vel[:, i] += imp * inv[i]
-                vel[:, j] -= imp * inv[j]
+                imp = (-(1 + e) * closing[:, None] / inv_sum * (act & (closing < 0))[:, None]) * normal
+                vel[:, i] += imp * inv_i
+                vel[:, j] -= imp * inv_j
                 if j == ball:
                     touched[:, i] |= act
         self.pos, self.vel, self.ball, self.bvel = pos[:, :-1], vel[:, :-1], pos[:, -1], vel[:, -1]
