@@ -1,6 +1,6 @@
 """Side-by-side videos of trained policies on the same episodes (same seeds => same initial state).
 
-python -m rl.analysis.video --runs PPO=runs/ppo/final_s0 SAC=runs/sac/final_s2 DDPG=runs/ddpg/final_s1 --out docs/media/compare.mp4
+python -m rl.analysis.video --runs PPO=runs/ppo/final_s0 SAC=runs/sac/final_s2 DDPG=runs/ddpg/final_s1 --out docs/media/single_agent/compare.mp4
 """
 import argparse
 import json
@@ -36,7 +36,7 @@ def main():
     p.add_argument("--seeds", type=int, nargs="+", default=[901, 902, 903, 904])
     p.add_argument("--checkpoint", default="model.pt")
     p.add_argument("--fps", type=int, default=20)
-    p.add_argument("--out", default="docs/media/compare.mp4")
+    p.add_argument("--out", default="docs/media/single_agent/compare.mp4")
     args = p.parse_args()
 
     pygame.init()

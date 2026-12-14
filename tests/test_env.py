@@ -4,7 +4,6 @@ import pytest
 
 from env.engine import World, wrap_angle
 from env.environment import FootballEnv
-from env.schema import Dimensions, Physics
 from env.utils import get_dimensions, get_physics
 from env import tasks
 

@@ -66,7 +66,7 @@ class World:
     def can_kick(self) -> np.ndarray:
         d = self.pos - self.ball_pos
         in_reach = d[:, 0] ** 2 + d[:, 1] ** 2 <= self.kick_distance ** 2
-        rested = self.time - self.last_kick_time >= self.phys.kick_cooldown
+        rested = self.time - self.last_kick_time >= self.phys.kick_cooldown - 0.5 * self.dt  # whole steps despite float drift
         return in_reach & rested
 
     def step(self, controls: np.ndarray) -> StepEvents:
@@ -127,7 +127,22 @@ class World:
             self.ball_vel *= self.phys.ball_max_speed / speed
         elif speed < VELOCITY_EPS:
             self.ball_vel[:] = 0.0
-        self.ball_pos += self.dt * self.ball_vel
+        step = self.dt * self.ball_vel
+        self.ball_pos += self._sweep(step) * step
+
+    def _sweep(self, step) -> float:
+        """Fraction of the ball's step travelled before it first meets a player (1 if none): a fast ball moves further
+        than a player is wide in one step and would pass through. It stops just inside contact, so the collision
+        pass resolves the hit."""
+        f = self.ball_pos - self.pos
+        reach = (self.dims.player_radius + self.dims.ball_radius) * (1 - 1e-4)
+        a, b, c = step @ step, 2 * f @ step, (f ** 2).sum(-1) - reach ** 2
+        disc = b ** 2 - 4 * a * c
+        t = (-b - np.sqrt(np.maximum(disc, 0.0))) / max(2 * a, 1e-12)
+        inside = (c <= 0) & (b < 0)  # already touching a player and moving into it: stay put
+        hit = inside | ((c > 0) & (disc >= 0) & (t >= 0) & (t < 1))
+        t = np.where(inside, 0.0, t)
+        return float(t[hit].min()) if hit.any() else 1.0
 
     def _resolve_collisions(self) -> List[int]:
         """Iterative pairwise disc collisions with mass-weighted position correction and impulses."""

@@ -1,150 +1,230 @@
-\documentclass[10pt,twocolumn]{article}
-\usepackage[margin=0.5in,columnsep=0.2in]{geometry}
-\usepackage{times}
-\usepackage{amsmath,amssymb}
+\documentclass{article}
+\usepackage[preprint]{neurips_2025}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
 \usepackage{booktabs}
-\usepackage{graphicx}
-\usepackage[numbers,sort]{natbib}
-\usepackage[font=small,skip=3pt]{caption}
-\usepackage{titlesec}
-\usepackage{enumitem}
+\usepackage{amsfonts,amsmath}
+\usepackage{nicefrac}
+\usepackage{microtype}
 \usepackage{xcolor}
-\usepackage[colorlinks=true,citecolor=blue!50!black,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
-\titlespacing*{\section}{0pt}{5pt}{2pt}
-\titlespacing*{\subsection}{0pt}{3pt}{1pt}
-\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.5em}{}
-\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.5em}{}
-\setlist{nosep,leftmargin=*}
-\setlength{\parskip}{0pt}
-\setlength{\textfloatsep}{6pt}
-\setlength{\floatsep}{4pt}
-\setlength{\abovedisplayskip}{3pt}
-\setlength{\belowdisplayskip}{3pt}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{caption}
+\usepackage{float}
+\usetikzlibrary{positioning,arrows.meta,fit,calc}
+\hypersetup{colorlinks=true,citecolor=blue!50!black,linkcolor=blue!50!black,urlcolor=blue!50!black}
 
-\title{\vspace{-0.9cm}\large\bfseries Single-Agent Baselines for a Continuous 2D Football Environment:\\Environment Audit, PPO, SAC and DDPG\vspace{-0.25cm}}
-\author{\normalsize marl-football-2d (preliminary report)}
-\date{\vspace{-0.9cm}}
+\title{What to Do or How to Move?\\ Learning Four-a-Side Football from Scratch with League Self-Play}
+
+\author{Anonymous Authors}
 
 \begin{document}
 \maketitle
 
-\begin{abstract}\vspace{-4pt}\noindent
-We audit a continuous-control 2D football environment on which PPO and SAC had previously failed to learn, fix the defects responsible, and establish single-agent baselines on two tasks. In \emph{keeper}, a striker must score against a scripted goalkeeper; in \emph{defender}, a scripted goal-side defender is added. On \emph{keeper}, SAC and PPO reach $96.4{\pm}3.0\%$ and $88.2{\pm}5.6\%$ success on 500 held-out episodes (3 seeds each), compared with $49.6\%$ for a scripted striker with privileged state. DDPG needs four stabilising changes to learn at all and stays seed-dependent ($36.2{\pm}33.3\%$, 5 seeds). On \emph{defender}, all three learners trained from scratch stay below the scripted striker ($28.3\%$). SAC warm-started from its \emph{keeper} policy reaches $68.8\%$ (2 seeds). These results are preliminary: few seeds, scripted opponents and one fixed compute budget per learner.
-\vspace{-6pt}\end{abstract}
+\begin{abstract}
+A football agent must decide what to do---pass, shoot, press---and how to move its body to do it. We ask which of the two a learned policy should control. In a continuous, physically simulated four-a-side game, we train one policy, shared by all players, with proximal policy optimization in a league of self-play, past versions of itself and four hand-written teams, and compare two action spaces: football \emph{macro-actions} executed by a scripted controller, and raw \emph{motor control}. Macro-actions yield a competitive team within 120M environment steps, then plateau. Motor control is weak for 200M steps, then discovers a skill the controller does not have---escorting the ball past the defenders into the goal---and by 500M steps wins the league against the macro-action team and the four scripted teams, losing 3 of 1280 games. Equal-budget ablations show that a mirror-symmetric network, reward shaping and scripted training partners are each necessary, and that practice drills hurt. Finally, we trace why long self-play training degraded our first team to three mismatches between what the learner trains on and what it is judged on, and show that removing them makes long training stable. All experiments run on a single laptop GPU.
+\end{abstract}
 
-\section{Environment}
-\textbf{Simulator.} The striker and opponents are 1\,m discs on a $36{\times}23$\,m pitch with 8\,m goals, simulated at $\Delta t{=}0.1$\,s. Each player sends a 5-d action in $[-1,1]$ (forward, lateral and turn acceleration, kick power, kick angle). Top speed is 2.4\,m/s forward and half that backwards or sideways, a 180$^\circ$ turn takes ${\approx}1.7$\,s, and a full kick sends the ball at 13.7\,m/s within $\pm90^\circ$ of the heading. The API is PettingZoo Parallel; each team observes the pitch in its own frame (a 180$^\circ$ rotation), so one policy can play either side.
+% ------------------------------------------------------------------------------------------------
+\section{Introduction}
 
-\textbf{Audit.} Table~\ref{tab:audit} lists the defects we found in the original implementation. Two of them explain the earlier training failures. Any player--ball contact counted as a kick and paid $+0.1$, so in the original PPO logs kick rewards ($0.97$ per episode) were 12 times the goal rewards ($0.08$). Thrust and kick power were bounded in $[0,1]$, so a Gaussian policy could widen its variance at no cost, and the original PPO entropy grew from 5.7 to 68. A 45-test suite now checks conservation laws, speed caps, kick and goal logic, team-frame symmetry, determinism and the API.
+Team sports combine the hardest features of multi-agent reinforcement learning: a sparse, delayed objective, an opponent that adapts, and teammates whose behaviour must be anticipated rather than controlled. Football has become a reference domain for these problems, studied at two ends of a spectrum. Discrete benchmarks give the agent a pass button and a shoot button~\citep{kurach2020grf,lin2023tizero}; embodied work learns the joint torques of simulated or real robots at the scale of a large laboratory~\citep{liu2022motor,haarnoja2024soccer}. Between the two lies a design decision every football agent embodies: does the policy choose \emph{what} to do and leave \emph{how} to a controller, or does it act on the body directly?
 
-\begin{table}[b]
-\centering\scriptsize
-\setlength{\tabcolsep}{2.5pt}
-\begin{tabular}{p{3.4cm}p{4.4cm}}
-\toprule
-Defect (original) & Fix \\
-\midrule
-Kick reward on any contact, even at zero power & Kick only if power${>}0$; no kick reward \\
-Collision impulse not mass-weighted (restitution acted as $1{+}2e$) & Mass-weighted impulses and position correction \\
-Ball excluded from collisions & Ball is a light disc (dribbling, blocking) \\
-Team mirroring flipped turn rate and kick angle & 180$^\circ$ team frame; body-frame actions \\
-Action bounds $[0,1]$, forward-only motion & $[-1,1]^5$; elliptical speed cap \\
-Time limit reported as termination & Truncation; learners bootstrap at the limit \\
-Unseeded RNG, inconsistent normalisation & Per-env generator; common normalisation \\
-\bottomrule
-\end{tabular}
-\caption{Defects found in the original environment and their fixes.}
-\label{tab:audit}
-\end{table}
+The decision trades prior knowledge against freedom. A controller supplies skills---dribbling, aiming, passing---that are slow to discover by trial and error, but it also bounds the team by the skills it contains. We study this trade-off in a setting small enough to answer it with complete training runs: four-a-side football on a continuous 2D pitch with ball control, tackles, keepers and set pieces, simulated thousands of matches at a time on one consumer GPU. Holding everything else fixed, we train a team with each action space for 500M environment steps and compare the two against hand-written teams and against each other.
 
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.46\textwidth]{figs/fig_main.pdf}\hfill
-\includegraphics[width=0.46\textwidth]{figs/fig_defender.pdf}
-\vspace{-6pt}
-\caption{Validation success (mean $\pm$ std over seeds). Left: \emph{keeper}, log and linear step axes; dotted line: scripted corner-shooter. Right: \emph{defender}, from scratch (dotted) vs.\ warm-started from \emph{keeper} (solid); dashed line: scripted corner-shooter.}
-\label{fig:curves}
-\end{figure*}
+Our findings are threefold. \textbf{(i)} Macro-actions learn fast and plateau; motor control learns slowly but ends far stronger, because it is free to invent a way of scoring that the controller lacks (\S\ref{sec:main}). \textbf{(ii)} Three ingredients are necessary for learning---an exactly mirror-symmetric network, potential-based shaping, and scripted teams among the training partners---while drills that restart play from hand-picked situations are harmful (\S\ref{sec:ablations}). \textbf{(iii)} Long self-play runs degrade when what the learner trains on differs from what it is judged on---in game length, in the diversity of its choices, and in the opponents it remembers---and become stable once these mismatches are removed (\S\ref{sec:long}). Throughout, we evaluate teams the way football does: in a league in which every team meets every other (\S\ref{sec:setup}).
 
-\section{Tasks and reward}
-\textbf{keeper.} One learning striker attacks the right goal. It spawns in the left 60\% of the pitch with a random heading, and the ball spawns at rest in $[0.3L,0.8L]{\times}[0.2W,0.8W]$. A scripted keeper, which uses the same observation and action interface as the learner, holds the ball--goal line 2.5\,m in front of its goal, rushes balls within 6\,m and clears them. An episode terminates at the first goal and is truncated at 30\,s. The 31-d observation holds player and ball kinematics, egocentric ball and goal vectors, a can-kick flag and time left.
+% ------------------------------------------------------------------------------------------------
+\section{Related work}
 
-\textbf{defender.} Same as \emph{keeper}, but the ball spawns in $[0.3L,0.6L]$ and a scripted defender is added (38-d observation). The defender holds a point 1.5\,m goal-side of the ball, tackles when the ball is within 2.5\,m, and clears at 40\% power. It moves at $0.85{\times}$ the striker's speed and engages only within 20\,m of its own goal. Without that limit it dribbled its own clearances into the striker's empty goal (31/50 episodes conceded by a random striker, vs.\ 1/60 with it).
+\textbf{Football.} RoboCup~\citep{kitano1997robocup} and Half Field Offense~\citep{hausknecht2016hfo} framed continuous-state football as a multi-agent learning problem. Google Research Football~\citep{kurach2020grf} offers the full game with discrete actions, mastered by curriculum self-play in TiZero~\citep{lin2023tizero}. Population-based training produced coordinated humanoid football in simulation~\citep{liu2019emergent,liu2022motor} and agile skills on real robots~\citep{haarnoja2024soccer}. We keep continuous physics but abstract the body, so that, as in GPU-batched locomotion~\citep{makoviychuk2021isaac,freeman2021brax}, thousands of matches run in parallel.
 
-\textbf{Reward.} $r_t = 10\,(\mathbb{1}[\text{goal for}]-\mathbb{1}[\text{goal against}]) + \Phi(s_{t+1}) - \Phi(s_t)$, with $\Phi(s) = -(d_{\text{striker,ball}} + 5\,d_{\text{ball,goal}})/D$, $D$ the pitch diagonal, and $\Phi{=}0$ at a goal. This difference form is not the policy-invariant form $\gamma\Phi(s'){-}\Phi(s)$~\cite{ng1999shaping}: it differs from it by $(1{-}\gamma)\Phi(s')\le0$ per step, a small bias toward states near the ball and the goal. We use it because the invariant form adds $+(1{-}\gamma)|\Phi(s')|$ per step: a striker that never moves collects $+7.2$ per episode, close to the $+10$ for a goal. This makes not scoring a strong local optimum (Sec.~\ref{sec:keeper}).
+\textbf{Self-play and leagues.} Training against past versions of oneself approximates fictitious play~\citep{heinrich2015fsp,lanctot2017psro}; AlphaStar's league samples opponents by how hard they are~\citep{vinyals2019alphastar}, and long self-play runs underlie Dota~2 and emergent complexity in competitive environments~\citep{berner2019dota,bansal2018emergent}. With one set of parameters shared by all players, our learner is close to MAPPO~\citep{yu2022mappo}.
 
-\section{Learners and evaluation}
-All learners are single-file PyTorch implementations in the style of CleanRL~\cite{huang2022cleanrl}, with $\gamma{=}0.99$. They store the true final observation and bootstrap from it at truncation but not at termination.
-\textbf{PPO}~\cite{schulman2017ppo}: 64 envs ${\times}$ 128 steps, 10 epochs ${\times}$ 8 minibatches, clip 0.2, GAE $\lambda{=}0.95$, learning rate $3{\cdot}10^{-4}$ (annealed), observation normalisation, reward scaling, a state-independent $\log\sigma\in[-5,1]$, no entropy bonus, $64{\times}64$ tanh networks.
-\textbf{SAC}~\cite{haarnoja2018sac}: twin critics, automatic temperature (target entropy $-5$), $256{\times}256$ networks, batch 512, 0.5 updates per environment step, 3-step returns.
-\textbf{DDPG}~\cite{lillicrap2016ddpg}: same replay settings as SAC. Vanilla DDPG overestimated (mean $Q{\approx}15$ while returns were ${\approx}0$) and saturated (75\% of action components at $\pm1$). We added (i) 3-step returns and a LayerNorm critic, (ii) inverting gradients~\cite{hausknecht2016param}, which scale $\nabla_a Q$ by the distance to the action bound it points toward, and (iii) Ornstein--Uhlenbeck exploration noise ($\theta{=}0.15$, $\sigma{=}0.2$). Players are acceleration-controlled, so i.i.d.\ noise barely displaces them.
-\textbf{Protocol.} During training, the deterministic policy is validated every 50k (SAC, DDPG) or 0.5M (PPO) steps on 50 fixed episodes. The \emph{final} checkpoint is then tested on held-out episodes (seed 123456; 500 episodes for \emph{keeper}, 300 for \emph{defender}). We report its success rate as the primary metric, and the checkpoint with the best validation score as a secondary one. References: scripted strikers with privileged state that shoot at the goal centre or at alternating corners.
+\textbf{Structure and evaluation.} Macro-actions are a form of temporal abstraction~\citep{sutton1999options}; our learned shot is a residual on a hand-designed controller~\citep{silver2018residual,johannink2019residual}; the mirror symmetry is an exact equivariance of the network~\citep{vanderpol2020homomorphic}; shaping uses potentials so as to leave optimal policies unchanged~\citep{ng1999shaping}. Strength in games can be intransitive~\citep{balduzzi2018reevaluating,czarnecki2020spinning} and deep RL conclusions are sensitive to protocol~\citep{henderson2018matters,agarwal2021precipice}, which motivates our league evaluation; time limits change what a value function should predict~\citep{pardo2018time}, which underlies one of our findings.
 
-\begin{table}[t]
-\centering\scriptsize
-\setlength{\tabcolsep}{2.6pt}
-\begin{tabular}{lcccccc}
-\toprule
-\emph{keeper} & seeds & steps & held-out & best-val. & goal time & to 80\% \\
-\midrule
-Scripted, centre & -- & -- & 8.2\% & -- & 19.3\,s & -- \\
-Scripted, corners & -- & -- & 49.6\% & -- & 8.1\,s & -- \\
-PPO & 3 & 30M & 88.2$\pm$5.6\% & 86.0\% & 12.0\,s & 10.0M (3/3) \\
-SAC & 3 & 3M & \textbf{96.4$\pm$3.0\%} & 99.0\% & 9.8\,s & 0.9M (3/3) \\
-DDPG & 5 & 3M & 36.2$\pm$33.3\% & 53.9\% & 19.8\,s & 1.3M (2/5) \\
-\bottomrule
-\end{tabular}
-\caption{\emph{keeper}, 500 held-out episodes. Held-out: final checkpoint, mean$\pm$std over seeds (per seed: PPO 94/89/82, SAC 93/96/99, DDPG 44/61/3/0/73). Best-val.: checkpoint with the best validation score. Goal time: mean over scoring episodes. To 80\%: median steps until validation success (3-point moving average) first reaches 80\%, over the seeds that reached it.}
-\label{tab:keeper}
-\end{table}
-
-\section{Results}
-\subsection{keeper}\label{sec:keeper}
-All three learners score (Table~\ref{tab:keeper}, Fig.~\ref{fig:curves}, left). SAC is the most sample-efficient: every seed passes 80\% validation success within 1M steps. PPO needs ${\sim}10{\times}$ more steps, but they are cheap (30M CPU steps in ${<}3$\,h vs.\ 3.8\,h for SAC's 3M on a shared laptop GPU). DDPG varies widely across seeds. Two of five seeds reach 100\% validation success and then degrade, one to 26\% before recovering and one to 56\%; the other three peak at 68\%, 28\% and 16\%. Selecting the checkpoint by validation therefore changes DDPG's mean considerably (36\%$\to$54\%), but PPO's and SAC's by at most 3 points. PPO and SAC curve onto the ball and shoot once at full power into the far corner from 10--15\,m; DDPG dribbles to the goal area and finishes with several short kicks.
-
-\textbf{Ablations} (Fig.~\ref{fig:ablation}; 2 seeds, 10M PPO steps, 200 held-out episodes). Difference shaping reaches 85\% and 63\%. With the invariant $\gamma$ form, neither seed ever scores: both reach a return of 6.8 from the drift term alone. Sparse goal reward reaches 43\% and 0\%. For DDPG, adding the stabilisers one at a time on one seed each, no variant exceeded a few percent until OU noise was added. For SAC, 3-step returns raised validation success at 300k steps from 2\% to 16\%. Single-seed results only indicate direction.
+% ------------------------------------------------------------------------------------------------
+\section{Environment}\label{sec:env}
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.88\columnwidth]{figs/fig_ablation.pdf}
-\vspace{-10pt}
-\caption{(a) Shaping form, PPO on \emph{keeper} (2 seeds). (b) DDPG stabilisers added cumulatively (1 seed each; the final variant shows all 5 seeds).}
-\label{fig:ablation}
+\begin{minipage}[c]{0.38\textwidth}
+\includegraphics[width=\linewidth]{figs/frame.png}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.57\textwidth}
+\centering\scriptsize
+\begin{tikzpicture}[every node/.style={font=\scriptsize}, box/.style={draw, rounded corners=2pt, align=center, inner sep=2pt, fill=#1!8}, box/.default=gray, ar/.style={-{Stealth[length=1.6mm]}, thick, gray!70!black}]
+\node[box=blue] (obs) at (0,0.55) {player observation\\[-1pt] own team's frame};
+\node[box=blue] (geo) at (0,-0.55) {geometry features\\[-1pt] shot / pass chances};
+\node[box=blue] (pi) at (2.6,0) {mirror-symmetric\\[-1pt] shared policy};
+\node[box=orange] (macro) at (5.3,0.55) {macro-action $\to$\\[-1pt] scripted controller};
+\node[box=orange] (motor) at (5.3,-0.45) {motor commands};
+\node[box] (env) at (5.3,-1.5) {4096 matches\\[-1pt] on one GPU};
+\node[box] (league) at (2.6,-1.5) {opponents: itself, past\\[-1pt] versions, scripted teams};
+\draw[ar] (obs.east) -- (pi); \draw[ar] (geo.east) -- (pi);
+\draw[ar] (pi) -- (macro.west); \draw[ar] (pi) -- (motor.west);
+\draw[ar] (motor) -- (env); \draw[ar] (macro.east) to[bend left=35] (env.east); \draw[ar] (league) -- (env);
+\end{tikzpicture}
+\end{minipage}
+\caption{\textbf{Left:} a learned team (red) against the strongest scripted team (blue). \textbf{Right:} one policy, shared by all players, either chooses a football action that a scripted controller executes, or outputs motor commands directly. Opponents are drawn from the learner itself, its past versions and four scripted teams.}
+\label{fig:overview}
 \end{figure}
 
-\subsection{defender}
-The defender roughly halves the scripted corner-shooter's success, from 49.6\% to 28.3\% (Table~\ref{tab:defender}). Trained from scratch, SAC and DDPG stay at ${\le}2\%$ validation success. A likely cause: every touch of the ball invites a tackle and a clearance, which lowers ball progress and so costs shaping reward, which makes keeping away from the ball a stable local optimum. SAC converged to this behaviour, with its entropy temperature collapsing (${\alpha{\approx}4{\cdot}10^{-4}}$). Randomising the defender's speed in $[0,0.85]$ during training did not help within 0.5M (SAC, DDPG) or 5M (PPO) steps (one seed each).
+\textbf{The game.} Two teams of four---a keeper and three field players---play on a 73\,m$\times$47\,m pitch simulated at 10\,Hz (Figure~\ref{fig:overview}). Players are discs with inertia, turning limits and stamina. A slow ball within reach is controlled and carried; an opponent can tackle it away; a keeper dives at shots on target. Matches follow football's flow, with kickoffs after goals and throw-ins, corners and goal kicks. Each player observes the positions, velocities and orientations of all players and the ball in its own team's frame, so that one network plays both sides and every position. The simulator is written as batched tensor operations and advances 4096 matches at once, 30--60k agent-steps per second on a laptop GPU. Its rules were calibrated with scripted players only, never against a learner, so that they do not encode a learned policy's habits.
 
-\textbf{Warm start.} We initialise each learner from its final \emph{keeper} policy, inserting zero-weight input columns for the defender's 7 features, so the network initially computes the \emph{keeper} policy exactly. The critics start from scratch, so for SAC and DDPG the actor is frozen for the first 50k steps; SAC starts with $\alpha{=}0.01$, and PPO's $\log\sigma$ is reset to $-1.6$ (it had collapsed to $\sigma{\approx}0.02$). Unchanged, the \emph{keeper} policies score 15.7\% (SAC), 3.0\% (PPO) and 0\% (DDPG). Fine-tuned for 1.5M steps, SAC reaches 74.7\% and 63.0\% (Fig.~\ref{fig:curves}, right), with goals taking 16.8\,s on average against 9.8\,s on \emph{keeper}. PPO stays near 20\% whether trained from scratch or warm-started, and DDPG, starting from 0\%, does not learn.
+\textbf{Scripted teams.} Four hand-written teams share one decision rule: the player who can reach the ball first compares a shot, a pass to each teammate, a clearance and a dribble by their expected value under a model of shot success and interception, while its teammates support, mark and press. Four parameter settings give four styles---\emph{possession}, \emph{direct}, \emph{counter} and \emph{press}---of which possession is the strongest. They serve both as training partners and as a fixed yardstick.
 
-\begin{table}[t]
-\centering\scriptsize
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{llcc}
+% ------------------------------------------------------------------------------------------------
+\section{Method}\label{sec:method}
+
+\textbf{Markov game and learner.} Football is a two-team zero-sum Markov game. Each player $i$ observes $o_i$ and acts with a policy $\pi_\theta(a_i\mid o_i)$ whose parameters are shared by the whole team; a one-hot player index distinguishes the keeper. The team receives $\pm10$ for each goal scored or conceded. Actor and critic are two-layer MLPs trained with PPO~\citep{schulman2017ppo} and generalized advantage estimation~\citep{schulman2016gae} on every player-step of the learning team. Besides raw positions, each player receives a few geometry features: its chance of scoring from where it stands, the chance that a pass to each teammate arrives, the distance to the nearest opponent and its time to reach the ball.
+
+\textbf{Two action spaces.} With \emph{motor control}, a player outputs five continuous commands from a Gaussian policy: forward, lateral and turning acceleration, kick power and kick angle. With \emph{macro-actions}, a player chooses one of seven football actions---\textsc{move}, \textsc{get ball}, \textsc{dribble}, \textsc{shoot}, or \textsc{pass} to one of three teammates---from a categorical distribution, with a Gaussian direction for the actions that need one. A scripted controller turns the choice into motor commands every 0.1\,s; it aims shots at the best point of the goal mouth, and the policy learns a residual correction to that aim~\citep{silver2018residual}. Apart from the action space, the two learners are identical.
+
+\textbf{Mirror symmetry.} Football is symmetric under reflection across the pitch's long axis: an attack down the left wing, mirrored, is an attack down the right. Let $M$ be the map that the reflection induces on observations and $S$ the map it induces on actions. For any network $g$, the actor
+\begin{equation}
+f(o) = \tfrac12\big(g(o) + S\,g(M o)\big)
+\end{equation}
+satisfies $f(Mo) = S f(o)$ exactly~\citep{vanderpol2020homomorphic}, and the critic averages $g(o)$ and $g(Mo)$. The team learns every move once rather than once per wing.
+
+\textbf{Reward shaping.} Goals are rare early in training. We add potential-based terms $F=\gamma\Phi(s')-\Phi(s)$~\citep{ng1999shaping} for quantities that organise a team before it can score: its distance to the ball, the spacing between teammates, the keeper's position between ball and goal, and possession, worth more in the opponent's half; a small bonus rewards each new teammate who receives the ball in a possession. The shaping weight decays to a quarter over the first 80M steps, after which goals dominate.
+
+\textbf{League.} Matches are grouped, and each group draws a new opponent when its game ends: the learner itself half of the time, a scripted team 20\% of the time, otherwise a frozen past version. Past versions and scripted teams are drawn with weight $(1-p)^2$, where $p$ is the learner's recent score against them, so that hard opponents appear more often~\citep{vinyals2019alphastar}. The league holds the eight most recent versions and eight more kept by reservoir sampling, a uniform sample of the whole run. Games last between one and five minutes, drawn uniformly, and the remaining time is observed. For macro-actions, a small entropy bonus on the choice of football action keeps the choice from collapsing~\citep{mnih2016a3c}. These last three components---the reservoir, varied game lengths and choice entropy---are the remedies of \S\ref{sec:long}.
+
+% ------------------------------------------------------------------------------------------------
+\section{Experiments}\label{sec:results}
+
+\subsection{Setup and evaluation}\label{sec:setup}
+
+How well a team plays depends on its opponent's style, so a score against one opponent is a poor summary. We evaluate teams as football does: every team plays every other in a league, three points for a win and one for a draw, with the scripted teams in the field, so that a team ranks high only by beating many styles of play. Each pair plays hundreds of games with sides alternating, and learned teams play the most likely action of their policy. Games last five or ten minutes: in one-minute games, 85\% of matches between two strong teams end level, which pushes every score towards a half. We report the \emph{score}, wins plus half the draws. Each configuration is one training run from scratch; we gauge the variation between runs with a second seed of the ablation baseline.
+
+\subsection{Macro-actions against motor control}\label{sec:main}
+
+We trained each action space for 500M environment steps from scratch: six hours for macro-actions, whose controller dominates the cost of a step, and three and a half for motor control.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_learning.pdf}
+\caption{\textbf{Two routes to a team.} (a) Score against the four scripted teams during training (128 five-minute games per opponent; line: mean, band: weakest to strongest opponent). (b) Ball carries and (c) completed passes per five-minute game against the possession team.}
+\label{fig:learning}
+\end{figure}
+
+\textbf{Macro-actions learn fast, then plateau.} The controller provides competent ball handling from the first evaluation: the team carries the ball about twenty times and passes about eight times per game (Figure~\ref{fig:learning}b,c). Learning thus concentrates on when to pass, shoot and press, and the team beats the scripted teams on average within 120M steps. From 180M steps onwards its score stays between 0.57 and 0.59 (Figure~\ref{fig:learning}a): more experience changes little, because the team plays within the repertoire of its controller.
+
+\textbf{Motor control learns slowly, then overtakes.} The motor-control team must discover every skill. It learns to defend first---after 60M steps it concedes fewer than two goals per game instead of five---but scores almost nothing until 150M steps. All the while it carries the ball more often (Figure~\ref{fig:learning}b), and between 150M and 260M steps its score against the scripted teams rises from 0.29 to 0.79. From 360M steps it wins nearly every game, ending at 0.96.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.245\textwidth]{figs/goals/motor_1.png}\hfill
+\includegraphics[width=0.245\textwidth]{figs/goals/motor_2.png}\hfill
+\includegraphics[width=0.245\textwidth]{figs/goals/motor_3.png}\hfill
+\includegraphics[width=0.245\textwidth]{figs/goals/motor_4.png}
+\caption{\textbf{How motor control scores.} A goal of the 500M motor-control team (red, attacking right) against the possession team, at 0, 4, 6.5 and 7.4\,s. Three players advance in a tight group around the carrier (ringed), screening the ball from the defenders, and walk it past the keeper into the goal. Neither the controller nor the scripted teams play this way.}
+\label{fig:goal}
+\end{figure}
+
+\textbf{An invented way to score.} The two teams reach the goal differently. The macro-action team ends its attacks with shots, about seven per game against the possession team. The motor-control team shoots about twice per game yet scores four goals: it escorts the ball into the goal, the carrier screened by two or three teammates (Figure~\ref{fig:goal}), and it rarely passes (Figure~\ref{fig:learning}c). This route exists in the game's physics but in no part of the controller, so the macro-action team cannot take it.
+
+\begin{figure}[t]
+\begin{minipage}[t]{0.55\textwidth}\vspace{0pt}
+\centering\scriptsize\setlength{\tabcolsep}{2.6pt}
+\captionof{table}{\textbf{The final league}: 256 ten-minute games per pair. W/D/L: won, drawn, lost; GF/GA: goals for and against. $^*$Scripted teams.}
+\label{tab:final}
+\input{tables/final_league.tex}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.42\textwidth}\vspace{0pt}
+\centering
+\includegraphics[width=\linewidth]{figs/fig_head_to_head.pdf}
+\captionof{figure}{\textbf{Head to head}: score of each row team against each column team.}
+\label{fig:h2h}
+\end{minipage}
+\end{figure}
+
+\textbf{The final league.} Table~\ref{tab:final} and Figure~\ref{fig:h2h} place the two 500M teams in a league with the scripted teams. Motor control wins it, losing 3 of its 1280 games: it beats the possession team 0.99, the other three scripted teams in every game, and the macro-action team 0.98, by 6.3 goals to 1.5 per game. The macro-action team finishes third, beating the direct, counter and press teams but losing narrowly to the possession team (0.46). At 100M steps the two action spaces are level (\S\ref{sec:ablations}); the gap opens only with long training.
+
+\subsection{Ablations: what makes learning work}\label{sec:ablations}
+
+To measure what each component contributes, we trained the macro-action recipe for 100M steps (about 45 minutes) and, in separate runs, removed one component at a time; a second seed of the full recipe measures the variation between runs. These runs predate the remedies of \S\ref{sec:long} and spend 15\% of their games on drills. All variants and the scripted teams then played one league of five-minute games (Figure~\ref{fig:ablations}; full table in Appendix~\ref{app:tables}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_ablations.pdf}
+\caption{\textbf{Ablations at 100M steps.} Each variant removes one component from the full macro-action recipe (or switches to motor control) and trains from scratch; all play one league, 128 five-minute games per pair. (a) Mean score against the other twelve teams (Table~\ref{tab:ablation}); the gray band spans two seeds of the full recipe, and gray bars are the scripted teams. (b) Goals scored and conceded per game.}
+\label{fig:ablations}
+\end{figure}
+
+\textbf{Three components are necessary.} The two seeds of the full recipe score 0.48 and 0.52, and we interpret only differences well beyond this gap. Removing the \emph{mirror symmetry} drops the score to 0.34: the network must learn every attack twice. Training on \emph{goals alone} is worst of all, at 0.27, and concedes more than two goals per game: shaping is what teaches the team to defend while goals are still rare (Figure~\ref{fig:ablations}b). Without \emph{scripted partners}, the league plays only itself and settles on a style that the scripted teams exploit (0.42).
+
+\textbf{Drills hurt.} The full recipe spent 15\% of its games on drills that restart from hand-picked situations---a one-on-one against the keeper, a two-against-one counter, a build-up from the back. Removing them gives by far the strongest variant (0.76), ahead of every scripted team and conceding the fewest goals. A likely cause is that these short episodes pull the shared critic away from the value of full matches. The final recipe trains without drills.
+
+\textbf{Two components change the style, not the strength.} At 100M steps, motor control is level with the full recipe (0.53) but plays a more open game, with twice as many goals at both ends. Removing the geometry features has no measurable effect at this budget.
+
+\subsection{Stable long training}\label{sec:long}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_long_training.pdf}
+\caption{\textbf{Diagnosing long training of the original macro-action recipe.} (a) Score of its checkpoints against the scripted teams in one-minute games, the length it trained on, and in five-minute games (256 games per opponent); orange: the final recipe. (b) Share of each football action, against the direct team. (c) Entropy of the choice of action.}
+\label{fig:long}
+\end{figure}
+
+Our first 500M-step macro-action run, with the ablation recipe minus drills, became \emph{weaker} with training: in five-minute games against the scripted teams its score fell from 0.62 at 94M steps to 0.51 at 497M (Figure~\ref{fig:long}a). We traced the decline to three mismatches between training and evaluation.
+
+\textbf{Game length.} The team trained on one-minute games and was judged on longer ones. Measured on one-minute games, its strength never declined (Figure~\ref{fig:long}a, gray); the loss appeared only in longer games. Because the remaining time is observed, a policy trained on short games specialises in situations---such as the closing seconds of a level game---that are rare in a full match. Training on games of one to five minutes removes the mismatch.
+
+\textbf{Choice collapse.} Without regularization, the entropy of the choice of football action fell to 0.15 nats, against a maximum of 1.95: the policy converged on chasing the ball, at the expense of dribbling and passing (Figure~\ref{fig:long}b,c). A small entropy bonus on the choice lets it decrease smoothly instead; a bonus five times larger kept the choice near uniform and slowed learning.
+
+\textbf{Forgetting.} With only recent versions in the league, the late team never met its early self, and lost to it: the 497M checkpoint scored 0.47 against the 94M one. Keeping half the league as a uniform sample of the whole run exposes the learner to strategies it has already beaten.
+
+With all three remedies, the macro-action team improves until about 180M steps and holds its level to 500M (Figure~\ref{fig:long}a, orange), ending at 0.59 where the original run ended at 0.51. The remedies matter most where there is room to improve: the motor-control team reaches the final strength of a run without them about 200M steps earlier, and beats that run 0.63 head to head.
+
+% ------------------------------------------------------------------------------------------------
+\section{Discussion}
+
+\textbf{Prior knowledge buys speed and costs reach.} Macro-actions give a competitive team in about an hour because the controller supplies the skills hardest to discover; the price is a ceiling, after which more training changes how the team plays more than how well. Motor control pays several times more experience to find its skills, but is free to find ones the designer did not write---here, a screened carry that no scripted player uses. This suggests a hybrid: controller skills where they are reliable, such as passing and shooting, and motor control where the controller is limited, such as carrying the ball.
+
+\textbf{What the learner trains against matters.} The ablations and the long-horizon study point to one lesson: in self-play, the composition of the training distribution---which opponents, how long the games, which situations---shapes the team as much as the optimizer. Scripted partners keep a closed league from drifting into an exploitable style; drills and short games, though meant to help, teach the critic about situations that full matches rarely contain.
+
+\textbf{Limitations.} Each 500M-step configuration is a single run, and the ablations show that two runs of one recipe can differ noticeably. The scripted teams are both training partners and yardstick; the head-to-head results against learned teams partly correct for this. The motor-control team's route to goal relies on our keeper, who cannot smother a ball held by an attacker; with a keeper allowed to do so, motor control trained from scratch learns to shoot on target but has not, in our runs, learned to create chances against a defended goal. Finally, our football is simplified: bodies are discs and teams have four players.
+
+\textbf{Conclusion.} Four-a-side team play in continuous football can be learned from scratch on one GPU in a few hours. Whether the policy chooses football actions or moves the body decides how fast a team learns and how far it gets, and stable long training requires the learner's games and opponents to cover what it is evaluated on. We release the simulator, scripted teams, code and trained teams.
+
+{\small
+\bibliographystyle{plainnat}
+\bibliography{refs}
+}
+
+\appendix
+\section{Training details}\label{app:details}
+
+\begin{table}[H]
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}\begin{tabular}{ll@{\hspace{1.2em}}ll}
 \toprule
-\emph{defender} & init & steps & held-out \\
-\midrule
-Scripted, centre / corners & -- & -- & 3.7\% / 28.3\% \\
-\emph{keeper} policies, unchanged & keeper & 0 & PPO 3.0, SAC 15.7, DDPG 0\% \\
-PPO (1 seed) & scratch & 25M$^\dagger$ & 18.7\% \\
-SAC (1 seed) & scratch & 0.9M$^\ast$ & 0.3\% \\
-DDPG (1 seed) & scratch & 1.05M$^\ast$ & 0.0\% \\
-PPO (1 seed) & keeper & 12M & 21.7\% \\
-SAC (2 seeds) & keeper & 1.5M & \textbf{68.8$\pm$8.3\%} [75/63] \\
-DDPG (2 seeds) & keeper & 0.8M$^\ast$ & 0\% (validation) \\
+Discount $\gamma$ & 0.995 & Matches in parallel & 4096 (32 groups) \\
+GAE $\lambda$ & 0.95 & Rollout length & 64 steps \\
+PPO clip & 0.2 & Epochs per update & 4 \\
+Learning rate (Adam) & $3\cdot 10^{-4}$ & Minibatch & 65\,536 player-steps \\
+Value loss weight & 0.5 & Gradient clip & 0.5 \\
+Choice entropy $\beta$ & $10^{-3}$ & Action std floor & $e^{-1.6}$ \\
+Hidden layers & 2$\times$256 & Past versions & 16, one per 10M steps \\
+Shaping decay & to $\frac14$ by 80M steps & Game length & 1--5 min, uniform \\
+Opponents & \multicolumn{3}{l}{50\% self, 20\% scripted, 30\% past versions} \\
 \bottomrule
 \end{tabular}
-\caption{\emph{defender}, 300 held-out episodes, final checkpoints. $^\ast$Stopped early to free the GPU; best-validation checkpoint reported. $^\dagger$15M steps, then 10M more from the checkpoint with a fresh critic.}
-\label{tab:defender}
 \end{table}
 
-\section{Discussion}
-Once the environment is fixed, standard PPO and SAC solve \emph{keeper}; DDPG needs stabilisers and remains seed-dependent. On \emph{defender}, learning from scratch stalls in a local optimum, and transfer from \emph{keeper} was the only intervention we tried that worked, and only for SAC.
+Observations and returns are normalized with running statistics. Games that reach their time limit are bootstrapped with the critic's value~\citep{pardo2018time}. Shaping weights: team distance to the ball 1, spacing 1, keeper position 1, possession 1, and 0.5 for each new teammate who touches the ball in a possession. Long runs were trained in 45-minute segments, each resumed from the full training state.
 
-\textbf{Limitations.} Few seeds (1--5), unequal compute budgets between conditions on \emph{defender}, single-seed ablations, scripted opponents only, and one task family. The bias of difference-form shaping was not quantified. \textbf{Next:} more seeds at equal budgets, learned opponents via self-play, and $N$v$N$ multi-agent training.
+\section{League tables}\label{app:tables}
 
-{\scriptsize\setlength{\bibsep}{0pt}
-\bibliographystyle{abbrvnat}
-\bibliography{refs}}
+\begin{table}[H]
+\centering\scriptsize\setlength{\tabcolsep}{3pt}
+\caption{\textbf{The ablation league} (Figure~\ref{fig:ablations}): 128 five-minute games per pair. The staged team, trained for 2.15B steps with an earlier curriculum, is included as a reference. $^*$Scripted teams.}
+\label{tab:ablation}
+\input{tables/ablation_league.tex}
+\end{table}
 
 \end{document}

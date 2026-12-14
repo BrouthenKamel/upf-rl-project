@@ -4,7 +4,6 @@ import argparse
 import numpy as np
 
 from env.opponents import CAN_KICK
-from rl.common.evaluate import evaluate
 
 
 def make_striker(aim_offset: float):

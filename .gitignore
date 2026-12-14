@@ -1,18 +1,33 @@
 # environment
 .venv/
-marl_football_2d.egg-info/
+*.egg-info/
 uv.lock
+build/
+dist/
 
 # python
 __pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
 
-# test
+# outputs (training runs, tensorboard, scratch)
+/runs/
+/logs/
 test.*
 
-# logs
-logs/*
-!logs/.gitkeep
+# latex build
+docs/paper/*.aux
+docs/paper/*.bbl
+docs/paper/*.blg
+docs/paper/*.fdb_latexmk
+docs/paper/*.fls
+docs/paper/*.log
+docs/paper/*.out
+docs/paper/*.synctex.gz
 
 # coding agent
 .claude/
-runs/
+
+# local screenshot, not shipped
+docs/kb/notebook/figs/rules_screen.png

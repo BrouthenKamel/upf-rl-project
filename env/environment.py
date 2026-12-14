@@ -31,9 +31,12 @@ class FootballEnv(ParallelEnv):
             policy (observations: dict[str, ndarray]) -> dict[str, ndarray] controlling team 1.
         spawn: "kickoff", "random" or a SpawnFn; also used to restart play after a goal.
         terminate_on_goal: end the episode at the first goal instead of restarting play.
-        reward_weights: overrides for {"goal", "ball_proximity", "ball_progress", "gamma"}.
+        reward_weights: overrides for {"goal", "ball_proximity", "ball_progress", "spacing", "gamma"}. "spacing"
+            penalises each player for teammates closer than 10% of the pitch length (0 by default).
         pitch_players: number of players the pitch is sized for (defaults to the players on it).
         opponent_size: players in team 1 (defaults to team_size).
+        team_proximity: ball-proximity potential uses the team's closest player (shared by the team)
+            instead of each player's own distance, so teammates are not all drawn to the ball.
     """
 
     metadata = {"render_modes": ["human", "rgb_array"], "render_fps": C.FPS, "name": "football_2d_v1"}
@@ -49,6 +52,7 @@ class FootballEnv(ParallelEnv):
         reward_weights: Optional[Dict[str, float]] = None,
         pitch_players: Optional[float] = None,
         opponent_size: Optional[int] = None,
+        team_proximity: bool = False,
     ):
         super().__init__()
         assert render_mode is None or render_mode in self.metadata["render_modes"]
@@ -87,8 +91,9 @@ class FootballEnv(ParallelEnv):
                            for i in range(self.num_players)]
 
         self.rewards_cfg = {"goal": C.GOAL_REWARD, "ball_proximity": C.BALL_PROXIMITY_WEIGHT,
-                            "ball_progress": C.BALL_PROGRESS_WEIGHT, "gamma": C.SHAPING_GAMMA}
+                            "ball_progress": C.BALL_PROGRESS_WEIGHT, "spacing": 0.0, "gamma": C.SHAPING_GAMMA}
         self.rewards_cfg.update(reward_weights or {})
+        self.team_proximity = team_proximity
 
         names = [f"team{t}_player{i}" for t, n in enumerate((team_size, self.opponent_size)) for i in range(n)]
         self._names = names
@@ -98,10 +103,11 @@ class FootballEnv(ParallelEnv):
 
         self.np_random = np.random.default_rng()
         self.game_state: Optional[GameState] = None
-        self._potential = np.zeros((2, self.num_players))
+        self._potential = np.zeros((3, self.num_players))
         self._reward_components: List[Dict[str, float]] = []
         self._screen = None
         self._clock = None
+        self.keeper_reach = 0.0  # render only: draw the keepers' extra blocking reach (the batched keeper_reach rule)
 
     @functools.lru_cache(maxsize=None)
     def observation_space(self, agent: str) -> spaces.Box:
@@ -118,7 +124,7 @@ class FootballEnv(ParallelEnv):
             self.np_random = np.random.default_rng(seed)
         self.game_state = GameState(game_time=0.0, score=[0, 0], possession=None, last_toucher=None)
         self._restart_play()
-        self._reward_components = [{"goal": 0.0, "ball_proximity": 0.0, "ball_progress": 0.0}
+        self._reward_components = [{"goal": 0.0, "ball_proximity": 0.0, "ball_progress": 0.0, "spacing": 0.0}
                                    for _ in range(self.num_players)]
         self.agents = list(self.possible_agents)
         return self._observations(self.agents), {a: {} for a in self.agents}
@@ -147,7 +153,7 @@ class FootballEnv(ParallelEnv):
         if scoring_team is not None:
             self.game_state.score[scoring_team] += 1
             if not terminated:
-                self._restart_play()
+                self._restart_play(rebase=False)
 
         obs = self._observations(self.agents)
         infos = {}
@@ -173,23 +179,35 @@ class FootballEnv(ParallelEnv):
 
     # --- game flow and rewards ---
 
-    def _restart_play(self):
+    def _restart_play(self, rebase: bool = True):
+        """rebase=False after a goal: the potential stays 0, so the next step pays phi(kickoff) - 0 and shaping
+        telescopes to zero between goals (re-basing would hand both teams -phi(kickoff) per goal)."""
         player_pos, player_ori, ball_pos, ball_vel = self._spawn(self.np_random, self)
         self.world.reset(player_pos, player_ori, ball_pos, ball_vel)
         self.world.time = self.game_state.game_time
         self.world.last_kick_time[:] = -np.inf
         self.game_state.possession = None
         self.game_state.last_toucher = None
-        self._potential = self._potentials()
+        if rebase:
+            self._potential = self._potentials()
 
     def _potentials(self) -> np.ndarray:
-        """Per-player shaping potentials, shape (2, P): [ball proximity, ball progress]."""
+        """Per-player shaping potentials, shape (3, P): [ball proximity, ball progress, spacing]."""
         cfg = self.rewards_cfg
         d = self.world.pos - self.world.ball_pos
         to_ball = np.sqrt(d[:, 0] ** 2 + d[:, 1] ** 2)
+        if self.team_proximity:
+            to_ball = np.array([to_ball[self.teams == t].min() for t in range(self.teams.max() + 1)])[self.teams]
         g = self._attack_goals - self.world.ball_pos
         ball_to_goal = np.sqrt(g[:, 0] ** 2 + g[:, 1] ** 2)
-        return -np.stack([cfg["ball_proximity"] * to_ball, cfg["ball_progress"] * ball_to_goal]) / self.diagonal
+        crowding = np.zeros(self.num_players)
+        if cfg["spacing"]:
+            p = self.world.pos
+            dist = np.sqrt(((p[:, None] - p[None]) ** 2).sum(-1))
+            mates = (self.teams[:, None] == self.teams[None]) & ~np.eye(self.num_players, dtype=bool)
+            crowding = (np.maximum(0.0, 1 - dist / (0.1 * self.world.L)) * mates).sum(1)
+        return -np.stack([cfg["ball_proximity"] * to_ball / self.diagonal, cfg["ball_progress"] * ball_to_goal / self.diagonal,
+                          cfg["spacing"] * crowding])
 
     def _rewards(self, scoring_team: Optional[int]) -> np.ndarray:
         """Sparse goal reward plus potential-based shaping F = gamma * phi(s') - phi(s), with phi = 0 at a goal."""
@@ -206,6 +224,7 @@ class FootballEnv(ParallelEnv):
             rc["goal"] += goal[i]
             rc["ball_proximity"] += shaping[0, i]
             rc["ball_progress"] += shaping[1, i]
+            rc["spacing"] += shaping[2, i]
         return goal + shaping.sum(axis=0)
 
     # --- observations ---
@@ -329,6 +348,16 @@ class FootballEnv(ParallelEnv):
         rect(ox - d.goal_depth * s + 1, goal_top, d.goal_depth * s, d.goal_width * s, C.RED)
         rect(ox + field_l - 1, goal_top, d.goal_depth * s, d.goal_width * s, C.BLUE)
 
+        if self.keeper_reach > 0 and self.team_size > 1:
+            for i in (0, self.team_size):  # slot 0 of each team, while its hands work: inside its own box
+                x = w.pos[i, 0] if self.teams[i] == 0 else w.L - w.pos[i, 0]
+                if x < d.penalty_area_length and abs(w.pos[i, 1] - w.W / 2) < d.penalty_area_width / 2:
+                    color = C.RED if self.teams[i] == 0 else C.BLUE
+                    r = int((d.player_radius + self.keeper_reach) * s)
+                    halo = pygame.Surface((2 * r + 2, 2 * r + 2), pygame.SRCALPHA)
+                    pygame.draw.circle(halo, (*color, 100), (r + 1, r + 1), r)
+                    pygame.draw.circle(halo, (*color, 255), (r + 1, r + 1), r, 2)
+                    screen.blit(halo, (ox + w.pos[i, 0] * s - r - 1, oy + w.pos[i, 1] * s - r - 1))
         for i in range(self.num_players):
             px, py = ox + w.pos[i, 0] * s, oy + w.pos[i, 1] * s
             disc(px, py, d.player_radius * s, C.RED if self.teams[i] == 0 else C.BLUE)
@@ -337,13 +366,23 @@ class FootballEnv(ParallelEnv):
         disc(ox + w.ball_pos[0] * s, oy + w.ball_pos[1] * s, d.ball_radius * s, C.YELLOW)
 
 
+def kickoff_positions(sizes, L: float, W: float) -> np.ndarray:
+    """(sum(sizes), 2) kickoff spots for teams of the given sizes; team 1 mirrors team 0. In a team of 2+ slot 0 (the
+    keeper) stands in front of its goal and the others line up 3 m apart at a quarter of the pitch."""
+    def side(n):
+        x, y = np.full(n, 0.25 * L), W / 2 + (np.arange(n) - (n - 1) / 2) * 3.0
+        if n > 1:
+            x[0], y[0] = 0.06 * L, W / 2
+            y[1:] = W / 2 + (np.arange(n - 1) - (n - 2) / 2) * 3.0
+        return np.stack([x, y], 1)
+    return np.concatenate([side(n) if t == 0 else np.array([L, W]) - side(n) for t, n in enumerate(sizes)])
+
+
 def spawn_kickoff(rng: np.random.Generator, env: FootballEnv):
-    w, n = env.world, env.team_size
-    offsets = (np.arange(n) - (n - 1) / 2) * 3.0
-    xs = np.where(env.teams == 0, 0.25 * w.L, 0.75 * w.L)
-    ys = w.W / 2 + np.tile(offsets, len(env.teams) // n)
+    w = env.world
+    pos = kickoff_positions(np.bincount(env.teams), w.L, w.W)
     ori = np.where(env.teams == 0, 0.0, np.pi)
-    return np.stack([xs, ys], 1), ori, np.array([w.L / 2, w.W / 2]), np.zeros(2)
+    return pos, ori, np.array([w.L / 2, w.W / 2]), np.zeros(2)
 
 
 def spawn_random(rng: np.random.Generator, env: FootballEnv):

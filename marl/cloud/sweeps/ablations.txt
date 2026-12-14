@@ -1,0 +1,9 @@
+# The paper's from-scratch ablations: name | gpu | marl.train flags (defaults are the full recipe) [| noeval]
+full | L4 | --seed 11 --total-steps 100e6 --hours 2 --drills shot_1v1,counter_2v1,final_third,keeper_shot,build_up
+full_seed2 | L4 | --seed 12 --total-steps 100e6 --hours 2 --drills shot_1v1,counter_2v1,final_third,keeper_shot,build_up
+no_drills | L4 | --seed 11 --total-steps 100e6 --hours 2
+motor_actions | L4 | --seed 11 --total-steps 100e6 --hours 2 --drills shot_1v1,counter_2v1,final_third,keeper_shot,build_up --actions motor --no-geometry-features
+no_geometry | L4 | --seed 11 --total-steps 100e6 --hours 2 --drills shot_1v1,counter_2v1,final_third,keeper_shot,build_up --no-geometry-features
+no_mirror | L4 | --seed 11 --total-steps 100e6 --hours 2 --drills shot_1v1,counter_2v1,final_third,keeper_shot,build_up --no-mirror
+no_scripted_opponents | L4 | --seed 11 --total-steps 100e6 --hours 2 --drills shot_1v1,counter_2v1,final_third,keeper_shot,build_up --scripted-prob 0
+goals_only | L4 | --seed 11 --total-steps 100e6 --hours 2 --drills shot_1v1,counter_2v1,final_third,keeper_shot,build_up --ball-proximity-shaping 0 --spacing-shaping 0 --keeper-shaping 0 --possession-shaping 0 --touch-reward 0

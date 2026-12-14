@@ -11,7 +11,7 @@ def load_policy(run_dir, checkpoint="model_best.pt", device="cpu"):
     algo = run_dir.parent.name
     ckpt = torch.load(run_dir / checkpoint, map_location=device, weights_only=False)
     if algo == "ppo":
-        from rl.ppo.train import mlp
+        from rl.common.nets import tanh_mlp as mlp
         actor = mlp(ckpt["obs_dim"], ckpt["hidden"], ckpt["act_dim"], 0.01)
         rms = ckpt["obs_rms"]
         norm = (lambda o: np.clip((o - rms["mean"]) / np.sqrt(rms["var"] + 1e-8), -10, 10)) if ckpt["norm_obs"] else (lambda o: o)
