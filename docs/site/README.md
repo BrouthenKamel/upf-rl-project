@@ -1,6 +1,6 @@
 # Slides website
 
-`index.html` holds the whole presentation: Part A (single-agent RL) and Part B (multi-agent self-play). It is one HTML file with no dependencies, so it also works offline. The videos play in the browser.
+`index.html` holds the whole presentation: Part A (single-agent RL) and Part B (multi-agent self-play). It is one HTML file with no external dependencies (the fonts are bundled in `fonts/`), so it also works offline. The videos play in the browser.
 
 ## Open it
 - **Locally:** open `docs/site/index.html` in Chrome, Firefox or Edge. Keep the repo layout: the page loads clips from `../media/` and goal frames from `../paper/figs/goals/`.
@@ -19,25 +19,32 @@
 | Esc | close contents or an enlarged clip |
 
 - Every slide has its own link, such as `index.html#b-mdp`.
-- The clips of the current slide play automatically and loop. Click a clip to pause or resume it; the orange line under it shows its progress.
+- The clips of the current slide play automatically and loop. Click a clip to pause or resume it; the thin line under it shows its progress.
 - ⤢ on a clip enlarges it, with the browser's own controls.
 - The control bar (contents, ‹ ›, slide number) sits at the bottom right; it hides after 2.5 s without mouse movement and comes back when the mouse moves.
 - Part B's notes add up to 5 minutes; slides with a 0 s budget are optional, kept for questions.
+
+## Design
+- **Fonts** (`fonts/`, see its README): Source Serif 4 for titles, Inter for text and numbers (tabular figures), JetBrains Mono for small uppercase labels and action tokens, STIX Math for equations. The plots (`style.py`) and the captions on rendered clips use the same files.
+- **Colours:** ink `#1a1a1a`, grey `#5f6368`, hairlines `#e5e5e0`, panels `#f6f6f3`, accent green `#1d6b3a`. Data colours: motor control orange `#f47230`, macro-actions blue `#257de0`, red `#d7263d`.
+- **Titles state the slide's conclusion** in one sentence of at most two lines ("Without symmetry, the team concedes twice as many goals"); the clip or plot below is the evidence. The topic goes in `data-title`.
 
 ## Add or edit slides
 Each slide is one `<section class="slide">` block in `index.html`, in presentation order:
 
 ```html
-<section class="slide" id="a-results" data-section="Results" data-title="Results" data-part="A">
-  <h2>Results<span class="part">PART A</span></h2>
+<section class="slide" id="a-results" data-section="Results" data-title="Results: PPO against SAC" data-part="A">
+  <h2>SAC saves more shots than PPO with half the samples</h2>
   <div class="body">
-    <!-- content: .cols/.col for columns, .box, .chip, img.fig, .vid > video -->
+    <!-- content: .cols/.col for columns, img.fig, .vid > video, .ruled, .stats -->
   </div>
 </section>
 ```
 
 - **Part A slides** go in the `PART A` block. Replace the placeholder slide `a-todo`.
-- **Section:** `data-section` names the slide's section. The header then reads "Part A · Results", and the contents panel groups slides by section.
+- **Header:** the line above the title is built from the attributes: section number and name, the topic (`data-title`) and the slide number. The contents panel (O) groups slides by part and section and lists their topics.
+- **Text styles:** plain text is 19 px; `.lead` 22 px, `.small` 16 px, `.cap` 15 px grey captions, `.label` small uppercase labels (`.label orange|blue|red|green`). Don't set font sizes inline.
+- **Blocks:** `.ruled` adds a left rule (`.ruled orange|blue|red|gray`); `.panel` a light background; `.stats > .stat > b + span` a large number with a label; `.toks > .tok` action names; `ul.facts` a list with hairlines; `table.num` a booktabs table with tabular figures.
 - **Animation:** add `class="reveal"` to an element to make it appear in steps after the slide's transition.
 - **Video:**
 
@@ -56,6 +63,6 @@ Each slide is one `<section class="slide">` block in `index.html`, in presentati
   ```
 - **Speaker notes:** put `<aside class="notes" data-sec="20">…</aside>` inside a slide; N shows it.
 - **Plots and custom visuals:** `bash docs/site/build.sh` rebuilds `figs/`:
-  - the paper's figures, converted to SVG (rerun after `python docs/paper/figures.py`);
+  - the paper's plots in the slides' style (`python docs/paper/figures.py --slides`, SVG);
   - `figures.py`: training diagnostics from `docs/logs/teams/*/progress.csv`;
   - `viz.py` (CPU, a few minutes per team): games recorded with the game's renderer, then turned into the side-by-side challenge clips (`docs/media/ablations/duel_*.mp4`), the learning-progress clips (`docs/media/progression/motor_*.mp4`), the short goal reels (`docs/media/slides/`), heatmaps, pass networks, the reward trace and the mirror test. `bash docs/site/build.sh --no-games` skips it.

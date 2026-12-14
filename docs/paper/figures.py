@@ -1,9 +1,11 @@
 """Figures and tables of the paper, from the data in docs/paper/data.
 
-    python docs/paper/figures.py      # writes docs/paper/figs/ (plots, goal frames) and docs/paper/tables/*.tex
+    python docs/paper/figures.py           # writes docs/paper/figs/ (plots, goal frames) and docs/paper/tables/*.tex
+    python docs/paper/figures.py --slides  # the same plots in the slides' fonts, as SVG in docs/site/figs/
 """
 import csv
 import subprocess
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -35,6 +37,13 @@ plt.rcParams.update({
     "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True, "grid.color": "#e6e6e6", "grid.linewidth": 0.5,
     "lines.linewidth": 1.4, "legend.frameon": False, "pdf.fonttype": 42, "savefig.bbox": "tight", "savefig.pad_inches": 0.02,
 })
+
+
+OUT, EXT = FIGS, "pdf"
+
+
+def save(fig, name):
+    fig.savefig(OUT / f"{name}.{EXT}")
 
 
 def rows(name):
@@ -81,7 +90,7 @@ def fig_learning():
         ax.set(xlabel="environment steps (M)", ylabel=ylabel, xlim=(0, 520), ylim=(0, None))
         ax.set_title(title, loc="left")
     axes[2].legend(loc="center right", handlelength=1.2)
-    fig.savefig(FIGS / "fig_learning.pdf")
+    save(fig, "fig_learning")
 
 
 def fig_long_training():
@@ -123,7 +132,7 @@ def fig_long_training():
     e.set(xlabel="environment steps (M)", ylabel="choice entropy (nats)", ylim=(0, 2), xlim=(0, 520))
     e.legend(loc="upper right", handlelength=1.2, fontsize=5.5)
     e.set_title("(c) entropy", loc="left")
-    fig.savefig(FIGS / "fig_long_training.pdf")
+    save(fig, "fig_long_training")
 
 
 def fig_head_to_head():
@@ -150,7 +159,7 @@ def fig_head_to_head():
     for s in ax.spines.values():
         s.set_visible(False)
     ax.tick_params(length=0)
-    fig.savefig(FIGS / "fig_head_to_head.pdf")
+    save(fig, "fig_head_to_head")
 
 
 def goal_frames():
@@ -205,7 +214,7 @@ def fig_ablations():
     b.legend(loc="center right", handletextpad=0.2)
     b.set_title("(b) goals", loc="left")
     b.tick_params(axis="y", length=0)
-    fig.savefig(FIGS / "fig_ablations.pdf")
+    save(fig, "fig_ablations")
 
 
 def league_tex(name, bold=1):
@@ -222,6 +231,14 @@ def league_tex(name, bold=1):
 
 
 if __name__ == "__main__":
+    if "--slides" in sys.argv:
+        sys.path.insert(0, str(HERE.parent / "site"))
+        from style import mpl
+        mpl(sizes=False)
+        OUT, EXT = HERE.parent / "site/figs", "svg"
+        for f in (fig_learning, fig_long_training, fig_head_to_head, fig_ablations):
+            f()
+        sys.exit()
     FIGS.mkdir(exist_ok=True)
     TABLES.mkdir(exist_ok=True)
     fig_learning()

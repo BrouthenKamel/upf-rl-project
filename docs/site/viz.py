@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT))
 import matplotlib  # noqa: E402
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import style  # noqa: E402
 from matplotlib.colors import LinearSegmentedColormap, PowerNorm  # noqa: E402
 import numpy as np  # noqa: E402
 import pygame  # noqa: E402
@@ -44,9 +45,8 @@ CK = {"full": ABL / "full/model.pt", "no_mirror": ABL / "no_mirror/model.pt", "g
       "macro_500m": TEAMS / "macro_500m/model.pt",
       "motor_10m": ROOT / "runs/marl/hmotor500_l1/snapshots/snap_00010485760.pt",
       "motor_250m": ROOT / "runs/marl/hmotor500_l3/snapshots/snap_00251658240.pt"}
-ORANGE, BLUE, RED, GREEN, INK = "#f47230", "#257de0", "#d7263d", "#1e7a2e", "#191919"
-plt.rcParams.update({"font.family": "sans-serif", "font.size": 11, "axes.spines.top": False, "axes.spines.right": False,
-                     "svg.fonttype": "none"})
+ORANGE, BLUE, RED, INK = style.ORANGE, style.BLUE, style.RED, style.INK
+style.mpl()
 
 
 def record(red, blue="possession", games=32, seconds=300, seed=0, weights=None):
@@ -92,7 +92,7 @@ class Painter:
         self.env.reset(seed=0)
         self.env.dimensions = self.env.dimensions.model_copy(update={"goal_width": float(rec["goal_width"])})
         self.env.keeper_reach = float(rec["reach"])
-        self.font = pygame.font.SysFont(None, 34)
+        self.font, self.big = style.pygame_font(24, style.SANS_MEDIUM), style.pygame_font(40)
 
     def __call__(self, rec, t, b, caption="", flash=""):
         env, w = self.env, self.env.world
@@ -107,10 +107,9 @@ class Painter:
         if rec["restart"][t, b] >= 0:
             pygame.draw.circle(scr, (255, 150, 0), px(rec["ball"][t, b]), int(5.0 * s), 3)
         if caption:
-            scr.blit(self.font.render(caption, True, (255, 255, 255), (0, 0, 0)), (12, env._height_px - 36))
+            label(scr, self.font, caption, (12, env._height_px - 44))
         if flash:
-            big = pygame.font.SysFont(None, 64)
-            scr.blit(big.render(f" {flash} ", True, (255, 230, 80), (0, 0, 0)), (12, 52))
+            label(scr, self.big, flash, (12, 52), (255, 230, 80))
         return np.transpose(np.array(pygame.surfarray.pixels3d(scr)), (1, 0, 2)).copy()
 
 
@@ -150,12 +149,19 @@ def pick(rec, event, n, after=20, skip=()):
     return g, t0, te
 
 
+def label(scr, font, text, xy, color=(255, 255, 255)):
+    """Text on a dark rounded plate."""
+    img = font.render(text, True, color)
+    plate = pygame.Rect(xy[0], xy[1], img.get_width() + 20, img.get_height() + 8)
+    pygame.draw.rect(scr, (20, 24, 22), plate, border_radius=6)
+    scr.blit(img, (xy[0] + 10, xy[1] + 4))
+
+
 def banner(width, text, color):
     surf = pygame.Surface((width, 54))
     surf.fill(color)
-    f = pygame.font.SysFont(None, 44)
-    img = f.render(text, True, (255, 255, 255))
-    surf.blit(img, ((width - img.get_width()) // 2, 10))
+    img = style.pygame_font(30).render(text, True, (255, 255, 255))
+    surf.blit(img, ((width - img.get_width()) // 2, (54 - img.get_height()) // 2))
     return np.transpose(np.array(pygame.surfarray.pixels3d(surf)), (1, 0, 2)).copy()
 
 
@@ -172,7 +178,7 @@ def flash(rec, b, t):
     return ""
 
 
-GREEN_BG, GRAY_BG = (30, 122, 46), (110, 110, 110)
+GREEN_BG, GRAY_BG = (29, 107, 58), (95, 99, 104)  # the slides' accent and secondary ink
 
 
 def clip(panels, out, n):
@@ -254,10 +260,10 @@ def reels(goals=3, before=80, after=15):
         print(f"wrote slides/{name}: {[(g, te / 10) for g, te in events]}, final scores {rec['score'][-1].tolist()}")
 
 
-def pitch(ax, rec, bg="#1e7a2e"):
+def pitch(ax, rec, bg="#2a7a3b"):
     L, W, gw = rec["L"], rec["W"], rec["goal_width"]
     ax.add_patch(plt.Rectangle((-1.5, -1.5), L + 3, W + 3, color=bg, zorder=0))
-    kw = dict(color="white", lw=1.2, zorder=3)
+    kw = dict(color="white", lw=1, zorder=3)
     ax.plot([0, L, L, 0, 0], [0, 0, W, W, 0], **kw)
     ax.plot([L / 2, L / 2], [0, W], **kw)
     ax.add_patch(plt.Circle((L / 2, W / 2), 6, fill=False, **kw))
@@ -276,7 +282,7 @@ def heat(ax, rec, title, players=slice(1, 4)):
     ax.imshow(h.T, extent=(0, rec["L"], rec["W"], 0), cmap=cmap, interpolation="bicubic", zorder=1,
               norm=PowerNorm(0.6, vmin=0, vmax=np.percentile(h, 98)))
     pitch(ax, rec)
-    ax.set_title(title, fontsize=13)
+    ax.set_title(title)
 
 
 def per_game(rec):
@@ -285,7 +291,7 @@ def per_game(rec):
 
 
 def heatmaps():
-    fig, axes = plt.subplots(1, 2, figsize=(10, 3.4))
+    fig, axes = plt.subplots(1, 2, figsize=(7.6, 2.6))  # shown 760 px wide
     for ax, (k, title) in zip(axes, [("motor_500m", "motor control, 500M"), ("macro_500m", "macro-actions, 500M")]):
         rec = record(k)
         heat(ax, rec, title)
@@ -318,17 +324,17 @@ def network(ax, rec, title, color):
         for y in range(4):
             if mates[x, y] > 0 and x < y:
                 n = mates[x, y] + mates[y, x]
-                ax.plot(*zip(pos[x], pos[y]), color="white", lw=1 + 5 * (n / games), alpha=0.85, zorder=4,
+                ax.plot(*zip(pos[x], pos[y]), color="white", lw=0.8 + 4 * (n / games), alpha=0.85, zorder=4,
                         solid_capstyle="round")
-    ax.scatter(pos[:, 0], pos[:, 1], s=250 + 1600 * touches / touches.max(), color=color, edgecolor="white", lw=2, zorder=5)
+    ax.scatter(pos[:, 0], pos[:, 1], s=150 + 950 * touches / touches.max(), color=color, edgecolor="white", lw=1.5, zorder=5)
     for i, name in enumerate(["K", "1", "2", "3"]):
-        ax.text(*pos[i], name, ha="center", va="center", color="white", fontsize=13, fontweight="bold", zorder=6)
-    ax.set_title(title, fontsize=13)
+        ax.text(*pos[i], name, ha="center", va="center", color="white", fontsize=11, fontweight="semibold", zorder=6)
+    ax.set_title(title)
     print(f"{title}: handed on {mates.sum() / games:.1f} times per 5-min game; touches "
           f"{', '.join(f'{100 * t / touches.sum():.0f}%' for t in touches)}")
 
 def networks():
-    fig, axes = plt.subplots(1, 2, figsize=(10, 3.4))
+    fig, axes = plt.subplots(1, 2, figsize=(7.6, 2.6))  # shown 760 px wide
     network(axes[0], record("motor_500m"), "motor control, 500M", ORANGE)
     network(axes[1], record("macro_500m"), "macro-actions, 500M", BLUE)
     fig.tight_layout()
@@ -342,12 +348,12 @@ def reward():
     w = {"ball_proximity": .25, "spacing": .25, "keeper": .25, "possession": .25, "touch": .5, "gamma": 0.995}
     rec = record("full", games=1, seconds=300, seed=3, weights=w)
     t = np.arange(rec["goal"].shape[0]) / 600
-    fig, (a1, a2) = plt.subplots(2, 1, figsize=(10, 3.8), sharex=True, gridspec_kw={"height_ratios": [1, 1]})
-    a1.vlines(t, 0, rec["goal"][:, 0], color=GREEN, lw=2)
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(10.8, 3.9), sharex=True, gridspec_kw={"height_ratios": [1, 1]})
+    a1.vlines(t, 0, rec["goal"][:, 0], color=style.GREEN, lw=2)
     a1.set_ylabel("goal\nreward", rotation=0, ha="right", va="center")
     a1.set_ylim(-11, 11), a1.axhline(0, color="#bbb", lw=0.8)
     nz = (rec["goal"][:, 0] != 0).sum()
-    a1.text(0.99, 0.95, f"{nz} non-zero steps out of {len(t)}", transform=a1.transAxes, ha="right", va="top", fontsize=10)
+    a1.text(0.99, 0.95, f"{nz} non-zero step{'s' * (nz > 1)} out of {len(t)}", transform=a1.transAxes, ha="right", va="top", fontsize=10)
     a2.plot(t, rec["shaping"][:, 0], color=ORANGE, lw=0.6)
     a2.set_ylabel("shaping\nreward", rotation=0, ha="right", va="center")
     a2.axhline(0, color="#bbb", lw=0.8)
@@ -366,7 +372,7 @@ def mirror():
     pos, ori, ball = base["pos"][t, 0], base["ori"][t, 0], base["ball"][t, 0]
     L, W = float(base["L"]), float(base["W"])
     mpos, mori, mball = pos * [1, -1] + [0, W], -ori, ball * [1, -1] + [0, W]
-    fig, axes = plt.subplots(2, 2, figsize=(10, 6.6))
+    fig, axes = plt.subplots(2, 2, figsize=(7.2, 4.8))  # shown 720 px wide
     rec = {"L": L, "W": W, "goal_width": base["goal_width"]}
     for row, (k, name) in enumerate([("full", "with mirror symmetry"), ("no_mirror", "without")]):
         ck = load(str(CK[k]))
@@ -391,15 +397,15 @@ def mirror():
         for i, ax in enumerate(axes[row]):
             pitch(ax, rec)
             for p in range(8):
-                ax.scatter(*start[i, p], s=140, color=RED if p < 4 else BLUE, edgecolor="white", zorder=5)
+                ax.scatter(*start[i, p], s=75, color=RED if p < 4 else BLUE, edgecolor="white", zorder=5)
             for p in range(4):
                 if i == 1:
                     ax.annotate("", xy=start[i, p] + 1.6 * ghost[p], xytext=start[i, p], zorder=6,
-                                arrowprops=dict(arrowstyle="-|>", color="white", lw=2, ls="--", mutation_scale=16))
+                                arrowprops=dict(arrowstyle="-|>", color="white", lw=1.5, ls="--", mutation_scale=12))
                 ax.annotate("", xy=start[i, p] + 1.6 * move[i, p], xytext=start[i, p], zorder=7,
-                            arrowprops=dict(arrowstyle="-|>", color="#f9e43b", lw=2.5, mutation_scale=18))
-            ax.scatter(*(ball if i == 0 else mball), s=50, color="white", edgecolor=INK, zorder=8)
-            ax.set_title(f"{name}: original" if i == 0 else f"reflected: mean deviation {err:.2f} m", fontsize=13)
+                            arrowprops=dict(arrowstyle="-|>", color="#f9e43b", lw=1.8, mutation_scale=13))
+            ax.scatter(*(ball if i == 0 else mball), s=28, color="white", edgecolor=INK, zorder=8)
+            ax.set_title(f"{name}: original" if i == 0 else f"reflected: mean deviation {err:.2f} m")
         print(f"mirror {k}: mean mismatch {err:.3f} m")
     fig.tight_layout()
     fig.savefig(FIGS / "mirror_test.svg", bbox_inches="tight")
