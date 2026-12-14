@@ -25,18 +25,9 @@ docs/paper/*.fls
 docs/paper/*.log
 docs/paper/*.out
 docs/paper/*.synctex.gz
-docs/slides/*.aux
-docs/slides/*.fdb_latexmk
-docs/slides/*.fls
-docs/slides/*.log
-docs/slides/*.nav
-docs/slides/*.out
-docs/slides/*.snm
-docs/slides/*.toc
 
 # coding agent
 .claude/
 
 # local screenshot, not shipped
 docs/kb/notebook/figs/rules_screen.png
-docs/slides/anim/
