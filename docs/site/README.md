@@ -13,21 +13,22 @@
 | ← / PageUp | previous clip, else previous slide |
 | Home / End | first / last slide |
 | F | fullscreen |
-| O | contents, by part |
+| O | contents, by part and section |
 | N | speaker notes, with each slide's time budget and a Part B clock (5:00) |
 | R | restart the Part B clock |
 | Esc | close contents or an enlarged clip |
 
 - Every slide has its own link, such as `index.html#b-mdp`.
-- The clips of the current slide play automatically and loop.
-- ⤢ on a clip enlarges it.
+- The clips of the current slide play automatically and loop. Click a clip to pause or resume it; the orange line under it shows its progress.
+- ⤢ on a clip enlarges it, with the browser's own controls.
+- The control bar (contents, ‹ ›, slide number) sits at the bottom right; it hides after 2.5 s without mouse movement and comes back when the mouse moves.
 - Part B's notes add up to 5 minutes; slides with a 0 s budget are optional, kept for questions.
 
 ## Add or edit slides
 Each slide is one `<section class="slide">` block in `index.html`, in presentation order:
 
 ```html
-<section class="slide" id="a-results" data-title="Results" data-part="A">
+<section class="slide" id="a-results" data-section="Results" data-title="Results" data-part="A">
   <h2>Results<span class="part">PART A</span></h2>
   <div class="body">
     <!-- content: .cols/.col for columns, .box, .chip, img.fig, .vid > video -->
@@ -36,11 +37,12 @@ Each slide is one `<section class="slide">` block in `index.html`, in presentati
 ```
 
 - **Part A slides** go in the `PART A` block. Replace the placeholder slide `a-todo`.
+- **Section:** `data-section` names the slide's section. The header then reads "Part A · Results", and the contents panel groups slides by section.
 - **Animation:** add `class="reveal"` to an element to make it appear in steps after the slide's transition.
 - **Video:**
 
   ```html
-  <div class="vid"><video src="../media/…mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
+  <div class="vid"><video src="../media/…mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div>
   ```
 
   Render videos with `python -m env.simulation --out docs/media/<topic>/x.mp4` and list them in `docs/media/README.md`.
@@ -48,7 +50,7 @@ Each slide is one `<section class="slide">` block in `index.html`, in presentati
 
   ```html
   <div class="seq"><div class="stack">
-    <div class="step" data-label="saves"><div class="vid" style="width:720px"><video src="../media/…mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div><div class="cap">caption</div></div>
+    <div class="step" data-label="saves"><div class="vid" style="width:720px"><video src="../media/…mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div><div class="cap">caption</div></div>
     <div class="step" data-label="tackles">…</div>
   </div></div>
   ```
@@ -56,4 +58,4 @@ Each slide is one `<section class="slide">` block in `index.html`, in presentati
 - **Plots and custom visuals:** `bash docs/site/build.sh` rebuilds `figs/`:
   - the paper's figures, converted to SVG (rerun after `python docs/paper/figures.py`);
   - `figures.py`: training diagnostics from `docs/logs/teams/*/progress.csv`;
-  - `viz.py` (CPU, a few minutes per team): games recorded with the game's renderer, then turned into the side-by-side challenge clips (`docs/media/ablations/duel_*.mp4`), the self-play clip, heatmaps, pass networks, the reward trace and the mirror test. `bash docs/site/build.sh --no-games` skips it.
+  - `viz.py` (CPU, a few minutes per team): games recorded with the game's renderer, then turned into the side-by-side challenge clips (`docs/media/ablations/duel_*.mp4`), the learning-progress clips (`docs/media/progression/motor_*.mp4`), the short goal reels (`docs/media/slides/`), heatmaps, pass networks, the reward trace and the mirror test. `bash docs/site/build.sh --no-games` skips it.

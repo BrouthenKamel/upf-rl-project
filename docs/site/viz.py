@@ -1,14 +1,17 @@
 """Custom visuals for the slides website, from games played on the CPU and drawn with the game's pygame renderer.
 
 Every game is recorded step by step (positions, ball, score, carrier, last toucher), then:
-  duels      two teams side by side against the same scripted team from the same start (docs/media/ablations/duel_*.mp4)
-  self-play  the 500M motor team against itself (docs/media/league/motor_500m_vs_itself.mp4)
+  duels        two runs side by side, each in its own game against the possession team: a 20 s excerpt per side that
+               ends at the moment showing the league's difference, the last seconds before it at half speed
+               (docs/media/ablations/duel_*.mp4)
+  progression  the 500M motor run after 10M, 250M and 500M steps (docs/media/progression/motor_*.mp4)
+  reels        the first three goals of the matches shown on the slides (docs/media/slides/*.mp4)
   heatmaps   where a team's field players stand (figs/heat_*.svg)
   networks   who hands the ball to whom (figs/net_*.svg)
   reward     one game's reward per step: goals against shaping (figs/reward_trace.svg)
   mirror     a situation and its mirror image, with the team's moves (figs/mirror_*.png)
 
-CUDA_VISIBLE_DEVICES="" python docs/site/viz.py [duels selfplay heatmaps networks reward mirror]
+CUDA_VISIBLE_DEVICES="" python docs/site/viz.py [duels progression reels heatmaps networks reward mirror]
 """
 import os
 import sys
@@ -38,7 +41,9 @@ ABL, TEAMS = ROOT / "docs/logs/ablations", ROOT / "docs/logs/teams"
 CK = {"full": ABL / "full/model.pt", "no_mirror": ABL / "no_mirror/model.pt", "goals_only": ABL / "goals_only/model.pt",
       "no_scripted": ABL / "no_scripted_opponents/model.pt", "no_drills": ABL / "no_drills/model.pt",
       "motor_100m": ABL / "motor_actions/model.pt", "motor_500m": TEAMS / "motor_500m/model.pt",
-      "macro_500m": TEAMS / "macro_500m/model.pt"}
+      "macro_500m": TEAMS / "macro_500m/model.pt",
+      "motor_10m": ROOT / "runs/marl/hmotor500_l1/snapshots/snap_00010485760.pt",
+      "motor_250m": ROOT / "runs/marl/hmotor500_l3/snapshots/snap_00251658240.pt"}
 ORANGE, BLUE, RED, GREEN, INK = "#f47230", "#257de0", "#d7263d", "#1e7a2e", "#191919"
 plt.rcParams.update({"font.family": "sans-serif", "font.size": 11, "axes.spines.top": False, "axes.spines.right": False,
                      "svg.fonttype": "none"})
@@ -89,7 +94,7 @@ class Painter:
         self.env.keeper_reach = float(rec["reach"])
         self.font = pygame.font.SysFont(None, 34)
 
-    def __call__(self, rec, t, b, caption=""):
+    def __call__(self, rec, t, b, caption="", flash=""):
         env, w = self.env, self.env.world
         w.pos[:], w.ori[:], w.ball_pos[:], w.time = rec["pos"][t, b], rec["ori"][t, b], rec["ball"][t, b], 0.1 * (t + 1)
         env.game_state.score = rec["score"][t, b].tolist()
@@ -103,13 +108,46 @@ class Painter:
             pygame.draw.circle(scr, (255, 150, 0), px(rec["ball"][t, b]), int(5.0 * s), 3)
         if caption:
             scr.blit(self.font.render(caption, True, (255, 255, 255), (0, 0, 0)), (12, env._height_px - 36))
+        if flash:
+            big = pygame.font.SysFont(None, 64)
+            scr.blit(big.render(f" {flash} ", True, (255, 230, 80), (0, 0, 0)), (12, 52))
         return np.transpose(np.array(pygame.surfarray.pixels3d(scr)), (1, 0, 2)).copy()
 
 
-def goals_in(rec, b, t0, t1):
-    s = rec["score"][:, b]
-    before = s[t0 - 1] if t0 > 0 else np.zeros(2, int)
-    return s[t1 - 1] - before
+def goal_times(rec, b, side):
+    """Steps at which team `side` (0 red, 1 blue) scores in game b."""
+    return np.flatnonzero(np.diff(rec["score"][:, b, side], prepend=0) > 0)
+
+
+def possession(rec, b, t0, t1, side):
+    own = rec["owner"][t0:t1, b]
+    return ((own >= 0) & ((own < 4) if side == 0 else (own >= 4))).mean()
+
+
+def pick(rec, event, n, after=20, skip=()):
+    """(game, first step, goal step or None) of the n-step window that shows `event` best:
+    scores / concedes: ends `after` steps past a red / blue goal, no other goal in it, the most build-up possession;
+    holds: no goal at all, the ball longest in red's defensive third;
+    skip: games not to use (a run shown on several slides shows a different game on each)."""
+    T, best = rec["score"].shape[0], (-1.0, 0, 0, None)
+    for g in range(rec["score"].shape[1]):
+        if g in skip:
+            continue
+        if event in ("scores", "concedes"):
+            side = 0 if event == "scores" else 1
+            for te in goal_times(rec, g, side):
+                t0 = te + after - n
+                if t0 < 0 or te + after > T or (rec["score"][te - 1, g] - rec["score"][max(t0 - 1, 0), g]).any():
+                    continue
+                best = max(best, (possession(rec, g, max(te - 80, 0), te, side), g, t0, te), key=lambda x: x[0])
+        else:
+            for t0 in range(0, T - n + 1, 10):
+                if (rec["score"][t0 + n - 1, g] != rec["score"][max(t0 - 1, 0), g]).any():
+                    continue
+                v = (rec["ball"][t0:t0 + n, g, 0] < rec["L"] / 3).mean()
+                best = max(best, (v, g, t0, None), key=lambda x: x[0])
+    _, g, t0, te = best
+    return g, t0, te
 
 
 def banner(width, text, color):
@@ -121,60 +159,99 @@ def banner(width, text, color):
     return np.transpose(np.array(pygame.surfarray.pixels3d(surf)), (1, 0, 2)).copy()
 
 
-def duel(a, b, label_a, label_b, out, seconds=45, games=32, game_seconds=300, opp="possession", sign=1):
-    """a and b against the same opponent from the same start, side by side. The shown window is the one where the
-    difference the league measured (sign=+1: a better) shows most clearly: a's goal difference minus b's; sign=0 (no
-    difference in strength): the window with the most goals."""
-    ra, rb = record(a, opp, games, game_seconds), record(b, opp, games, game_seconds)
-    T, n = ra["score"].shape[0], round(seconds / 0.1)
-    best = (-1e9, 0, 0)
-    for g in range(games):
-        for t0 in range(0, T - n + 1, 50):
-            da, db = goals_in(ra, g, t0, t0 + n), goals_in(rb, g, t0, t0 + n)
-            v = sign * ((da[0] - da[1]) - (db[0] - db[1])) + (1 if sign == 0 else 0.01) * (da.sum() + db.sum())
-            best = max(best, (v, g, t0))
-    _, g, t0 = best
-    paint = Painter(ra)
-    write = None
-    for t in range(t0, t0 + n):
-        fa, fb = paint(ra, t, g), paint(rb, t, g)
-        gap = np.full((fa.shape[0], 12, 3), 255, np.uint8)
-        frame = np.concatenate([fa, gap, fb], 1)
-        w = fa.shape[1]
-        top = np.concatenate([banner(w, label_a, (30, 122, 46)), np.full((54, 12, 3), 255, np.uint8),
-                              banner(w, label_b, (110, 110, 110))], 1)
-        frame = np.concatenate([top, frame], 0)
+def slowed(n, slow=(40, 17)):
+    """Frame offsets of an n-step window, the stretch from slow[0] to slow[1] steps before the end at half speed."""
+    return [t for t in range(n) for _ in range(2 if n - slow[0] <= t < n - slow[1] else 1)]
+
+
+def flash(rec, b, t):
+    """'RED SCORES' / 'BLUE SCORES' for 1.5 s after a goal."""
+    for side, name in ((0, "RED SCORES"), (1, "BLUE SCORES")):
+        if any(0 <= t - te < 15 for te in goal_times(rec, b, side)):
+            return name
+    return ""
+
+
+GREEN_BG, GRAY_BG = (30, 122, 46), (110, 110, 110)
+
+
+def clip(panels, out, n):
+    """panels: [(rec, game, first step, banner text, banner color)], drawn side by side over the same n-step window."""
+    paints, write = [Painter(p[0]) for p in panels], None
+    gap = lambda h: np.full((h, 12, 3), 255, np.uint8)
+    for k in slowed(n):
+        frames, tops = [], []
+        for paint, (rec, g, t0, text, color) in zip(paints, panels):
+            frames.append(paint(rec, t0 + k, g, flash=flash(rec, g, t0 + k)))
+            tops.append(banner(frames[-1].shape[1], text, color))
+        join = lambda xs: np.concatenate(sum([[x, gap(x.shape[0])] for x in xs], [])[:-1], 1)
+        frame = np.concatenate([join(tops), join(frames)], 0)
         write = write or _writer(frame, str(out), 10)
         write(frame)
     write(None)
-    print(f"wrote {out}: game {g}, {t0 / 10:.0f}-{(t0 + n) / 10:.0f} s, "
-          f"{label_a} {goals_in(ra, g, t0, t0 + n).tolist()}, {label_b} {goals_in(rb, g, t0, t0 + n).tolist()}")
+    print(f"wrote {out}: " + "; ".join(f"game {g} {t0 / 10:.0f}-{(t0 + n) / 10:.0f} s" for _, g, t0, *_ in panels))
 
 
-DUELS = [  # (with, without, labels, file, sign)
-    ("full", "no_mirror", "with mirror symmetry", "without", "duel_mirror.mp4", 1),
-    ("full", "goals_only", "with reward shaping", "goals only", "duel_shaping.mp4", 1),
-    ("full", "no_scripted", "with scripted opponents", "self-play only", "duel_opponents.mp4", 1),
-    ("no_drills", "full", "without drills", "with drills", "duel_drills.mp4", 1),
-    ("motor_100m", "full", "motor control", "macro-actions", "duel_style.mp4", 0),
+DUELS = [  # (left, right, labels, file, event shown on each side): the difference the league measured
+    ("full", "no_mirror", "with mirror symmetry", "without", "duel_mirror.mp4", "holds", "concedes"),
+    ("full", "goals_only", "with reward shaping", "goals only", "duel_shaping.mp4", "holds", "concedes"),
+    ("full", "no_scripted", "with scripted opponents", "self-play only", "duel_opponents.mp4", "holds", "concedes"),
+    ("no_drills", "full", "without drills", "with drills", "duel_drills.mp4", "scores", "concedes"),
+    ("motor_100m", "full", "motor control", "macro-actions", "duel_style.mp4", "scores", "scores"),
 ]
 
 
-def duels():
-    for a, b, la, lb, name, sign in DUELS:
-        duel(a, b, f"{la}, 100M  vs  possession", f"{lb}, 100M  vs  possession", MEDIA / "ablations" / name, sign=sign)
+def duels(seconds=20):
+    n, used = seconds * 10, {}
+    for a, b, la, lb, name, ea, eb in DUELS:
+        ra, rb = record(a), record(b)
+        ga, ta, _ = pick(ra, ea, n, skip=used.setdefault(a, set()))
+        gb, tb, _ = pick(rb, eb, n, skip=used.setdefault(b, set()))
+        used[a].add(ga), used[b].add(gb)
+        clip([(ra, ga, ta, f"{la}, 100M", GREEN_BG), (rb, gb, tb, f"{lb}, 100M", GRAY_BG)],
+             MEDIA / "ablations" / name, n)
 
 
-def selfplay():
-    rec = record("motor_500m", "motor_500m", games=16, seconds=90, seed=1)
-    g = int(np.argmax(rec["score"][-1].sum(1) + 0.1 * (rec["score"][-1].min(1) > 0)))  # the liveliest game
-    paint, write = Painter(rec), None
-    for t in range(rec["pos"].shape[0]):
-        frame = paint(rec, t, g, "self-play: the 500M motor team (red) against itself (blue)")
-        write = write or _writer(frame, str(MEDIA / "league/motor_500m_vs_itself.mp4"), 10)
-        write(frame)
-    write(None)
-    print("self-play game", g, "final", rec["score"][-1, g])
+def progression(seconds=15):
+    """The 500M motor run at three points of training against the possession team, one clip each."""
+    n = seconds * 10
+    for key, event, text in [("motor_10m", "concedes", "after 10M steps"), ("motor_250m", "holds", "after 250M steps"),
+                             ("motor_500m", "scores", "after 500M steps")]:
+        rec = record(key, games=8)
+        g, t0, _ = pick(rec, event, n)
+        print(f"{key}: goals per 5-min game {per_game(rec).round(2).tolist()}, possession "
+              f"{((rec['owner'] >= 0) & (rec['owner'] < 4)).mean():.0%} red, {(rec['owner'] >= 4).mean():.0%} blue")
+        clip([(rec, g, t0, f"motor control {text} (red)  vs  possession", GREEN_BG)],
+             MEDIA / "progression" / f"{key}.mp4", n)
+
+
+NAMES = {"motor_500m": "motor control, 500M", "macro_500m": "macro-actions, 500M"}
+REELS = [  # (red, blue, file, games, seconds, seed)
+    ("motor_500m", "macro_500m", "motor_500m_vs_macro_500m.mp4", 4, 300, 0),
+    ("motor_500m", "possession", "motor_500m_vs_possession.mp4", 4, 300, 0),
+    ("motor_500m", "direct", "motor_500m_vs_direct.mp4", 4, 300, 0),
+    ("motor_500m", "counter", "motor_500m_vs_counter.mp4", 4, 300, 0),
+    ("motor_500m", "press", "motor_500m_vs_press.mp4", 4, 300, 0),
+    ("macro_500m", "possession", "macro_500m_vs_possession.mp4", 4, 300, 0),
+    ("motor_500m", "motor_500m", "motor_500m_vs_itself.mp4", 16, 90, 1),
+]
+
+
+def reels(goals=3, before=80, after=15):
+    """The first `goals` goals of a few games, 8 s before each and 1.5 s after, for the slides."""
+    for red, blue, name, games, seconds, seed in REELS:
+        rec = record(red, blue, games, seconds, seed)
+        events = sorted((g, te) for g in range(games) for side in (0, 1) for te in goal_times(rec, g, side)
+                        if te >= before and te + after <= rec["score"].shape[0])[:goals]
+        paint, write = Painter(rec), None
+        text = f"red: {NAMES[red]}   blue: {NAMES.get(blue, f'the {blue} team') if blue != red else 'the same team'}"
+        for g, te in events:
+            for t in range(te - before, te + after):
+                frame = paint(rec, t, g, text, flash(rec, g, t))
+                write = write or _writer(frame, str(MEDIA / "slides" / name), 10)
+                write(frame)
+        write(None)
+        print(f"wrote slides/{name}: {[(g, te / 10) for g, te in events]}, final scores {rec['score'][-1].tolist()}")
 
 
 def pitch(ax, rec, bg="#1e7a2e"):
@@ -330,7 +407,7 @@ def mirror():
 
 if __name__ == "__main__":
     FIGS.mkdir(exist_ok=True)
-    jobs = {"duels": duels, "selfplay": selfplay, "heatmaps": heatmaps, "networks": networks, "reward": reward,
+    jobs = {"duels": duels, "progression": progression, "reels": reels, "heatmaps": heatmaps, "networks": networks, "reward": reward,
             "mirror": mirror}
     for name in sys.argv[1:] or jobs:
         jobs[name]()
