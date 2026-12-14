@@ -9,8 +9,8 @@
 ## Present
 | Key | Action |
 |---|---|
-| → / space / PageDown | next slide |
-| ← / PageUp | previous slide |
+| → / space / PageDown | next clip of a clip sequence, else next slide |
+| ← / PageUp | previous clip, else previous slide |
 | Home / End | first / last slide |
 | F | fullscreen |
 | O | contents, by part |
@@ -44,6 +44,14 @@ Each slide is one `<section class="slide">` block in `index.html`, in presentati
   ```
 
   Render videos with `python -m env.simulation --out docs/media/<topic>/x.mp4` and list them in `docs/media/README.md`.
+- **Several clips on one slide:** show them one at a time in a sequence. → steps through the clips before moving to the next slide, and a playlist bar under the clip lets you jump to any of them:
+
+  ```html
+  <div class="seq"><div class="stack">
+    <div class="step" data-label="saves"><div class="vid" style="width:720px"><video src="../media/…mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div><div class="cap">caption</div></div>
+    <div class="step" data-label="tackles">…</div>
+  </div></div>
+  ```
 - **Speaker notes:** put `<aside class="notes" data-sec="20">…</aside>` inside a slide; N shows it.
 - **Plots and custom visuals:** `bash docs/site/build.sh` rebuilds `figs/`:
   - the paper's figures, converted to SVG (rerun after `python docs/paper/figures.py`);
