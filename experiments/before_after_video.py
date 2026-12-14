@@ -8,6 +8,7 @@ Seeds 9-13 are picked to show the difference (0/5 vs 4/5); over seeds 0-29 it is
 """
 import os
 import subprocess
+import sys
 
 import numpy as np
 import pygame
@@ -16,12 +17,15 @@ from env.tasks import make
 from rl.analysis.video import caption, episode_frames
 from rl.common.policy import load_policy
 
+sys.path.insert(0, "docs/site")
+import style  # noqa: E402  (the slides' fonts)
+
 D2 = "runs/sac/spm5_def_r2"
 STRIKERS = {"before": "runs/sac/tr_s0", "after: trained with noise": "runs/sac/d2noise"}
 SEEDS, FPS, OUT = [9, 10, 11, 12, 13], 20, "docs/media/striker/before_after_d2.mp4"
 
 pygame.init()
-font = pygame.font.SysFont(None, 26)
+font = style.pygame_font(18)
 env = make("defender", render_mode="rgb_array", defender_run=D2)
 video = []
 for k, seed in enumerate(SEEDS):
