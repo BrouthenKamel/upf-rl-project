@@ -47,7 +47,7 @@ in the top-left corner.
 | [full_vs_no_mirror_goals.mp4](ablations/full_vs_no_mirror_goals.mp4) | the full recipe against the run without mirror symmetry |
 | [goals_only_vs_possession.mp4](ablations/goals_only_vs_possession.mp4) | 3 minutes of the run trained on goals alone, against the possession team |
 | [motor_vs_macro_100m.mp4](ablations/motor_vs_macro_100m.mp4) | 3 minutes of motor control against macro-actions at 100M steps: open, end-to-end football |
-| `duel_{mirror,shaping,opponents,drills,style}.mp4` | side by side, two runs against the possession team from the same start (`docs/site/viz.py`): the full recipe and the run without the component (mirror symmetry; shaping, i.e. goals only; scripted opponents; for drills, the run without drills on the left and the full recipe with them on the right; for style, motor control on the left, macro-actions on the right). The 45 s window of 32 recorded games is the one where the difference the league measured shows most clearly |
+| `duel_{mirror,shaping,opponents,drills,style}.mp4` | side by side, two 100M-step runs against the possession team from the same start (`docs/site/viz.py`): the full recipe and the run without the component (mirror symmetry; shaping, i.e. goals only; scripted opponents; for drills, the run without drills on the left and the full recipe with them on the right; for style, motor control on the left, macro-actions on the right). The 45 s window of 32 recorded games is the one where the difference the league measured shows most clearly; for style, where there is no difference in strength, the stretch with the most goals |
 
 ## history/: earlier stages of the project
 | File | Shows |

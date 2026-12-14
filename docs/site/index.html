@@ -464,7 +464,7 @@ svg text { font-family: inherit; }
   <h2>What makes learning work: remove one piece at a time<span class="part">PART B</span></h2>
   <div class="body"><div class="cols">
     <div class="col reveal" style="flex:2.3"><img class="fig" src="figs/fig_ablations.svg" alt="ablations">
-      <p class="note">8 runs of 100M steps from scratch, each changing one piece, all played against each other and the scripted teams in one league.
+      <p class="note">The full recipe (two seeds) and six runs that each change one piece, 100M steps each from scratch, all played against each other and the scripted teams in one league.
         Gray band: two seeds of the full recipe, so only gaps well beyond it count.</p></div>
     <div class="col chips-col">
       <div class="key reveal">needed</div>
@@ -615,8 +615,8 @@ svg text { font-family: inherit; }
       <figure class="col reveal center"><img class="fig" src="../paper/figs/goals/motor_3.png" alt=""><span class="chip gray">6.5 s</span></figure>
       <figure class="col reveal center"><img class="fig" src="../paper/figs/goals/motor_4.png" alt=""><span class="chip gray">7.4 s</span></figure>
     </div>
-    <p class="center reveal" style="margin-top:30px"><span class="chip orange" style="font-size:20px">motor: ~2 shots, <b>4 goals</b> a game</span>
-      <span class="chip blue" style="font-size:20px">macro: ~7 shots, 0.5 goals a game</span></p>
+    <p class="center reveal" style="margin-top:30px"><span class="chip orange" style="font-size:20px">motor: ~2 shots, <b>4 goals</b> per 5-min game</span>
+      <span class="chip blue" style="font-size:20px">macro: ~7 shots, 0.5 goals</span></p>
     <p class="note center">500M motor-control team (red) vs the possession team; frames from the game renderer.</p>
   </div>
   <aside class="notes" data-sec="15">How it scores: three players escort the carrier and walk the ball past the keeper. Nobody scripted this. Two shots, four goals a game.</aside>
@@ -631,12 +631,12 @@ svg text { font-family: inherit; }
     </div>
     <div class="col chips-col" style="font-size:16px">
       <div class="reveal"><b style="color:var(--orange)">motor control</b><br>
-        <span class="chip orange">7.1 goals for, 1.1 against</span><span class="chip orange">ball handed on 4 times</span>
+        <span class="chip orange">3.5 goals for, 0.6 against</span><span class="chip orange">ball handed on 2 times</span>
         <span class="chip orange">moves up as a group around the ball</span></div>
       <div class="reveal" style="margin-top:14px"><b style="color:var(--blue)">macro-actions</b><br>
-        <span class="chip blue">1.2 goals for, 0.8 against</span><span class="chip blue">ball handed on 21 times</span>
+        <span class="chip blue">0.6 goals for, 0.4 against</span><span class="chip blue">ball handed on 10 times</span>
         <span class="chip blue">spread over the whole pitch</span></div>
-      <p class="note reveal" style="margin-top:16px">Per 10 minutes, from 32 recorded 5-min games each against the possession team.
+      <p class="note reveal" style="margin-top:16px">Per 5-min game, from 32 recorded games each against the possession team.
         Top: where the three field players stand. Bottom: players in fixed places; circle size = share of touches, line width = how often the ball goes between the two.</p>
     </div>
   </div></div>
@@ -798,7 +798,7 @@ function tick() {
   const sec = slides[cur].querySelector('.notes')?.dataset.sec;
   const el = t0 === null ? 0 : Math.floor((Date.now() - t0) / 1000);
   const mmss = x => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`;
-  notes.querySelector('.clock').innerHTML = `${mmss(el)} / 5:00<small>${sec ? 'this slide ~' + sec + ' s' : 'skip if short on time'}</small>`;
+  notes.querySelector('.clock').innerHTML = `${mmss(el)} / 5:00<small>${Number(sec) ? 'this slide ~' + sec + ' s' : 'optional, skip if short on time'}</small>`;
 }
 setInterval(tick, 1000);
 

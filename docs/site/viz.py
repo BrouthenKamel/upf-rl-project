@@ -203,8 +203,8 @@ def heat(ax, rec, title, players=slice(1, 4)):
 
 
 def per_game(rec):
-    """Goals for and against per 10-minute game."""
-    return rec["score"][-1].mean(0) * 6000 / rec["score"].shape[0]
+    """Goals for and against per 5-minute game."""
+    return rec["score"][-1].mean(0) * 3000 / rec["score"].shape[0]
 
 
 def heatmaps():
@@ -212,7 +212,7 @@ def heatmaps():
     for ax, (k, title) in zip(axes, [("motor_500m", "motor control, 500M"), ("macro_500m", "macro-actions, 500M")]):
         rec = record(k)
         heat(ax, rec, title)
-        print(f"{k}: goals per 10 min {per_game(rec).round(2).tolist()}")
+        print(f"{k}: goals per 5-min game {per_game(rec).round(2).tolist()}")
     fig.tight_layout()
     fig.savefig(FIGS / "heat_style.svg", bbox_inches="tight")
     plt.close(fig)
@@ -241,13 +241,13 @@ def network(ax, rec, title, color):
         for y in range(4):
             if mates[x, y] > 0 and x < y:
                 n = mates[x, y] + mates[y, x]
-                ax.plot(*zip(pos[x], pos[y]), color="white", lw=1 + 2.5 * (2 * n / games), alpha=0.85, zorder=4,
+                ax.plot(*zip(pos[x], pos[y]), color="white", lw=1 + 5 * (n / games), alpha=0.85, zorder=4,
                         solid_capstyle="round")
     ax.scatter(pos[:, 0], pos[:, 1], s=250 + 1600 * touches / touches.max(), color=color, edgecolor="white", lw=2, zorder=5)
     for i, name in enumerate(["K", "1", "2", "3"]):
         ax.text(*pos[i], name, ha="center", va="center", color="white", fontsize=13, fontweight="bold", zorder=6)
     ax.set_title(title, fontsize=13)
-    print(f"{title}: handed on {2 * mates.sum() / games:.1f} times per 10 min; touches "
+    print(f"{title}: handed on {mates.sum() / games:.1f} times per 5-min game; touches "
           f"{', '.join(f'{100 * t / touches.sum():.0f}%' for t in touches)}")
 
 def networks():
