@@ -32,12 +32,12 @@ def series(run, tag, k=31):
 
 
 PANELS = [  # (tag, title, note)
-    ("main/approx_kl", "policy change per update (KL)", "below 0.01: each update stays close to the last policy"),
-    ("main/clipfrac", "clipped fraction", "share of samples the PPO clip touches"),
-    ("main/value", "value loss", "the critic keeps up"),
-    ("main/action_std", "action noise σ", "exploration narrows to its floor, e⁻¹·⁶ ≈ 0.2"),
-    ("main/choice_entropy", "entropy of the football choice (nats)", "macro only: narrows slowly as choices firm up"),
-    ("main/score_vs_snapshot", "score against its past versions", "above 0.5: it keeps beating its past"),
+    ("main/approx_kl", "approximate KL per update", "below 0.01: small policy updates"),
+    ("main/clipfrac", "clipped fraction", "share of samples clipped by PPO"),
+    ("main/value", "value loss", "stable after the first updates"),
+    ("main/action_std", "action standard deviation σ", "decays to the minimum e⁻¹·⁶ ≈ 0.2"),
+    ("main/choice_entropy", "entropy of the football choice (nats)", "macro-actions only: decreases gradually"),
+    ("main/score_vs_snapshot", "score against past versions", "above 0.5: the policy keeps improving"),
 ]
 
 

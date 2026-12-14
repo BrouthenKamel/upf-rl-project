@@ -274,7 +274,7 @@ def reward():
     a2.plot(t, rec["shaping"][:, 0], color=ORANGE, lw=0.6)
     a2.set_ylabel("shaping\nreward", rotation=0, ha="right", va="center")
     a2.axhline(0, color="#bbb", lw=0.8)
-    a2.text(0.99, 0.95, "small signals all through the game", transform=a2.transAxes, ha="right", va="top", fontsize=10)
+    a2.text(0.99, 0.95, "non-zero throughout the game", transform=a2.transAxes, ha="right", va="top", fontsize=10)
     a2.set_xlabel("game time (minutes), one 5-minute game of the full recipe against the possession team")
     fig.tight_layout()
     fig.savefig(FIGS / "reward_trace.svg", bbox_inches="tight")
@@ -322,7 +322,7 @@ def mirror():
                 ax.annotate("", xy=start[i, p] + 1.6 * move[i, p], xytext=start[i, p], zorder=7,
                             arrowprops=dict(arrowstyle="-|>", color="#f9e43b", lw=2.5, mutation_scale=18))
             ax.scatter(*(ball if i == 0 else mball), s=50, color="white", edgecolor=INK, zorder=8)
-            ax.set_title(f"{name}: a situation" if i == 0 else f"its mirror image: moves off by {err:.2f} m", fontsize=13)
+            ax.set_title(f"{name}: original" if i == 0 else f"reflected: mean deviation {err:.2f} m", fontsize=13)
         print(f"mirror {k}: mean mismatch {err:.3f} m")
     fig.tight_layout()
     fig.savefig(FIGS / "mirror_test.svg", bbox_inches="tight")
