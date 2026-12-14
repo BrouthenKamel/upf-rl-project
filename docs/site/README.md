@@ -1,0 +1,44 @@
+# Slides website
+
+`index.html` holds the whole presentation: Part A (single-agent RL) and Part B (multi-agent self-play). It is one HTML file with no dependencies, so it also works offline. The videos play in the browser.
+
+## Open it
+- **Locally:** open `docs/site/index.html` in Chrome, Firefox or Edge. Keep the repo layout: the page loads clips from `../media/` and goal frames from `../paper/figs/goals/`.
+- **Online:** in the GitHub repo, go to Settings → Pages, set the source to the branch, and pick the `/docs` folder. The slides are then served at `…/site/`.
+
+## Present
+| Key | Action |
+|---|---|
+| → / space / PageDown | next slide |
+| ← / PageUp | previous slide |
+| Home / End | first / last slide |
+| F | fullscreen |
+| O | contents, by part |
+| Esc | close contents or an enlarged clip |
+
+- Every slide has its own link, such as `index.html#b-mdp`.
+- The clips of the current slide play automatically and loop.
+- ⤢ on a clip enlarges it.
+
+## Add or edit slides
+Each slide is one `<section class="slide">` block in `index.html`, in presentation order:
+
+```html
+<section class="slide" id="a-results" data-title="Results" data-part="A">
+  <h2>Results<span class="part">PART A</span></h2>
+  <div class="body">
+    <!-- content: .cols/.col for columns, .box, .chip, img.fig, .vid > video -->
+  </div>
+</section>
+```
+
+- **Part A slides** go in the `PART A` block. Replace the placeholder slide `a-todo`.
+- **Animation:** add `class="reveal"` to an element to make it appear in steps after the slide's transition.
+- **Video:**
+
+  ```html
+  <div class="vid"><video src="../media/…mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
+  ```
+
+  Render videos with `python -m env.simulation --out docs/media/<topic>/x.mp4` and list them in `docs/media/README.md`.
+- **Plots:** run `bash docs/site/build.sh` to convert the paper's figures to SVG in `figs/`. Rerun it after `python docs/paper/figures.py`.

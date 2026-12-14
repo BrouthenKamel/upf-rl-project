@@ -1,5 +1,7 @@
 # Media
 
+The slides website (`docs/site/`) plays these clips in place.
+
 Every video is rendered with the game's own pygame viewer (`python -m env.simulation`), learned teams playing their
 most likely action under the standard rules. Red is team 0 (attacks right), blue is team 1. Goal reels keep the last
 8 s before each goal and 1.5 s after it (`--highlights 8`); event clips are cut the same way (`--events`) and labelled
