@@ -10,35 +10,35 @@ This file documents the slides website `docs/site/index.html` slide by slide: wh
 - Open locally: `docs/site/index.html` in Chrome, Firefox or Edge; keep the repo layout (clips load from `../media/`, goal frames from `../paper/figs/goals/`).
 
 ### Keys
-→ / space: next clip of a clip sequence, else next slide · ← previous · O contents · N speaker notes with a 5:00 clock (R restarts it) · F fullscreen · Esc closes. Every slide has a deep link `index.html#<id>`.
+→ / space: next clip of a clip sequence, else next slide · ← previous · P / K pause or resume active clip · O contents · N speaker notes with a 5:00 clock, cumulative pace target and next-slide preview (R restarts it) · F fullscreen · ? shortcuts help · Esc closes overlays. Every slide has a deep link `index.html#<id>`.
 
 ### Engine (the `<script>` block)
-- `go(i)`: slide transition, plays the slide's clips, updates the progress line, counter, contents and notes.
-- **Reveal:** for each content slide, the `h2` and each direct child of `.body` (or each `.card` inside `.cards`) get class `reveal` and a staggered `transition-delay` (0.08 s + 0.16 s per block). Don't add `reveal` by hand.
+- `go(i)`: subtle directional slide transition, plays the slide's clips, updates the progress line, counter, contents and notes.
+- **Reveal:** for each content slide, the `h2` and each direct child of `.body` (or each `.card` inside `.cards`) get class `reveal` and a staggered `transition-delay` (0.08 s + 0.16 s per block). Don't add `reveal` by hand. Card bars (`--bar-delay`) and `.count` animations sync to their parent block's delay.
 - **Slide number:** `.pno` added bottom-left automatically.
-- **Count-up:** any element with class `count` animates from 0 to its number (decimals and unit kept, e.g. `3.5 cm`) when its slide appears. Respects `prefers-reduced-motion`.
-- **Clip sequences** (`.seq > .stack > .step[data-label]`): one clip at a time; → steps through the clips before leaving the slide; a playlist of pills is generated from `data-label`.
-- **Clips** (`.vid > video`): click to pause or resume, a progress line at the bottom, ⤢ opens a lightbox.
-- **Notes:** `<aside class="notes" data-sec="N">` is shown with N (target seconds; 0 = optional, "section" on dividers).
-- **Contents:** grouped by `data-part` and `data-section`, entries named by `data-title`.
+- **Count-up:** any element with class `count` animates from 0 to its number (decimals and unit kept, e.g. `3.5 cm`) when its slide appears, cancelling any prior frame loop on rapid navigation. Respects `prefers-reduced-motion`.
+- **Clip sequences** (`.seq > .stack > .step[data-label]`): one clip at a time; → steps through the clips before leaving the slide; a playlist of pills is generated from `data-label`, and optional `data-note` renders a compact single-line stat under the playlist.
+- **Clips** (`.vid > video`): click or press P / K to pause or resume, a progress line at the bottom, ⤢ opens a lightbox.
+- **Notes:** `<aside class="notes" data-sec="N">` is shown with N (target seconds; 0 = optional, "section" on dividers, "backup" on backup slides), cumulative Part B target pace, amber/red overtime warnings at 4:30 / 5:00, and a next-slide preview.
+- **Contents:** grouped by `data-part` and `data-section`, entries show slide number, `data-title`, and time/optional/backup badge.
 
 ## 2. Design system (current state)
 
 | Element | Rule |
 |---|---|
 | Background | white `#ffffff`; cover and section-divider slides are dark (`#0d1a12`) under a game clip at 50 % opacity and a left-to-right scrim |
-| Text | ink `#1a1a1a`, secondary `#5f6368`, hairlines `#e5e5e0`, panels `#f6f6f3`, accent green `#1d6b3a` |
+| Text | ink `#1a1a1a`, secondary `#34383d` (slide phrases in `#1a1a1a` / `#26292d` for projector legibility), hairlines `#e5e5e0`, panels `#f6f6f3`, accent green `#1d6b3a` |
 | Data colours (same in plots and clips) | motor control orange `#f47230`, macro-actions blue `#257de0`, worse result red `#d7263d`, better result green `#1d6b3a` |
 | Title highlight | `<em>` in an `h2` = lime highlighter stroke (`rgba(200,245,96,.8)`); `<em class="o">` / `<em class="bl">` = orange / blue words instead |
 | Fonts | Source Serif 4 Semibold (titles, 40 px; covers 68–76 px), Inter (text 20–22 px, numbers with tabular figures, key numbers 64 px), JetBrains Mono (slide number, small uppercase tags, action names), STIX Math (MathML) |
 | Clips | rounded 12 px, soft shadow, lime progress line |
 | Layout | padding 44/72/40 px; `.body` centres its content vertically (`justify-content: safe center`) |
 
-Building blocks (CSS classes): `img.fig` (plot), `.vid` (clip), `.seq` (clip sequence), `.kpi` (key number: `b.count` + optional `i` arrow + `span` label; `.kpi.col-v` stacks vertically beside a visual), `p.line` (one short grey line), `.toks > .tok` (action names), `.opt` (a labelled group), `.tags > span` (checked pills), `ul.points` (conclusions), `.cards > .card` (ablation grid: `.row > span + .track(i band, b bar) + em value`, `.verdict.need|harm|none`), `table.top` / `table.defs` (booktabs tables, backup slides only). Colour helpers: `.o .bl .r .g .dim`.
+Building blocks (CSS classes): `img.fig` (plot), `.vid` (clip), `.seq` (clip sequence), `.kpi` (key number: `b.count` + optional `i` arrow + `span` label; `.kpi.col-v` stacks vertically beside a visual), `p.line` (one short line), `.eq-row` / `.eq-grid` + `.eq-tag` (labeled MathML formulas), `.math-defs` (aligned potential definitions), `.sym-grid` / `.sym` (aligned multi-column symbol legends), `.ltab` (visual bar-driven league standings beside the heatmap), `.cite` (bottom-right slide footnote citations), `.refs` (2-column References list), `.toks > .tok` (action names), `.opt` (a labelled group), `.tags > span` (checked pills), `ul.points` (conclusions), `.cards > .card` (ablation grid: `.row > span + .track(i band, b bar) + em value`, `.verdict.need|harm|none`), `table.top` / `table.defs` (booktabs tables, backup slides only). Colour helpers: `.o .bl .r .g .dim`.
 
 ## 3. Rules (agreed with the author; keep them)
 
-1. **One message per slide:** a takeaway title (a full sentence stating the conclusion, ≤ 2 lines), one visual, at most one key number or one short line. Everything else goes in the speaker notes. Part B content slides stay ≤ 25 visible words (exceptions: the ablation cards and the conclusions).
+1. **One message per slide:** a takeaway title (a full sentence stating the conclusion, ≤ 2 lines), one visual, at most one key number or one short line. Everything else goes in the speaker notes. Part B content slides stay ≤ 25 visible words (exceptions: the ablation cards, the visual league standings `b-final`, the conclusions, and terse formula labels / `.sym-grid` symbol definitions on Method slides).
 2. White background (a dark theme was tried and rejected as unreadable). Don't add boxes, labels, captions or decorative cues.
 3. Plain, conventional wording; nothing that sounds AI-written; **no em dashes** in Part B text.
 4. Videos are rendered only with the game's own pygame renderer (`FootballEnv(render_mode="rgb_array")`, as in `env/simulation.py`), never matplotlib. Save under `docs/media/<topic>/` and list them in `docs/media/README.md`.
@@ -50,7 +50,7 @@ Building blocks (CSS classes): `img.fig` (plot), `.vid` (clip), `.seq` (clip seq
 
 | Output | Command | Source |
 |---|---|---|
-| `figs/fig_learning.svg`, `fig_long_training.svg`, `fig_head_to_head.svg`, `fig_ablations.svg` | `python docs/paper/figures.py --slides` | the paper's plot functions, data in `docs/paper/data/*.csv`; `--slides` switches to `style.mpl(sizes=False)`, larger fonts (`FS = 1.15`) and SVG output to `docs/site/figs/` |
+| `figs/fig_learning.svg`, `fig_long_training.svg`, `fig_head_to_head.svg`, `fig_ablations.svg` | `python docs/paper/figures.py --slides` | the paper's plot functions, data in `docs/paper/data/*.csv`; `--slides` switches to `style.mpl(sizes=False)`, larger fonts (`FS = 1.15`), slide-consistent palettes (red–green head-to-head with `*` scripted markers, green fixed-recipe curves, 260M reference line), and SVG output to `docs/site/figs/` |
 | `figs/fig_diagnostics.svg` | `python docs/site/figures.py` | `docs/logs/teams/{motor,macro}*/progress.csv` (the published 500M runs) |
 | clips and the custom figures below | `CUDA_VISIBLE_DEVICES="" VIZ_CACHE=<dir> python docs/site/viz.py [job ...]` | games recorded on CPU with the env from the checkpoints in `docs/logs/{ablations,teams}/*/model.pt` (and two snapshots of `runs/marl/hmotor500_*`, local only); recordings cached in `VIZ_CACHE` |
 | all of the above | `bash docs/site/build.sh` (`--no-games` skips `viz.py`) | |
@@ -86,15 +86,15 @@ Ids are the `<section id>`; "#" is the slide number shown on screen. "Notes" = w
 | # | id | Title | Visual | Key number / line | Notes (s) |
 |---|---|---|---|---|---|
 | 8 | `b-method` | 02 Method (divider) | hero `media/scripted/direct_vs_counter.mp4` | | 0 |
-| 9 | `b-mdp` | One shared policy is trained in a *two-team Markov game* | inline SVG loop: shared policy π_θ(a_i given o_i) → 4 red players → match s_t → s_t+1, opponent from the league | | 20 |
+| 9 | `b-mdp` | One shared policy is trained in a *two-team Markov game* | inline SVG loop: shared policy π_θ(a_i given o_i) → 4 red players → match s_t → s_t+1, opponent from the league; MathML discounted objective J(θ) | | 20 |
 | 10 | `b-obs` | Each player sees *86 features* and outputs motor commands or a macro-action | inline SVG bar of the 86 inputs (56 players, 17 ball and goals, 3 rules, 4 role, 6 geometry; 12 px per input); two tags: 5 continuous commands / 7 choices + a direction | | 0 |
-| 11 | `b-reward` | *Potential-based shaping* adds dense feedback without changing the optimal policy | MathML reward equation; inline SVG pitch with the four potentials (ball proximity, spacing, goalkeeper position, possession) | | 10 |
-| 12 | `b-network` | Averaging with the mirrored policy makes it *exactly symmetric* | inline SVG: input → two 256 layers → motor head / macro heads / separate critic; MathML f(o) = ½(g(o) + S g(Mo)) ⇒ f(Mo) = S f(o) | | 10 |
-| 13 | `b-ppo` | PPO trains one policy on the experience of *every player* | MathML total loss; inline SVG loop rollout → GAE → update θ → league | | 15 |
-| 14 | `b-league` | Opponents: *half self-play*, a fifth scripted teams, the rest past versions | inline SVG: itself 50 %, 4 scripted teams 20 %, 16 past versions 30 % → learner | | 10 |
-| 15 | `b-eval` | Teams are ranked in a *round-robin league* of ten-minute games | inline SVG complete graph of the 6 league teams | line: 256 games per pair · win 3, draw 1, loss 0 | 0 |
+| 11 | `b-reward` | *Potential-based shaping* adds dense feedback without changing the optimal policy | MathML labeled reward equation; inline SVG pitch beside exact MathML definitions of Φ_ball, Φ_space, Φ_gk, Φ_poss and decay w(n); telescoping policy-invariance identity | | 10 |
+| 12 | `b-network` | Averaging with the mirrored policy makes it *exactly symmetric* | inline SVG: two mini-pitches (o top wing ↔ Mo flipped via M) → shared actor MLP g → un-flip S → ½ average → equivariant actor f(o) + invariant critic V(o); MathML equivariance/invariance + `.sym-grid` | | 10 |
+| 13 | `b-ppo` | PPO trains one policy on the experience of *every player* | one-line underbrace-labeled MathML PPO loss L(θ) (clipped policy loss, value loss, entropy bonus) + ρ_t(θ) and GAE Â_t, δ_t; horizontal SVG cycle rollout → GAE → update θ → league | | 15 |
+| 14 | `b-league` | Opponents: *half self-play*, a fifth scripted teams, the rest past versions | inline SVG: itself 50 %, 4 scripted teams 20 %, 16 past versions 30 % → learner; MathML prioritized sampling P(opp = j) and EMA score update | | 10 |
+| 15 | `b-eval` | Teams are ranked in a *round-robin league* of ten-minute games | inline SVG complete graph of the 6 league teams; MathML league score (W + ½D)/N | line: 256 games per pair · win 3, draw 1, loss 0 | 0 |
 
-The inline SVG diagrams are hand-written in the HTML. Colours: neutral fill `#f3f3f0`/stroke `#8a8f94`, orange `#fdeee6`/`#f47230`, blue `#e9f1fb`/`#257de0`, green `#e8f1ea`/`#1d6b3a`, red `#fbe9ec`/`#d7263d`, arrows `#8a8f94`, secondary text `#5f6368`. Texts without a `fill` attribute take the ink colour from CSS.
+The inline SVG diagrams are hand-written in the HTML. Colours: neutral fill `#f3f3f0`/stroke `#8a8f94`, orange `#fdeee6`/`#f47230`, blue `#e9f1fb`/`#257de0`, green `#e8f1ea`/`#1d6b3a`, red `#fbe9ec`/`#d7263d`, arrows `#6f757c`, secondary text `#34383d`. Texts without a `fill` attribute take the ink colour from CSS.
 
 ### Part B, Challenges (ablations: 100M steps each, one league)
 | # | id | Title | Visual | Key number | Notes (s) |
@@ -102,12 +102,13 @@ The inline SVG diagrams are hand-written in the HTML. Colours: neutral fill `#f3
 | 16 | `b-challenges` | 03 Challenges (divider) | hero `media/progression/motor_10m.mp4` | | 0 |
 | 17 | `b-ablations` | Each variant removes *one component*; all play in one league | `.cards`: one card per component, bars = league score with / without (scale 0 to 0.8, grey band 0.48–0.52 = the two seeds of the full recipe), verdict tag | per card (below) | 15 |
 | 18 | `b-abl-mirror` | Without symmetry, the team concedes *twice as many goals* | duel `media/ablations/duel_mirror.mp4` (left holds, right concedes) | 0.52 → **0.34** | 20 |
-| 19 | `b-abl-mirror-look` | The symmetric policy *mirrors its movements*; the other does not | `figs/mirror_test.svg` (viz `mirror`: a situation and its reflection, arrows = next 1.5 s) | 3.5 cm (with) / 3.1 m (without) | 0 |
+| 19 | `b-abl-mirror-look` | The symmetric policy *mirrors its movements*; the other does not | `figs/mirror_test.svg` (viz `mirror`, open-field `t=410`: original vs flipped top-to-bottom with mirror axis and slim arrows) | 0.0 cm (with) / 2.4 m (without) | 0 |
 | 20 | `b-abl-shaping` | With only the goal reward, the team concedes *3× as many goals* | `duel_shaping.mp4` | 0.52 → **0.27** | 20 |
 | 21 | `b-abl-shaping-look` | The goal reward is non-zero at *one step in 3000* | `figs/reward_trace.svg` (viz `reward`: one 5-min game of the full recipe against possession) | | 0 |
 | 22 | `b-abl-opponents` | Trained only against itself, the team concedes *67% more goals* | `duel_opponents.mp4` | 0.52 → **0.42** | 15 |
 | 23 | `b-abl-drills` | Removing the training drills gave the *largest improvement* | `duel_drills.mp4` (left: without drills, scores; right: with drills, concedes) | 0.52 → **0.76** (with → without) | 20 |
 | 24 | `b-abl-style` | Motor control: same strength at 100M steps, *more open games* | `duel_style.mp4` (both score) | 1.5 → 3.2 goals per game, both teams (macro → motor) | 10 |
+| 25 | `b-long` | Longer training made the first policy worse; *three fixes* stopped the decline | `figs/fig_long_training.svg` (paper `fig_long_training`, `long_training_diagnosis.csv`) | tags: games of 1–5 min · entropy bonus · keep old versions | 20 |
 
 Slide 17 cards (score with → without): mirror symmetry 0.52 → 0.34 (needed); reward shaping 0.52 → 0.27 (needed); scripted opponents 0.52 → 0.42 (needed); training drills 0.52 → 0.76 (harmful); geometry features 0.52 → 0.49 (no effect); action space macro 0.52, motor 0.53 (same strength at 100M). Bars are HTML; widths are `score / 0.8` in percent, written inline. In a card, the "without" bar is red if worse, green if better, grey if within noise. The paper figure `fig_ablations.svg` is no longer on a slide.
 
@@ -116,14 +117,13 @@ Title claims, derived from goals per game in `ablation_league_matches.csv`: full
 ### Part B, Results (500M steps each)
 | # | id | Title | Visual | Key number | Notes (s) |
 |---|---|---|---|---|---|
-| 25 | `b-results` | 04 Results (divider) | hero `media/slides/motor_500m_vs_press.mp4` | | 0 |
-| 26 | `b-routes` | *Macro-actions* learn faster; *motor control* overtakes at 260M steps | `figs/fig_learning.svg` (paper `fig_learning`, data `learning_curves_500m.csv`) | | 15 |
-| 27 | `b-learn` | The team first learns to *defend*, then to *attack* | sequence `media/progression/motor_{10m,250m,500m}.mp4` | (per-game stats in notes: 0/6.6; 0/0.4, 2 % possession; 3.9/0.75, 35 %) | 10 |
-| 28 | `b-scores` | The motor-control team scores by *escorting the ball carrier* into the goal | 4 frames `../paper/figs/goals/motor_{1..4}.png` | 4 goals from 2 shots (motor) / 0.5 goals from 7 shots (macro), per 5-min game | 15 |
-| 29 | `b-styles` | *Motor control* moves as a group; *macro-actions* spread out and pass | `figs/heat_style.svg` (positions of the 3 field players) over `figs/net_style.svg` (node size = share of touches, line width = transfers), viz `heatmaps`/`networks`, 32 games each against possession | 2 vs 10 ball transfers per game | 0 |
-| 30 | `b-final` | The motor-control team loses *3 of 1280* league games | `figs/fig_head_to_head.svg` (paper `fig_head_to_head`, `final_league_matches.csv`) | 0.98 score against macro-actions; 6.3 goals per 10-min game against it, 1.5 conceded | 15 |
-| 31 | `b-watch` | The final team *beats every opponent* in the league | sequence of the 6 reels `media/slides/motor_500m_vs_{macro_500m,possession,direct,counter,press,itself}.mp4` | (per game in notes) | 10 |
-| 32 | `b-long` | Longer training made the first policy worse; *three fixes* stopped the decline | `figs/fig_long_training.svg` (paper `fig_long_training`, `long_training_diagnosis.csv`) | tags: games of 1–5 min · entropy bonus · keep old versions | 20 |
+| 26 | `b-results` | 04 Results (divider) | hero `media/slides/motor_500m_vs_press.mp4` | | 0 |
+| 27 | `b-routes` | *Macro-actions* learn faster; *motor control* overtakes at 260M steps | `figs/fig_learning.svg` (paper `fig_learning`, data `learning_curves_500m.csv`) | | 15 |
+| 28 | `b-learn` | The team first learns to *defend*, then to *attack* | sequence `media/progression/motor_{10m,250m,500m}.mp4` | per-step line via `data-note` (0/6.6; 0/0.4, 2% poss.; 3.9/0.75, 35% poss.) | 10 |
+| 29 | `b-scores` | The motor-control team scores by *escorting the ball carrier* into the goal | 4 frames `../paper/figs/goals/motor_{1..4}.png` | 4 goals from 2 shots (motor) / 0.5 goals from 7 shots (macro), per 5-min game | 15 |
+| 30 | `b-styles` | *Motor control* moves as a group; *macro-actions* spread out and pass | `figs/heat_style.svg` (positions of the 3 field players) over `figs/net_style.svg` (node size = share of touches, line width = transfers), viz `heatmaps`/`networks`, 32 games each against possession | 2 vs 10 ball transfers per game | 0 |
+| 31 | `b-final` | The motor-control team loses *3 of 1280* league games | left: `.ltab` visual league standings (Points bar / 3840, W/D/L stacked bar, GF/GA per-game bars from `final_league_table.csv`); right: `figs/fig_head_to_head.svg` (`final_league_matches.csv`) | 3811 pts · 0.98 vs macro-actions (6.3–1.5 / game) | 15 |
+| 32 | `b-watch` | The final team *beats every opponent* in the league | sequence of the 6 reels `media/slides/motor_500m_vs_{macro_500m,possession,direct,counter,press,itself}.mp4` | (per game in notes) | 10 |
 
 ### Part B, Conclusions and backup
 | # | id | Title | Content | Notes (s) |
@@ -133,6 +133,7 @@ Title claims, derived from goals per game in `ablation_league_matches.csv`: full
 | 35 | `b-defs` | Formulation | `table.defs` of the Markov game (N, S, O, A, P, r, γ, ρ0, T, objective) | backup |
 | 36 | `b-table` | Final league table | `table.top` from `docs/paper/data/final_league_table.csv` | backup |
 | 37 | `b-diagnostics` | Training stays stable over 500M steps | `figs/fig_diagnostics.svg` (`docs/site/figures.py`) | backup |
+| 38 | `b-refs` | References | 2-column `.refs` list of all 19 cited papers matching slide `.cite` footnotes | references |
 
 ## 6. Where the numbers come from
 
@@ -145,10 +146,10 @@ Title claims, derived from goals per game in `ablation_league_matches.csv`: full
 | 85 % of 1-min games are draws (notes) | `docs/paper/data/game_length.csv` |
 | 4 goals / 2 shots vs 0.5 / 7 | the scoring evaluation (`python -m marl.eval.scoring`), as reported in the paper |
 | 3.5–0.6 and 0.6–0.4 goals, 2 vs 10 transfers | printed by `viz.py heatmaps` / `networks` (32 recorded games each) |
-| 3.5 cm / 3.1 m mirror deviation | printed by `viz.py mirror` (0.035 m / 3.064 m) |
+| 0.0 cm / 2.4 m mirror deviation | printed by `viz.py mirror` on open-field frame `t=410` (0.000 m / 2.412 m) |
 | Progression per-game stats | `viz.py progression` recordings (8 games per checkpoint) |
 | 1 non-zero goal-reward step of 3000 | `viz.py reward` |
-| Training time 6 h / 3.5 h (backup slide) | `README.md` says 3.5 h for motor control, `docs/kb/results.md` says 3.4 h (RTX 4070 laptop): **unresolved, check before presenting** |
+| Training time ~6 h / ~3.5 h (backup slide) | `docs/paper/main.tex` ("six hours ... and three and a half"), `README.md` (3.5 h), `docs/kb/results.md` ("about 6 h ..., 3.4 h", RTX 4070 laptop) |
 
 ## 7. How to check a change
 
@@ -157,7 +158,7 @@ Load `docs/site/index.html` in a headless Chromium (e.g. Playwright) at 1280×72
 - no element inside a slide extends below the slide's bottom, and nothing in `.body` starts above the `h2`'s bottom;
 - each `.slide > h2` is at most 2 lines (`height ≤ 2 × 40 × 1.15 px`);
 - `document.fonts.check('600 40px "Source Serif 4"')`, the same for `Inter`, `"JetBrains Mono"`, `"STIX Math"`;
-- visible words per Part B content slide (text without `.notes`, `.pno`, `svg`, `math`) ≤ 25, except `b-ablations` and `b-takeaways`;
+- visible words per Part B content slide (text without `.notes`, `.pno`, `.cite`, `svg`, `math`, `.eq-tag`, `.sym-grid`) ≤ 25, except `b-ablations`, `b-final` and `b-takeaways`;
 - the sum of `data-sec` = 300;
 - no `—` in Part B.
 Then screenshot each slide and look at it: label collisions, overflow, contrast.

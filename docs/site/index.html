@@ -19,7 +19,7 @@
 :root {
   --sans: "Inter", system-ui, sans-serif; --serif: "Source Serif 4", Georgia, serif;
   --mono: "JetBrains Mono", ui-monospace, monospace; --math: "STIX Math", math;
-  --bg: #ffffff; --ink: #1a1a1a; --ink2: #5f6368; --rule: #e5e5e0; --panel: #f6f6f3;
+  --bg: #ffffff; --ink: #1a1a1a; --ink2: #34383d; --rule: #e5e5e0; --panel: #f6f6f3;
   --hl: #c8f560; --accent: #1d6b3a; --orange: #f47230; --blue: #257de0; --red: #d7263d;
 }
 * { box-sizing: border-box; }
@@ -27,10 +27,13 @@ html, body { margin: 0; height: 100%; background: #121412; overflow: hidden; fon
   font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; }
 #stage { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px; transform-origin: center; overflow: clip; background: var(--bg); }
 
-/* slides: fade in with a slight rise; the title, then each block of the body, appear one after the other */
+/* slides: subtle directional transition; the title, then each block of the body, appear one after the other */
 .slide { position: absolute; inset: 0; background: var(--bg); overflow: hidden; opacity: 0; pointer-events: none; display: flex;
   flex-direction: column; padding: 44px 72px 40px; font-size: 20px; line-height: 1.45;
-  transform: translateY(14px) scale(.99); transition: opacity .55s ease, transform .6s cubic-bezier(.2,.7,.2,1); }
+  transform: translateX(18px); transition: opacity .45s ease, transform .5s cubic-bezier(.2,.7,.2,1); }
+.slide.from-left { transform: translateX(-18px); }
+.slide.leave-left { opacity: 0; transform: translateX(-18px); }
+.slide.leave-right { opacity: 0; transform: translateX(18px); }
 .slide.active { opacity: 1; pointer-events: auto; transform: none; }
 .slide.instant { transition: none; }
 .slide .reveal { opacity: 0; transform: translateY(14px); transition: opacity .6s ease, transform .6s cubic-bezier(.2,.7,.2,1); }
@@ -43,14 +46,66 @@ html, body { margin: 0; height: 100%; background: #121412; overflow: hidden; fon
 .body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding-top: 20px; }
 .body > * { flex-shrink: 0; }
 .pno { position: absolute; left: 72px; bottom: 18px; font: 400 13px/1 var(--mono); color: var(--ink2); opacity: .8; letter-spacing: .08em; }
+.cite { position: absolute; right: 72px; bottom: 18px; font: 400 12px/1 var(--sans); color: #4a4f55; max-width: 960px; text-align: right; }
 
 /* text */
 p { margin: 0; }
-.line { font-size: 22px; color: var(--ink2); text-align: center; margin-top: 18px; }
-.line b { color: var(--ink); font-weight: 600; }
+.line { font-size: 22px; color: var(--ink); font-weight: 500; text-align: center; margin-top: 18px; }
+.line b { color: var(--ink); font-weight: 700; }
 b, strong { font-weight: 600; }
 .o { color: var(--orange); } .bl { color: var(--blue); } .r { color: var(--red); } .g { color: var(--accent); } .dim { color: var(--ink2); }
-math { font-family: var(--math); font-size: 1.1em; }
+math { font-family: var(--math); font-size: 1.1em; color: var(--ink); }
+math mtext.lbl { font-family: var(--sans); font-size: .74em; font-weight: 600; color: #26292d; }
+.eq-sub { font-size: 19px; color: #26292d; margin-top: 14px; text-align: center; }
+.eq-row { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: nowrap; }
+.eq-item { display: inline-flex; align-items: center; gap: 8px; }
+.eq-tag { font: 600 11.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent);
+  white-space: nowrap; flex-shrink: 0; }
+.eq-grid { display: grid; grid-template-columns: auto auto; gap: 10px 18px; align-items: center; justify-content: center; }
+.eq-grid > .eq-tag { text-align: right; }
+.sym-grid { display: grid; grid-template-columns: repeat(var(--cols, 3), auto); justify-content: center;
+  gap: 5px 32px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.sym { display: flex; align-items: baseline; gap: 8px; font-size: 14.5px; line-height: 1.35; color: #26292d; white-space: nowrap; }
+.sym math { font-size: 1.05em; color: var(--ink); flex-shrink: 0; }
+.sym b { font-weight: 600; color: var(--ink); }
+.refs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 36px; width: 100%; font-size: 12.5px; line-height: 1.42; color: #26292d; }
+.refs p { padding-left: 16px; text-indent: -16px; }
+.refs b { color: var(--ink); font-weight: 600; }
+.refs i { color: #34383d; }
+
+/* visual league table beside head-to-head heatmap */
+.ltab { display: flex; flex-direction: column; gap: 11px; width: 100%; }
+.lrow { display: grid; grid-template-columns: 142px 184px 102px 168px; gap: 14px; align-items: center; }
+.lrow.lhead { font: 600 11.5px/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink2);
+  padding-bottom: 8px; border-bottom: 1.5px solid var(--ink); }
+.lrow.ldata { padding: 7px 0; border-bottom: 1px solid var(--rule); font-size: 16.5px; }
+.lrow.ldata:last-of-type { border-bottom: 1.5px solid var(--ink); }
+.lteam { display: flex; align-items: baseline; gap: 9px; font-weight: 500; white-space: nowrap; }
+.lteam i { font: 500 13px var(--mono); font-style: normal; color: var(--ink2); width: 14px; }
+.lrow.win .lteam { font-weight: 700; color: var(--orange); } .lrow.mac .lteam { font-weight: 600; color: var(--blue); }
+.lpts { display: flex; align-items: center; gap: 10px; }
+.lpts .track { flex: 1; height: 15px; background: var(--panel); border-radius: 4px; overflow: hidden; position: relative; }
+.lpts .track b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: #8f959c; transform-origin: left;
+  transform: scaleX(0); transition: transform .9s cubic-bezier(.2,.7,.2,1) .35s; }
+.slide.active .lpts .track b { transform: none; }
+.lpts .track b.o { background: var(--orange); } .lpts .track b.bl { background: var(--blue); }
+.lpts em { font: 600 16.5px var(--sans); font-style: normal; font-variant-numeric: tabular-nums; width: 44px; text-align: right; }
+.lwdl { display: flex; height: 13px; border-radius: 4px; overflow: hidden; background: var(--panel); gap: 1px; }
+.lwdl .w { background: var(--accent); } .lwdl .d { background: #cfd2cc; } .lwdl .l { background: var(--red); }
+.lgfga { display: flex; align-items: center; gap: 9px; }
+.lgfga .bars { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.lgfga .bar { height: 6px; background: var(--panel); border-radius: 3px; position: relative; overflow: hidden; }
+.lgfga .bar b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; transform-origin: left;
+  transform: scaleX(0); transition: transform .9s cubic-bezier(.2,.7,.2,1) .45s; }
+.slide.active .lgfga .bar b { transform: none; }
+.lgfga .bar b.gf { background: var(--accent); } .lgfga .bar b.gf.o { background: var(--orange); }
+.lgfga .bar b.gf.bl { background: var(--blue); } .lgfga .bar b.ga { background: #d96b78; }
+.lgfga em { font: 500 14.5px var(--sans); font-style: normal; font-variant-numeric: tabular-nums; width: 66px; text-align: right; color: var(--ink); }
+.lfoot { display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; color: #26292d; padding-top: 2px; }
+.lfoot .dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.math-defs { display: grid; grid-template-columns: auto 1fr; gap: 8px 15px; align-items: center; }
+.math-defs > b { font: 600 14.5px/1.2 var(--sans); color: var(--ink); text-align: right; white-space: nowrap; }
+.math-defs > math { font-size: 17.5px; justify-self: start; }
 code { font: 400 .85em var(--mono); background: var(--panel); padding: 1px 5px; border-radius: 4px; }
 svg text { font-family: var(--sans); } svg text:not([fill]) { fill: var(--ink); }
 
@@ -64,7 +119,7 @@ figure { margin: 0; }
 .kpi { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 24px; }
 .kpi b { font: 600 64px/1 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
 .kpi i { font: 400 34px/1 var(--sans); font-style: normal; color: var(--ink2); }
-.kpi span { font-size: 19px; line-height: 1.35; color: var(--ink2); margin-left: 16px; text-align: left; }
+.kpi span { font-size: 19px; line-height: 1.35; color: #26292d; font-weight: 500; margin-left: 16px; text-align: left; }
 .kpi.col-v { flex-direction: column; align-items: flex-start; gap: 6px; margin: 0; }
 .kpi.col-v span { margin: 0 0 22px; }
 
@@ -80,18 +135,18 @@ figure { margin: 0; }
 ul.points { list-style: none; padding: 0; margin: 0; max-width: 1040px; width: 100%; }
 ul.points li { font-size: 30px; line-height: 1.35; padding: 26px 0 26px 44px; position: relative; border-top: 1px solid var(--rule); }
 ul.points li::before { content: ""; position: absolute; left: 0; top: 41px; width: 14px; height: 14px; border-radius: 50%; background: var(--c, var(--accent)); }
-ul.points li.o { --c: var(--orange); color: var(--ink); } ul.points li.dim { --c: var(--ink2); }
+ul.points li.o { --c: var(--orange); color: var(--ink); } ul.points li.dim { --c: #4a4f55; color: var(--ink); }
 
 /* ablation overview: one card per component, the league score with and without it */
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; width: 100%; }
 .card { border: 1px solid var(--rule); border-radius: 14px; padding: 18px 22px 16px; background: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.05); }
 .card h3 { font: 600 22px/1.2 var(--sans); margin: 0 0 12px; }
 .card .row { display: flex; align-items: center; gap: 12px; margin: 10px 0; font-size: 17px; }
-.card .row span { width: 64px; color: var(--ink2); }
+.card .row span { width: 64px; color: #26292d; font-weight: 500; }
 .card .track { flex: 1; height: 18px; position: relative; background: var(--panel); border-radius: 4px; }
 .card .track i { position: absolute; left: 60%; width: 5%; top: -5px; bottom: -5px; background: rgba(0,0,0,.09); border-radius: 2px; }
 .card .track b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: #b5b8b2; transform-origin: left;
-  transform: scaleX(0); transition: transform 1s cubic-bezier(.2,.7,.2,1) .5s; }
+  transform: scaleX(0); transition: transform .9s cubic-bezier(.2,.7,.2,1) var(--bar-delay, .45s); }
 .slide.active .card .track b { transform: none; }
 .card .track b.r { background: var(--red); } .card .track b.g { background: var(--accent); }
 .card .track b.o { background: var(--orange); } .card .track b.bl { background: var(--blue); }
@@ -118,7 +173,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
 .cover .t { position: absolute; left: 96px; right: 200px; bottom: 140px; z-index: 1; }
 .cover .kicker { font: 500 15px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--hl); margin-bottom: 22px; }
 .cover h1 { font: 600 68px/1.05 var(--serif); letter-spacing: -.02em; margin: 0 0 22px; }
-.cover p { font-size: 24px; line-height: 1.4; color: #cfdad2; margin: 0; max-width: 760px; }
+.cover p { font-size: 24px; line-height: 1.4; color: #e6eee8; margin: 0; max-width: 760px; }
 .divider .t { bottom: 260px; }
 .divider .num { font: 600 120px/1 var(--sans); letter-spacing: -.05em; color: var(--hl); opacity: .9; margin-bottom: 8px; }
 .divider h1 { font-size: 76px; }
@@ -154,8 +209,9 @@ table.defs td:first-child { width: 70px; text-align: center; }
 .seq .playlist button i { font: 400 12px var(--mono); font-style: normal; margin-right: 7px; opacity: .7; }
 .seq .playlist button:hover { color: var(--ink); border-color: #c4c4bf; }
 .seq .playlist button.on { color: #fff; background: var(--accent); border-color: var(--accent); }
+.seq .seq-note { font-size: 19px; color: var(--ink); font-weight: 500; margin-top: 10px; min-height: 27px; font-variant-numeric: tabular-nums; }
 
-/* chrome: progress line, control bar (hidden while the mouse is still), contents, notes */
+/* chrome: progress line, control bar (hidden while the mouse is still), contents, notes, help */
 #progress { position: absolute; left: 0; top: 0; height: 4px; background: linear-gradient(90deg, var(--accent), #7fc241, var(--hl));
   transition: width .5s ease; z-index: 5; }
 #chrome { position: fixed; right: 14px; bottom: 14px; z-index: 20; display: flex; align-items: center; gap: 2px; padding: 4px;
@@ -163,25 +219,41 @@ table.defs td:first-child { width: 70px; text-align: center; }
   box-shadow: 0 6px 20px rgba(0,0,0,.12); transition: opacity .35s ease; }
 #chrome.idle { opacity: 0; pointer-events: none; }
 #counter { font: 500 14px var(--sans); font-variant-numeric: tabular-nums; color: var(--ink2); min-width: 64px; text-align: center; }
-.nav { background: transparent; color: var(--ink); border: 0; border-radius: 7px; height: 32px; min-width: 36px; padding: 0 10px;
-  font: 500 19px/32px var(--sans); cursor: pointer; } .nav:hover { background: var(--panel); }
-#tocbtn { font-size: 14px; }
-#toc { position: fixed; top: 0; left: 0; bottom: 0; width: 390px; background: #fff;
+.nav { background: transparent; color: var(--ink); border: 0; border-radius: 7px; height: 32px; min-width: 34px; padding: 0 9px;
+  font: 500 18px/32px var(--sans); cursor: pointer; } .nav:hover { background: var(--panel); }
+#tocbtn, #notesbtn, #helpbtn, #fsbtn { font-size: 14px; color: var(--ink2); }
+#tocbtn:hover, #notesbtn:hover, #helpbtn:hover, #fsbtn:hover { color: var(--ink); }
+#toc { position: fixed; top: 0; left: 0; bottom: 0; width: 410px; background: #fff;
   border-right: 1px solid var(--rule); overflow-y: auto; transform: translateX(-100%); transition: transform .3s ease; z-index: 30;
   padding: 22px 0; font-size: 15px; box-shadow: 8px 0 30px rgba(0,0,0,.12); }
 #toc.open { transform: none; }
 #toc .h { padding: 16px 24px 6px; font: 600 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink); }
 #toc .h2 { padding: 12px 24px 4px; font: 500 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
-#toc a { display: block; padding: 5px 24px; color: var(--ink2); text-decoration: none; border-left: 3px solid transparent; }
+#toc a { display: flex; align-items: baseline; gap: 10px; padding: 5px 20px 5px 22px; color: var(--ink2); text-decoration: none; border-left: 3px solid transparent; }
 #toc a:hover { color: var(--ink); background: var(--panel); }
 #toc a.cur { color: var(--ink); border-left-color: var(--accent); font-weight: 500; }
+#toc a .num { font: 400 12px var(--mono); color: var(--ink2); opacity: .7; flex-shrink: 0; }
+#toc a .lbl { flex: 1; min-width: 0; }
+#toc a .meta { font: 400 11.5px var(--mono); color: var(--ink2); opacity: .75; flex-shrink: 0; }
 .notes { display: none; }
 #notes { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(6,12,8,.96); color: #e8ece9; font-size: 17px;
-  line-height: 1.45; padding: 12px 200px 16px 24px; z-index: 25; display: none; border-top: 1px solid var(--rule); }
+  line-height: 1.45; padding: 14px 230px 14px 24px; z-index: 25; display: none; border-top: 1px solid rgba(255,255,255,.14); }
 #notes.open { display: block; }
-#notes .clock { position: absolute; right: 20px; top: 12px; font: 600 22px var(--sans); font-variant-numeric: tabular-nums; text-align: right; }
-#notes .clock small { display: block; font: 400 12.5px var(--sans); opacity: .75; margin-top: 4px; }
-@media (prefers-reduced-motion: reduce) { .slide, .slide .reveal, .seq .step { transition: none !important; } }
+#notes .clock { position: absolute; right: 22px; top: 14px; font: 600 22px var(--sans); font-variant-numeric: tabular-nums; text-align: right; }
+#notes .clock.warn { color: #f4c44e; } #notes .clock.over { color: #ff7b89; }
+#notes .clock small { display: block; font: 400 12.5px var(--sans); opacity: .78; margin-top: 4px; color: #cfdad2; }
+#notes .next { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.12); font: 400 13.5px var(--mono); color: #9db2a3; }
+#help { position: fixed; inset: 0; background: rgba(4,8,6,.72); display: none; align-items: center; justify-content: center; z-index: 45; }
+#help.open { display: flex; }
+#help .box { background: #fff; color: var(--ink); border-radius: 14px; padding: 26px 32px; width: 460px; max-width: 92vw;
+  box-shadow: 0 20px 50px rgba(0,0,0,.3); }
+#help h3 { font: 600 20px var(--serif); margin: 0 0 14px; }
+#help table { width: 100%; font-size: 15px; }
+#help td { padding: 6px 0; text-align: left; border-bottom: 1px solid var(--rule); }
+#help td:first-child { width: 170px; }
+#help tr:last-child td { border-bottom: 0; }
+#help kbd { font: 500 13px var(--mono); background: var(--panel); border: 1px solid var(--rule); border-radius: 5px; padding: 2px 7px; }
+@media (prefers-reduced-motion: reduce) { .slide, .slide .reveal, .seq .step, .card .track b, .lpts .track b, .lgfga .bar b { transition: none !important; } }
 </style>
 </head>
 <body>
@@ -237,6 +309,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
       <div class="step" data-label="motor control"><div class="vid" style="width:640px"><video src="../media/slides/motor_500m_vs_possession.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
     </div></div></div>
   </div></div>
+  <div class="cite">Sutton, Precup &amp; Singh (1999); Silver et al. (2018); Liu et al. (2022)</div>
   <aside class="notes" data-sec="15">We compare two action spaces: high-level football actions such as pass or shoot, and low-level motor commands. Both are trained with the same algorithm (PPO) and the same budget of 500M steps. Which leads to the stronger team?
     <br><br><i>On the slide:</i> with macro-actions the policy picks an action and a scripted controller executes it; with motor control it outputs the movement and kick commands itself. Clips: each after 500M steps (red) against the possession team.</aside>
 </section>
@@ -244,9 +317,10 @@ table.defs td:first-child { width: 70px; text-align: center; }
 <section class="slide" id="b-game" data-section="Problem" data-title="Environment" data-part="B">
   <h2>Four-a-side football, <em>4096 matches at once</em> on one GPU</h2>
   <div class="body">
-    <div class="vid" style="width:720px"><video src="../media/scripted/possession_vs_press.mp4" muted loop playsinline preload="metadata"></video><button class="zoom" title="enlarge">⤢</button></div>
+    <div class="vid" style="width:660px"><video src="../media/scripted/possession_vs_press.mp4" muted loop playsinline preload="metadata"></video><button class="zoom" title="enlarge">⤢</button></div>
     <p class="line">a goalkeeper + 3 field players &nbsp;·&nbsp; tackles, saves, set pieces &nbsp;·&nbsp; physics at 10 Hz</p>
   </div>
+  <div class="cite">Kurach et al. (2020); Makoviychuk et al. (2021)</div>
   <aside class="notes" data-sec="15">Four against four with ball control, tackles, a diving goalkeeper, throw-ins and corners. The simulator runs 4096 matches in parallel on one GPU. Four scripted teams serve as opponents and as the baseline.
     <br><br><i>Details:</i> 73 m × 47 m pitch. The scripted teams (possession, direct, counter, press) choose between shooting, passing and dribbling by expected value. Clip: possession (red) against press (blue).</aside>
 </section>
@@ -255,9 +329,9 @@ table.defs td:first-child { width: 70px; text-align: center; }
   <h2>The rules include <em>saves, tackles and set pieces</em></h2>
   <div class="body">
     <div class="seq"><div class="stack">
-      <div class="step" data-label="saves"><div class="vid" style="width:700px"><video src="../media/game/saves.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
-      <div class="step" data-label="tackles"><div class="vid" style="width:700px"><video src="../media/game/tackles.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
-      <div class="step" data-label="set pieces"><div class="vid" style="width:700px"><video src="../media/game/set_pieces.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="saves"><div class="vid" style="width:660px"><video src="../media/game/saves.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="tackles"><div class="vid" style="width:660px"><video src="../media/game/tackles.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="set pieces"><div class="vid" style="width:660px"><video src="../media/game/set_pieces.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
     </div></div>
   </div>
   <aside class="notes" data-sec="0">Optional. Clips from the game renderer: the 500M motor-control team (red) against scripted teams. Goalkeeper saves on shots on target; tackles and steals; throw-ins, corners and goal kicks.</aside>
@@ -271,23 +345,38 @@ table.defs td:first-child { width: 70px; text-align: center; }
 <section class="slide" id="b-mdp" data-section="Method" data-title="Formulation: a two-team Markov game" data-part="B">
   <h2>One shared policy is trained in a <em>two-team Markov game</em></h2>
   <div class="body">
-    <svg viewBox="0 0 640 420" width="760">
-      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a8f94"/></marker></defs>
+    <svg viewBox="0 0 640 420" width="580">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6f757c"/></marker></defs>
       <rect x="170" y="20" width="300" height="70" rx="10" fill="#e8f1ea" stroke="#1d6b3a" stroke-width="1.5"/>
       <text x="320" y="62" text-anchor="middle" font-size="22" font-weight="600">shared policy π<tspan baseline-shift="sub" font-size="15">θ</tspan>(a<tspan baseline-shift="sub" font-size="15">i</tspan> | o<tspan baseline-shift="sub" font-size="15">i</tspan>)</text>
-      <g fill="#d7263d"><circle cx="275" cy="120" r="10"/><circle cx="305" cy="120" r="10"/><circle cx="335" cy="120" r="10"/><circle cx="365" cy="120" r="10"/></g>
-      <text x="320" y="152" text-anchor="middle" font-size="16" fill="#5f6368">our 4 players, each from its own view</text>
+      <g fill="#d7263d"><circle cx="275" cy="126" r="10"/><circle cx="305" cy="126" r="10"/><circle cx="335" cy="126" r="10"/><circle cx="365" cy="126" r="10"/></g>
+      <text x="320" y="158" text-anchor="middle" font-size="16" font-weight="500" fill="#34383d">our 4 players, each from its own view</text>
       <rect x="170" y="210" width="300" height="70" rx="10" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.5"/>
       <text x="320" y="252" text-anchor="middle" font-size="22" font-weight="600">match  s<tspan baseline-shift="sub" font-size="15">t</tspan> → s<tspan baseline-shift="sub" font-size="15">t+1</tspan></text>
       <rect x="190" y="340" width="260" height="54" rx="10" fill="#e9f1fb" stroke="#257de0" stroke-width="1.5"/>
-      <text x="320" y="373" text-anchor="middle" font-size="18">opponent from the league</text>
-      <path d="M470,55 H540 V245 H476" fill="none" stroke="#8a8f94" stroke-width="1.8" marker-end="url(#ah)"/>
-      <text x="552" y="158" font-size="20">a<tspan baseline-shift="sub" font-size="14">t</tspan></text>
-      <path d="M170,245 H100 V55 H164" fill="none" stroke="#8a8f94" stroke-width="1.8" marker-end="url(#ah)"/>
-      <text x="30" y="158" font-size="20">o<tspan baseline-shift="sub" font-size="14">t</tspan>, r<tspan baseline-shift="sub" font-size="14">t</tspan></text>
-      <path d="M320,340 V286" stroke="#8a8f94" stroke-width="1.8" marker-end="url(#ah)"/>
+      <text x="320" y="373" text-anchor="middle" font-size="18" font-weight="500">opponent from the league</text>
+      <path d="M470,55 H540 V245 H476" fill="none" stroke="#6f757c" stroke-width="1.8" marker-end="url(#ah)"/>
+      <text x="554" y="158" text-anchor="start" font-size="20">a<tspan baseline-shift="sub" font-size="14">t</tspan></text>
+      <path d="M170,245 H100 V55 H164" fill="none" stroke="#6f757c" stroke-width="1.8" marker-end="url(#ah)"/>
+      <text x="86" y="158" text-anchor="end" font-size="20">o<tspan baseline-shift="sub" font-size="14">t</tspan>, r<tspan baseline-shift="sub" font-size="14">t</tspan></text>
+      <path d="M320,340 V286" stroke="#6f757c" stroke-width="1.8" marker-end="url(#ah)"/>
     </svg>
+    <div class="eq-row" style="margin-top:14px;font-size:21px">
+      <span class="eq-tag">Objective</span>
+      <math display="block"><mi>J</mi><mo stretchy="false">(</mo><mi>θ</mi><mo stretchy="false">)</mo><mo>=</mo>
+        <msub><mi>𝔼</mi><mrow><mtext>opp</mtext><mo>∼</mo><mi mathvariant="script">L</mi><mo>,</mo><mspace width="0.25em"/><mi>τ</mi><mo>∼</mo><mo stretchy="false">(</mo><msub><mi>π</mi><mi>θ</mi></msub><mo>,</mo><mspace width="0.15em"/><mtext>opp</mtext><mo stretchy="false">)</mo></mrow></msub>
+        <mrow><mo stretchy="true">[</mo><munderover><mo>∑</mo><mrow><mi>t</mi><mo>=</mo><mn>0</mn></mrow><mrow><mi>T</mi><mo>−</mo><mn>1</mn></mrow></munderover><msup><mi>γ</mi><mi>t</mi></msup><msubsup><mi>r</mi><mi>t</mi><mi>i</mi></msubsup><mo stretchy="true">]</mo></mrow></math>
+    </div>
+    <div class="sym-grid" style="--cols:3">
+      <div class="sym"><math><msub><mi>π</mi><mi>θ</mi></msub></math><span>shared team policy</span></div>
+      <div class="sym"><math><mi mathvariant="script">L</mi></math><span>league opponent pool</span></div>
+      <div class="sym"><math><mi>τ</mi></math><span>match trajectory</span></div>
+      <div class="sym"><math><mi>γ</mi><mo>=</mo><mn>0.995</mn></math><span>discount factor</span></div>
+      <div class="sym"><math><mi>T</mi><mo>∈</mo><mo stretchy="false">[</mo><mn>600</mn><mo>,</mo><mn>3000</mn><mo stretchy="false">]</mo></math><span>steps (1–5 min)</span></div>
+      <div class="sym"><math><msubsup><mi>r</mi><mi>t</mi><mi>i</mi></msubsup></math><span>player <i>i</i> reward</span></div>
+    </div>
   </div>
+  <div class="cite">Littman (1994); Yu et al. (2022)</div>
   <aside class="notes" data-sec="20">We model the game as a two-team Markov game. One shared policy controls each of our four players from its own observation. The reward is plus or minus ten per goal, plus shaping. The policy maximises the expected discounted return against opponents sampled from a league.
     <br><br><i>Details (backup slide "Formulation"):</i> each player acts every 0.1 s; γ = 0.995 (about 20 s horizon); games last 1–5 min; 30% start from random positions.</aside>
 </section>
@@ -295,18 +384,19 @@ table.defs td:first-child { width: 70px; text-align: center; }
 <section class="slide" id="b-obs" data-section="Method" data-title="Observation and actions" data-part="B">
   <h2>Each player sees <em>86 features</em> and outputs motor commands or a macro-action</h2>
   <div class="body">
-    <svg viewBox="0 0 1150 112" width="1136">
+    <svg viewBox="0 0 1150 124" width="1136">
       <text x="0" y="47" font-size="24" font-weight="600">o<tspan baseline-shift="sub" font-size="16">i</tspan> ∈ ℝ<tspan baseline-shift="super" font-size="15">86</tspan></text>
       <!-- 12 px per input from x=100 -->
       <rect x="100" y="18" width="672" height="46" rx="4" fill="#e9f1fb" stroke="#257de0"/>
       <text x="436" y="47" text-anchor="middle" font-size="18">8 players: position, velocity, heading, spin = 56</text>
       <rect x="772" y="18" width="204" height="46" fill="#e8f1ea" stroke="#1d6b3a"/><text x="874" y="47" text-anchor="middle" font-size="18">ball &amp; goals 17</text>
-      <rect x="976" y="18" width="36" height="46" fill="#f3f3f0" stroke="#8a8f94"/>
-      <rect x="1012" y="18" width="48" height="46" fill="#fbe9ec" stroke="#d7263d"/>
-      <rect x="1060" y="18" width="72" height="46" rx="4" fill="#fdeee6" stroke="#f47230"/>
-      <g font-size="15" fill="#5f6368" text-anchor="middle"><text x="994" y="88">rules</text><text x="1036" y="108">role</text><text x="1096" y="88">geometry</text></g>
+      <rect x="976" y="18" width="36" height="46" fill="#f3f3f0" stroke="#8a8f94"/><text x="994" y="47" text-anchor="middle" font-size="16" font-weight="500">3</text>
+      <rect x="1012" y="18" width="48" height="46" fill="#fbe9ec" stroke="#d7263d"/><text x="1036" y="47" text-anchor="middle" font-size="16" font-weight="500" fill="#d7263d">4</text>
+      <rect x="1060" y="18" width="72" height="46" rx="4" fill="#fdeee6" stroke="#f47230"/><text x="1096" y="47" text-anchor="middle" font-size="16" font-weight="500" fill="#f47230">6</text>
+      <g stroke="#9aa0a6" stroke-width="1.2"><line x1="994" y1="64" x2="994" y2="76"/><line x1="1036" y1="64" x2="1036" y2="100"/><line x1="1096" y1="64" x2="1096" y2="76"/></g>
+      <g font-size="15" font-weight="500" fill="#34383d" text-anchor="middle"><text x="994" y="93">rules</text><text x="1036" y="117">role</text><text x="1096" y="93">geometry</text></g>
     </svg>
-    <div class="cols" style="margin-top:56px;justify-content:center;gap:90px;width:auto">
+    <div class="cols" style="margin-top:48px;justify-content:center;gap:90px;width:auto">
       <div class="opt"><b class="o">motor control</b><div class="toks"><span class="tok">5 continuous commands</span></div></div>
       <div class="opt" style="margin:0"><b class="bl">macro-actions</b><div class="toks"><span class="tok">7 choices + a direction</span></div></div>
     </div>
@@ -318,135 +408,268 @@ table.defs td:first-child { width: 70px; text-align: center; }
 <section class="slide" id="b-reward" data-section="Method" data-title="Reward: goals plus potential-based shaping" data-part="B">
   <h2><em>Potential-based shaping</em> adds dense feedback without changing the optimal policy</h2>
   <div class="body">
-    <div style="font-size:25px;margin:0 0 22px">
+    <div class="eq-row" style="font-size:21px;margin:0 0 12px">
+      <span class="eq-tag">Shaped reward</span>
       <math display="block"><msub><mi>r</mi><mi>t</mi></msub><mo>=</mo>
-        <munder><munder><mrow><mn>10</mn><mo stretchy="false">(</mo><msubsup><mi>g</mi><mi>t</mi><mtext>for</mtext></msubsup><mo>−</mo><msubsup><mi>g</mi><mi>t</mi><mtext>against</mtext></msubsup><mo stretchy="false">)</mo></mrow><mo>⏟</mo></munder><mtext>goal</mtext></munder>
-        <mo>+</mo><mi>w</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><munder><mo>∑</mo><mi>k</mi></munder><msub><mi>c</mi><mi>k</mi></msub>
-        <munder><munder><mrow><mo stretchy="false">[</mo><mi>γ</mi><msub><mi>Φ</mi><mi>k</mi></msub><mo stretchy="false">(</mo><msub><mi>s</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo stretchy="false">)</mo><mo>−</mo><msub><mi>Φ</mi><mi>k</mi></msub><mo stretchy="false">(</mo><msub><mi>s</mi><mi>t</mi></msub><mo stretchy="false">)</mo><mo stretchy="false">]</mo></mrow><mo>⏟</mo></munder><mtext>shaping</mtext></munder></math>
+        <munder><munder><mrow><mn>10</mn><mo stretchy="false">(</mo><msubsup><mi>g</mi><mi>t</mi><mtext>for</mtext></msubsup><mo>−</mo><msubsup><mi>g</mi><mi>t</mi><mtext>against</mtext></msubsup><mo stretchy="false">)</mo></mrow><mo>⏟</mo></munder><mtext class="lbl">goal</mtext></munder>
+        <mo>+</mo><mi>w</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><mn>1</mn></mrow><mn>4</mn></munderover><msub><mi>c</mi><mi>k</mi></msub>
+        <munder><munder><mrow><mo stretchy="false">[</mo><mi>γ</mi><msub><mi>Φ</mi><mi>k</mi></msub><mo stretchy="false">(</mo><msub><mi>s</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo stretchy="false">)</mo><mo>−</mo><msub><mi>Φ</mi><mi>k</mi></msub><mo stretchy="false">(</mo><msub><mi>s</mi><mi>t</mi></msub><mo stretchy="false">)</mo><mo stretchy="false">]</mo></mrow><mo>⏟</mo></munder><mtext class="lbl">potential shaping</mtext></munder></math>
     </div>
-    <svg viewBox="0 0 730 470" width="560" class="shot">
-      <defs><marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f4f4f0"/></marker></defs>
-      <rect width="730" height="470" rx="14" fill="#2a7a3b"/><rect x="365" width="365" height="470" fill="#f9e43b" opacity=".14"/>
-      <g fill="none" stroke="#f4f4f0" stroke-width="2.5"><rect x="3" y="3" width="724" height="464"/><line x1="365" y1="3" x2="365" y2="467"/><circle cx="365" cy="235" r="60"/>
-        <rect x="3" y="130" width="110" height="210"/><rect x="617" y="130" width="110" height="210"/></g>
-      <line x1="3" y1="235" x2="460" y2="280" stroke="#f4f4f0" stroke-width="2" stroke-dasharray="8 6"/>
-      <polygon points="420,310 520,160 300,380" fill="none" stroke="#f4f4f0" stroke-width="3" stroke-dasharray="3 6"/>
-      <circle cx="460" cy="280" r="10" fill="#f9e43b"/>
-      <g fill="#d7263d" stroke="#fff" stroke-width="2"><circle cx="420" cy="310" r="13"/><circle cx="520" cy="160" r="13"/><circle cx="300" cy="380" r="13"/><circle cx="60" cy="250" r="13"/></g>
-      <path d="M300,380 L385,318" stroke="#f4f4f0" stroke-width="4" marker-end="url(#ah2)"/>
-      <path d="M60,250 L36,244" stroke="#f4f4f0" stroke-width="4" marker-end="url(#ah2)"/>
-      <g font-size="24" fill="#fff" font-weight="600"><text x="200" y="445">ball proximity</text><text x="545" y="120">spacing</text><text x="20" y="40">goalkeeper position</text></g>
-      <text x="715" y="445" text-anchor="end" font-size="24" font-weight="600" fill="#fff">possession</text>
-    </svg>
+    <div class="cols" style="gap:30px;align-items:center">
+      <svg viewBox="0 0 730 470" width="440" class="shot" style="flex-shrink:0">
+        <defs>
+          <clipPath id="pitch-clip"><rect width="730" height="470" rx="14"/></clipPath>
+          <marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f4f4f0"/></marker>
+        </defs>
+        <g clip-path="url(#pitch-clip)">
+          <rect width="730" height="470" fill="#2a7a3b"/>
+          <rect x="365" width="365" height="470" fill="#f9e43b" opacity=".14"/>
+        </g>
+        <g fill="none" stroke="#f4f4f0" stroke-width="2.5"><rect x="3" y="3" width="724" height="464" rx="11"/><line x1="365" y1="3" x2="365" y2="467"/><circle cx="365" cy="235" r="60"/>
+          <rect x="3" y="130" width="110" height="210"/><rect x="617" y="130" width="110" height="210"/></g>
+        <g stroke="#fff" stroke-width="6"><line x1="3" y1="190" x2="3" y2="280"/><line x1="727" y1="190" x2="727" y2="280"/></g>
+        <line x1="3" y1="235" x2="480" y2="265" stroke="#f4f4f0" stroke-width="2" stroke-dasharray="8 6"/>
+        <polygon points="415,315 535,145 295,370" fill="none" stroke="#f4f4f0" stroke-width="2.8" stroke-dasharray="3 6"/>
+        <circle cx="480" cy="265" r="10" fill="#f9e43b"/>
+        <g fill="#d7263d" stroke="#fff" stroke-width="2"><circle cx="415" cy="315" r="13"/><circle cx="535" cy="145" r="13"/><circle cx="295" cy="370" r="13"/><circle cx="78" cy="268" r="13"/></g>
+        <path d="M427,305 L466,276" stroke="#f4f4f0" stroke-width="4" marker-end="url(#ah2)"/>
+        <path d="M68,258 L46,240" stroke="#f4f4f0" stroke-width="4" marker-end="url(#ah2)"/>
+        <g font-size="22" fill="#fff" font-weight="600"><text x="468" y="364" text-anchor="middle">ball proximity</text><text x="548" y="114">spacing</text><text x="24" y="102">goalkeeper position</text></g>
+        <text x="706" y="444" text-anchor="end" font-size="22" font-weight="600" fill="#fff">possession</text>
+      </svg>
+      <div class="math-defs col">
+        <b>Ball proximity</b>
+        <math><msub><mi>Φ</mi><mtext>ball</mtext></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><mo>−</mo><mfrac><mrow><munder><mi>min</mi><mrow><mi>j</mi><mo>∈</mo><mtext>field</mtext></mrow></munder><mo>‖</mo><msub><mi>p</mi><mi>j</mi></msub><mo>−</mo><mi>b</mi><mo>‖</mo></mrow><mi>D</mi></mfrac></math>
+        <b>Spacing</b>
+        <math><msub><mi>Φ</mi><mtext>space</mtext></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><mo>−</mo><munder><mo>∑</mo><mrow><mi>j</mi><mo>≠</mo><mi>i</mi></mrow></munder><mi>max</mi><mrow><mo stretchy="true">(</mo><mn>0</mn><mo>,</mo><mspace width="0.2em"/><mn>1</mn><mo>−</mo><mfrac><mrow><mo>‖</mo><msub><mi>p</mi><mi>i</mi></msub><mo>−</mo><msub><mi>p</mi><mi>j</mi></msub><mo>‖</mo></mrow><mrow><mn>0.1</mn><mspace width="0.1em"/><mi>L</mi></mrow></mfrac><mo stretchy="true">)</mo></mrow></math>
+        <b>Goalkeeper</b>
+        <math><msub><mi>Φ</mi><mtext>gk</mtext></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><mo>−</mo><mi>min</mi><mrow><mo stretchy="true">(</mo><mn>2</mn><mo>,</mo><mspace width="0.2em"/><mfrac><mrow><mo>‖</mo><msub><mi>p</mi><mtext>gk</mtext></msub><mo>−</mo><msup><mi>p</mi><mo>*</mo></msup><mo>‖</mo></mrow><mn>10</mn></mfrac><mo stretchy="true">)</mo></mrow><mo>,</mo><mspace width="0.4em"/><msup><mi>p</mi><mo>*</mo></msup><mo>=</mo><msub><mi>g</mi><mtext>own</mtext></msub><mo>+</mo><mn>2</mn><mfrac><mrow><mi>b</mi><mo>−</mo><msub><mi>g</mi><mtext>own</mtext></msub></mrow><mrow><mo>‖</mo><mi>b</mi><mo>−</mo><msub><mi>g</mi><mtext>own</mtext></msub><mo>‖</mo></mrow></mfrac></math>
+        <b>Possession</b>
+        <math><msub><mi>Φ</mi><mtext>poss</mtext></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><mo>±</mo><mrow><mo stretchy="true">(</mo><mn>0.5</mn><mo>+</mo><mfrac><msub><mi>x</mi><mtext>ball</mtext></msub><mi>L</mi></mfrac><mo stretchy="true">)</mo></mrow></math>
+        <b>Shaping decay</b>
+        <math><mi>w</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo>=</mo><mi>max</mi><mrow><mo stretchy="true">(</mo><mfrac><mn>1</mn><mn>4</mn></mfrac><mo>,</mo><mspace width="0.2em"/><mn>1</mn><mo>−</mo><mfrac><mi>n</mi><mrow><mn>80</mn><mtext>M</mtext></mrow></mfrac><mo stretchy="true">)</mo></mrow></math>
+      </div>
+    </div>
+    <div class="eq-row" style="margin-top:10px;font-size:17.5px">
+      <span class="eq-tag">Invariance (Ng et al., 1999)</span>
+      <math display="block"><munderover><mo>∑</mo><mrow><mi>t</mi><mo>=</mo><mn>0</mn></mrow><mrow><mi>T</mi><mo>−</mo><mn>1</mn></mrow></munderover><msup><mi>γ</mi><mi>t</mi></msup><mo stretchy="false">[</mo><mi>γ</mi><mi>Φ</mi><mo stretchy="false">(</mo><msub><mi>s</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo stretchy="false">)</mo><mo>−</mo><mi>Φ</mi><mo stretchy="false">(</mo><msub><mi>s</mi><mi>t</mi></msub><mo stretchy="false">)</mo><mo stretchy="false">]</mo><mo>=</mo><msup><mi>γ</mi><mi>T</mi></msup><mi>Φ</mi><mo stretchy="false">(</mo><msub><mi>s</mi><mi>T</mi></msub><mo stretchy="false">)</mo><mo>−</mo><mi>Φ</mi><mo stretchy="false">(</mo><msub><mi>s</mi><mn>0</mn></msub><mo stretchy="false">)</mo></math>
+    </div>
+    <div class="sym-grid" style="--cols:4;gap:4px 24px;margin-top:10px;padding-top:8px">
+      <div class="sym"><math><msubsup><mi>g</mi><mi>t</mi><mtext>for</mtext></msubsup><mo>,</mo><msubsup><mi>g</mi><mi>t</mi><mtext>against</mtext></msubsup></math><span>goal flags ∈ {0, 1}</span></div>
+      <div class="sym"><math><msub><mi>p</mi><mi>i</mi></msub><mo>,</mo><mi>b</mi><mo>,</mo><msub><mi>g</mi><mtext>own</mtext></msub></math><span>player, ball, goal pos</span></div>
+      <div class="sym"><math><mi>L</mi><mo>,</mo><mi>D</mi></math><span>73 m length, 87 m diag</span></div>
+      <div class="sym"><math><msub><mi>c</mi><mi>k</mi></msub><mo>=</mo><mn>1</mn></math><span>potential weights</span></div>
+      <div class="sym"><math><msub><mi>x</mi><mtext>ball</mtext></msub></math><span>ball attack progress</span></div>
+      <div class="sym"><math><mo>±</mo></math><span>our / opp possession</span></div>
+      <div class="sym"><math><mi>n</mi></math><span>env training steps</span></div>
+      <div class="sym"><math><mi>Φ</mi><mo>=</mo><mn>0</mn></math><span>reset at each goal</span></div>
+    </div>
   </div>
-  <aside class="notes" data-sec="10">The reward is the goal reward plus shaping terms written as differences of potentials, which do not change the optimal policy. The shaping weight decays to a quarter.
-    <br><br><i>Details:</i> four potentials: ball proximity, spacing, goalkeeper position, possession × field position. Differences of a potential sum to a constant over an episode (Ng et al., 1999). w(n) decays from 1 to ¼ by 80M steps. A bonus of 0.5 when a new teammate touches the ball.</aside>
+  <div class="cite">Ng, Harada &amp; Russell (1999)</div>
+  <aside class="notes" data-sec="10">The reward is the goal reward plus shaping terms written as differences of potentials, which telescope to a constant and do not change the optimal policy. The shaping weight decays to a quarter.
+    <br><br><i>Details:</i> D = √(L² + W²) is the pitch diagonal (L = 73 m, W = 47 m). Ball proximity uses the closest field player; spacing penalises teammates within 0.1 L (7.3 m); keeper target p* sits 2 m out on the goal–ball line; possession is signed (+ ours, − theirs) and rises upfield. Differences of a potential sum to a constant over an episode (Ng et al., 1999). w(n) decays from 1 to ¼ over 80M steps (reaches ¼ at 60M). A bonus of 0.5 rewards each new field player receiving a pass in a possession.</aside>
 </section>
 
 <section class="slide" id="b-network" data-section="Method" data-title="Network architecture" data-part="B">
   <h2>Averaging with the mirrored policy makes it <em>exactly symmetric</em></h2>
   <div class="body">
-    <svg viewBox="0 0 1200 300" width="1080">
-      <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a8f94"/></marker></defs>
-      <rect x="10" y="80" width="160" height="100" rx="10" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.5"/>
-      <text x="90" y="138" text-anchor="middle" font-size="24">o ∈ ℝ<tspan baseline-shift="super" font-size="15">86</tspan></text>
-      <text x="320" y="40" text-anchor="middle" font-size="19" font-weight="600" fill="#5f6368">actor g</text>
-      <rect x="240" y="60" width="54" height="140" rx="8" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.5"/>
-      <rect x="346" y="60" width="54" height="140" rx="8" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.5"/>
-      <text transform="translate(273,130) rotate(-90)" text-anchor="middle" font-size="16" fill="#5f6368">256</text>
-      <text transform="translate(379,130) rotate(-90)" text-anchor="middle" font-size="16" fill="#5f6368">256</text>
-      <path d="M170,130 H234" stroke="#8a8f94" stroke-width="1.8" marker-end="url(#ah3)"/><path d="M294,130 H340" stroke="#8a8f94" stroke-width="1.8" marker-end="url(#ah3)"/>
-      <rect x="500" y="20" width="560" height="64" rx="10" fill="#fdeee6" stroke="#f47230" stroke-width="1.5"/>
-      <text x="524" y="60" font-size="21"><tspan font-weight="600" fill="#f47230">motor head</tspan>  mean and spread of 5 commands</text>
-      <rect x="500" y="104" width="560" height="64" rx="10" fill="#e9f1fb" stroke="#257de0" stroke-width="1.5"/>
-      <text x="524" y="144" font-size="21"><tspan font-weight="600" fill="#257de0">macro heads</tspan>  7 choices + a direction</text>
-      <path d="M400,120 L494,56" stroke="#8a8f94" stroke-width="1.8" marker-end="url(#ah3)"/><path d="M400,134 L494,136" stroke="#8a8f94" stroke-width="1.8" marker-end="url(#ah3)"/>
-      <rect x="500" y="212" width="560" height="64" rx="10" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.5"/>
-      <text x="524" y="252" font-size="21"><tspan font-weight="600">critic v</tspan>  a separate MLP, 86 → 256 → 256 → 1</text>
-      <path d="M90,180 V244 H494" fill="none" stroke="#8a8f94" stroke-width="1.8" marker-end="url(#ah3)"/>
+    <svg viewBox="0 0 1080 262" width="1040">
+      <defs>
+        <marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6f757c"/></marker>
+        <marker id="ah3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d6b3a"/></marker>
+        <marker id="ah3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#257de0"/></marker>
+      </defs>
+      <!-- Top mini-pitch: original view o (attack on top wing) -->
+      <rect x="10" y="10" width="164" height="86" rx="8" fill="#2a7a3b"/>
+      <g fill="none" stroke="#fff" stroke-width="1.3" opacity=".85"><rect x="14" y="14" width="156" height="78" rx="4"/><line x1="92" y1="14" x2="92" y2="92"/><circle cx="92" cy="53" r="12"/></g>
+      <line x1="14" y1="53" x2="170" y2="53" stroke="#fff" stroke-width="1" stroke-dasharray="3 3" opacity=".55"/>
+      <circle cx="122" cy="31" r="6" fill="#d7263d" stroke="#fff" stroke-width="1.4"/><circle cx="136" cy="27" r="4" fill="#f9e43b"/>
+      <text x="22" y="84" font-size="15" font-weight="600" fill="#fff">o (top wing)</text>
+
+      <!-- M vertical mirror arrow -->
+      <path d="M92,102 V154" stroke="#257de0" stroke-width="2" marker-end="url(#ah3b)"/>
+      <text x="102" y="133" font-size="15" font-weight="600" fill="#257de0">M  flip pitch</text>
+
+      <!-- Bottom mini-pitch: mirrored view Mo (attack on bottom wing) -->
+      <rect x="10" y="162" width="164" height="86" rx="8" fill="#2a7a3b"/>
+      <g fill="none" stroke="#fff" stroke-width="1.3" opacity=".85"><rect x="14" y="166" width="156" height="78" rx="4"/><line x1="92" y1="166" x2="92" y2="244"/><circle cx="92" cy="205" r="12"/></g>
+      <line x1="14" y1="205" x2="170" y2="205" stroke="#fff" stroke-width="1" stroke-dasharray="3 3" opacity=".55"/>
+      <circle cx="122" cy="227" r="6" fill="#d7263d" stroke="#fff" stroke-width="1.4"/><circle cx="136" cy="231" r="4" fill="#f9e43b"/>
+      <text x="22" y="185" font-size="15" font-weight="600" fill="#fff">Mo (flipped)</text>
+
+      <!-- Shared base actor MLP g -->
+      <path d="M174,53 H238" stroke="#6f757c" stroke-width="1.8" marker-end="url(#ah3)"/>
+      <path d="M174,205 H238" stroke="#6f757c" stroke-width="1.8" marker-end="url(#ah3)"/>
+      <rect x="244" y="19" width="196" height="68" rx="10" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.5"/>
+      <text x="342" y="49" text-anchor="middle" font-size="19" font-weight="600">actor g(o)</text>
+      <text x="342" y="72" text-anchor="middle" font-size="14.5" font-weight="500" fill="#34383d">MLP 86 → 256 → 256</text>
+      <rect x="244" y="171" width="196" height="68" rx="10" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.5"/>
+      <text x="342" y="201" text-anchor="middle" font-size="19" font-weight="600">actor g(Mo)</text>
+      <text x="342" y="224" text-anchor="middle" font-size="14.5" font-weight="500" fill="#34383d">same shared weights</text>
+      <line x1="342" y1="87" x2="342" y2="171" stroke="#8a8f94" stroke-width="1.4" stroke-dasharray="4 4"/>
+
+      <!-- Un-flip S on bottom branch, then average ½ -->
+      <path d="M440,205 H498" stroke="#6f757c" stroke-width="1.8" marker-end="url(#ah3)"/>
+      <rect x="504" y="175" width="118" height="60" rx="10" fill="#fdeee6" stroke="#f47230" stroke-width="1.6"/>
+      <text x="563" y="202" text-anchor="middle" font-size="18" font-weight="600" fill="#f47230">S</text>
+      <text x="563" y="223" text-anchor="middle" font-size="14" font-weight="500" fill="#34383d">flip action</text>
+
+      <!-- Merge into ½ average -->
+      <circle cx="688" cy="129" r="28" fill="#e8f1ea" stroke="#1d6b3a" stroke-width="1.8"/>
+      <text x="688" y="137" text-anchor="middle" font-size="24" font-weight="600" fill="#1d6b3a">½</text>
+      <path d="M440,53 H652 Q688,53 688,89 V95" fill="none" stroke="#1d6b3a" stroke-width="1.8" marker-end="url(#ah3g)"/>
+      <path d="M622,205 H652 Q688,205 688,169 V163" fill="none" stroke="#1d6b3a" stroke-width="1.8" marker-end="url(#ah3g)"/>
+
+      <!-- Outputs: equivariant actor + invariant critic -->
+      <path d="M716,129 H746 V68 H768" fill="none" stroke="#1d6b3a" stroke-width="1.8" marker-end="url(#ah3g)"/>
+      <rect x="774" y="18" width="296" height="100" rx="10" fill="#e8f1ea" stroke="#1d6b3a" stroke-width="1.6"/>
+      <text x="794" y="47" font-size="18.5" font-weight="600" fill="#1d6b3a">equivariant actor f(o)</text>
+      <text x="794" y="74" font-size="16" font-weight="600" fill="#1a1a1a">flip pitch → flip action</text>
+      <text x="794" y="99" font-size="14.5" font-weight="500" fill="#34383d">motor (5 cmds) or macro (7 + dir)</text>
+
+      <rect x="774" y="144" width="296" height="100" rx="10" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.5"/>
+      <text x="794" y="173" font-size="18.5" font-weight="600" fill="#1a1a1a">invariant critic V(o)</text>
+      <text x="794" y="200" font-size="16" font-weight="600" fill="#1a1a1a">flip pitch → same value</text>
+      <text x="794" y="225" font-size="14.5" font-weight="500" fill="#34383d">½(v(o) + v(Mo)), separate MLP on o, Mo</text>
     </svg>
-    <div style="font-size:28px;margin-top:40px">
+    <div class="eq-grid" style="margin-top:16px;font-size:21px">
+      <span class="eq-tag">Actor equivariance</span>
       <math display="block"><mi>f</mi><mo stretchy="false">(</mo><mi>o</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo stretchy="false">(</mo><mi>g</mi><mo stretchy="false">(</mo><mi>o</mi><mo stretchy="false">)</mo><mo>+</mo><mi>S</mi><mi>g</mi><mo stretchy="false">(</mo><mi>M</mi><mi>o</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo>
-        <mspace width="1.2em"/><mo>⇒</mo><mspace width="1.2em"/><mi>f</mi><mo stretchy="false">(</mo><mi>M</mi><mi>o</mi><mo stretchy="false">)</mo><mo>=</mo><mi>S</mi><mi>f</mi><mo stretchy="false">(</mo><mi>o</mi><mo stretchy="false">)</mo></math>
+        <mspace width="1em"/><mo>⇒</mo><mspace width="1em"/><mi>f</mi><mo stretchy="false">(</mo><mi>M</mi><mi>o</mi><mo stretchy="false">)</mo><mo>=</mo><mi>S</mi><mi>f</mi><mo stretchy="false">(</mo><mi>o</mi><mo stretchy="false">)</mo></math>
+      <span class="eq-tag">Critic invariance</span>
+      <math display="block"><mi>V</mi><mo stretchy="false">(</mo><mi>o</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo stretchy="false">(</mo><mi>v</mi><mo stretchy="false">(</mo><mi>o</mi><mo stretchy="false">)</mo><mo>+</mo><mi>v</mi><mo stretchy="false">(</mo><mi>M</mi><mi>o</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo>
+        <mspace width="1em"/><mo>⇒</mo><mspace width="1em"/><mi>V</mi><mo stretchy="false">(</mo><mi>M</mi><mi>o</mi><mo stretchy="false">)</mo><mo>=</mo><mi>V</mi><mo stretchy="false">(</mo><mi>o</mi><mo stretchy="false">)</mo></math>
+    </div>
+    <div class="sym-grid" style="--cols:2">
+      <div class="sym"><math><mi>o</mi><mo>∈</mo><msup><mi>ℝ</mi><mn>86</mn></msup></math><span>player observation</span></div>
+      <div class="sym"><math><mi>g</mi><mo>,</mo><mi>v</mi></math><span>base actor &amp; critic MLPs (2×256, tanh)</span></div>
+      <div class="sym"><math><mi>M</mi></math><span>top–bottom observation flip (<math><msup><mi>M</mi><mn>2</mn></msup><mo>=</mo><mi>I</mi></math>)</span></div>
+      <div class="sym"><math><mi>S</mi></math><span>action flip: lateral, turn &amp; kick angle (<math><msup><mi>S</mi><mn>2</mn></msup><mo>=</mo><mi>I</mi></math>)</span></div>
     </div>
   </div>
-  <aside class="notes" data-sec="10">Actor and critic are separate two-layer MLPs. The policy is averaged with its reflected version, which makes it exactly symmetric between the two wings.
-    <br><br><i>Details:</i> M reflects the observation (pitch flipped top to bottom), S reflects the action. Motor head: Gaussian mean μ ∈ ℝ⁵, log σ learned per command, kept ≥ −1.6. Macro heads: 4 logits + 3 pass scores from a pointer MLP on [h, mate's features], softmax over 7 choices, plus a direction mean. The critic is averaged the same way: V(o) = ½(v(o) + v(Mo)). Hidden layers 256, tanh.</aside>
+  <div class="cite">van der Pol et al. (2020)</div>
+  <aside class="notes" data-sec="10">Actor and critic are separate two-layer MLPs. We pass both the observation and its top-to-bottom reflection through the same network and average the outputs. For the actor, we flip the reflected action back first, which guarantees equivariance: flip the pitch and the action flips too. For the critic, we average the two scalars directly, guaranteeing invariance: a mirrored wing attack has the exact same value.
+    <br><br><i>Details:</i> M reflects the observation (pitch flipped top to bottom), S reflects the action; both are involutions (M² = I, S² = I), so f(Mo) = ½(g(Mo) + S g(M²o)) = S f(o) holds for any weights of g. Motor head: Gaussian mean μ ∈ ℝ⁵, log σ ≥ −1.6. Macro heads: 4 logits + 3 pass scores from a pointer MLP, plus direction.</aside>
 </section>
 
 <section class="slide" id="b-ppo" data-section="Method" data-title="Learning algorithm: PPO with parameter sharing" data-part="B">
   <h2>PPO trains one policy on the experience of <em>every player</em></h2>
-  <div class="body"><div class="cols" style="gap:64px">
-    <div class="col" style="font-size:25px">
-      <math display="block"><mi>L</mi><mo>=</mo><mo>−</mo><mi>𝔼</mi><mo stretchy="false">[</mo><mi>min</mi><mo stretchy="false">(</mo><msub><mi>ρ</mi><mi>t</mi></msub><msub><mover accent="true"><mi>A</mi><mo>ˆ</mo></mover><mi>t</mi></msub><mo>,</mo><mi>clip</mi><mo stretchy="false">(</mo><msub><mi>ρ</mi><mi>t</mi></msub><mo>,</mo><mn>0.8</mn><mo>,</mo><mn>1.2</mn><mo stretchy="false">)</mo><msub><mover accent="true"><mi>A</mi><mo>ˆ</mo></mover><mi>t</mi></msub><mo stretchy="false">)</mo><mo stretchy="false">]</mo></math>
-      <math display="block" style="margin-top:14px"><mspace width="1.3em"/><mo>+</mo><mn>0.5</mn><msup><mrow><mo stretchy="false">(</mo><mi>V</mi><mo stretchy="false">(</mo><msub><mi>o</mi><mi>t</mi></msub><mo stretchy="false">)</mo><mo>−</mo><msub><mover accent="true"><mi>R</mi><mo>ˆ</mo></mover><mi>t</mi></msub><mo stretchy="false">)</mo></mrow><mn>2</mn></msup><mo>−</mo><mi>β</mi><mi mathvariant="script">H</mi><mo stretchy="false">(</mo><mi>π</mi><mo stretchy="false">)</mo></math>
+  <div class="body">
+    <div class="eq-row" style="font-size:19.5px">
+      <span class="eq-tag">PPO loss</span>
+      <math display="block"><mi>L</mi><mo stretchy="false">(</mo><mi>θ</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mi>𝔼</mi><mi>t</mi></msub><mrow><mo stretchy="true" maxsize="1.6em">[</mo>
+        <munder><munder><mrow><mo>−</mo><mi>min</mi><mo stretchy="false">(</mo><msub><mi>ρ</mi><mi>t</mi></msub><msub><mover accent="true"><mi>A</mi><mo>ˆ</mo></mover><mi>t</mi></msub><mo>,</mo><mspace width="0.2em"/><mi>clip</mi><mo stretchy="false">(</mo><msub><mi>ρ</mi><mi>t</mi></msub><mo>,</mo><mspace width="0.15em"/><mn>1</mn><mo>−</mo><mi>ε</mi><mo>,</mo><mspace width="0.15em"/><mn>1</mn><mo>+</mo><mi>ε</mi><mo stretchy="false">)</mo><msub><mover accent="true"><mi>A</mi><mo>ˆ</mo></mover><mi>t</mi></msub><mo stretchy="false">)</mo></mrow><mo>⏟</mo></munder><mtext class="lbl">clipped policy loss</mtext></munder>
+        <mo>+</mo>
+        <munder><munder><mrow><mfrac><msub><mi>c</mi><mi>v</mi></msub><mn>2</mn></mfrac><msup><mrow><mo stretchy="false">(</mo><msub><mi>V</mi><mi>θ</mi></msub><mo stretchy="false">(</mo><msub><mi>o</mi><mi>t</mi></msub><mo stretchy="false">)</mo><mo>−</mo><msub><mover accent="true"><mi>R</mi><mo>ˆ</mo></mover><mi>t</mi></msub><mo stretchy="false">)</mo></mrow><mn>2</mn></msup></mrow><mo>⏟</mo></munder><mtext class="lbl">value loss</mtext></munder>
+        <mo>−</mo>
+        <munder><munder><mrow><mi>β</mi><mi mathvariant="script">H</mi><mo stretchy="false">(</mo><msub><mi>π</mi><mi>θ</mi></msub><mo stretchy="false">(</mo><mo>⋅</mo><mo>∣</mo><msub><mi>o</mi><mi>t</mi></msub><mo stretchy="false">)</mo><mo stretchy="false">)</mo></mrow><mo>⏟</mo></munder><mtext class="lbl">entropy bonus</mtext></munder>
+      <mo stretchy="true" maxsize="1.6em">]</mo></mrow></math>
     </div>
-    <div class="col" style="flex:0 0 470px">
-      <svg viewBox="0 0 520 470" width="100%">
-        <defs><marker id="ah4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a8f94"/></marker></defs>
-        <rect x="140" y="10" width="240" height="90" rx="10" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.5"/>
-        <text x="260" y="45" text-anchor="middle" font-size="20" font-weight="600">rollout</text>
-        <text x="260" y="74" text-anchor="middle" font-size="17" fill="#5f6368">4096 matches × 64 steps</text>
-        <rect x="330" y="190" width="185" height="70" rx="10" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.5"/>
-        <text x="422" y="222" text-anchor="middle" font-size="20" font-weight="600">GAE</text><text x="422" y="246" text-anchor="middle" font-size="16" fill="#5f6368">advantages</text>
-        <rect x="140" y="360" width="240" height="90" rx="10" fill="#e8f1ea" stroke="#1d6b3a" stroke-width="1.5"/>
-        <text x="260" y="398" text-anchor="middle" font-size="20" font-weight="600">update θ</text>
-        <text x="260" y="425" text-anchor="middle" font-size="17" fill="#5f6368">4 epochs</text>
-        <rect x="5" y="190" width="185" height="70" rx="10" fill="#e9f1fb" stroke="#257de0" stroke-width="1.5"/>
-        <text x="97" y="222" text-anchor="middle" font-size="20" font-weight="600">league</text><text x="97" y="246" text-anchor="middle" font-size="16" fill="#5f6368">snapshot θ</text>
-        <path d="M380,60 Q440,90 430,184" fill="none" stroke="#8a8f94" stroke-width="1.8" marker-end="url(#ah4)"/>
-        <path d="M430,260 Q440,350 386,395" fill="none" stroke="#8a8f94" stroke-width="1.8" marker-end="url(#ah4)"/>
-        <path d="M140,405 Q80,360 90,266" fill="none" stroke="#8a8f94" stroke-width="1.8" marker-end="url(#ah4)"/>
-        <path d="M90,190 Q80,80 134,60" fill="none" stroke="#8a8f94" stroke-width="1.8" marker-end="url(#ah4)"/>
-      </svg>
+    <div class="eq-row" style="margin-top:16px;gap:26px;font-size:17.5px">
+      <span class="eq-item"><span class="eq-tag">Ratio</span><math><msub><mi>ρ</mi><mi>t</mi></msub><mo stretchy="false">(</mo><mi>θ</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><msub><mi>π</mi><mi>θ</mi></msub><mo stretchy="false">(</mo><msub><mi>a</mi><mi>t</mi></msub><mo>∣</mo><msub><mi>o</mi><mi>t</mi></msub><mo stretchy="false">)</mo></mrow><mrow><msub><mi>π</mi><msub><mi>θ</mi><mtext>old</mtext></msub></msub><mo stretchy="false">(</mo><msub><mi>a</mi><mi>t</mi></msub><mo>∣</mo><msub><mi>o</mi><mi>t</mi></msub><mo stretchy="false">)</mo></mrow></mfrac></math></span>
+      <span class="eq-item"><span class="eq-tag">GAE</span><math><msub><mover accent="true"><mi>A</mi><mo>ˆ</mo></mover><mi>t</mi></msub><mo>=</mo><munderover><mo>∑</mo><mrow><mi>l</mi><mo>=</mo><mn>0</mn></mrow><mrow><mi>T</mi><mo>−</mo><mi>t</mi><mo>−</mo><mn>1</mn></mrow></munderover><msup><mrow><mo stretchy="false">(</mo><mi>γ</mi><mi>λ</mi><mo stretchy="false">)</mo></mrow><mi>l</mi></msup><msub><mi>δ</mi><mrow><mi>t</mi><mo>+</mo><mi>l</mi></mrow></msub></math></span>
+      <span class="eq-item"><span class="eq-tag">TD error</span><math><msub><mi>δ</mi><mi>t</mi></msub><mo>=</mo><msub><mi>r</mi><mi>t</mi></msub><mo>+</mo><mi>γ</mi><mi>V</mi><mo stretchy="false">(</mo><msub><mi>o</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo stretchy="false">)</mo><mo>−</mo><mi>V</mi><mo stretchy="false">(</mo><msub><mi>o</mi><mi>t</mi></msub><mo stretchy="false">)</mo></math></span>
     </div>
-  </div></div>
+    <div class="sym-grid" style="--cols:3">
+      <div class="sym"><math><msub><mover accent="true"><mi>R</mi><mo>ˆ</mo></mover><mi>t</mi></msub><mo>=</mo><msub><mover accent="true"><mi>A</mi><mo>ˆ</mo></mover><mi>t</mi></msub><mo>+</mo><mi>V</mi><mo stretchy="false">(</mo><msub><mi>o</mi><mi>t</mi></msub><mo stretchy="false">)</mo></math><span>return target</span></div>
+      <div class="sym"><math><mi>ε</mi><mo>=</mo><mn>0.2</mn></math><span>PPO clip range</span></div>
+      <div class="sym"><math><msub><mi>c</mi><mi>v</mi></msub><mo>=</mo><mn>0.5</mn></math><span>value loss weight</span></div>
+      <div class="sym"><math><mi>β</mi><mo>=</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>3</mn></mrow></msup></math><span>choice entropy (macro)</span></div>
+      <div class="sym"><math><mi>γ</mi><mo>=</mo><mn>0.995</mn></math><span>discount factor</span></div>
+      <div class="sym"><math><mi>λ</mi><mo>=</mo><mn>0.95</mn></math><span>GAE decay</span></div>
+    </div>
+    <svg viewBox="0 0 1040 165" width="960" style="margin-top:20px">
+      <defs><marker id="ah4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6f757c"/></marker></defs>
+      <rect x="10" y="12" width="230" height="78" rx="10" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.5"/>
+      <text x="125" y="45" text-anchor="middle" font-size="20" font-weight="600">rollout</text>
+      <text x="125" y="72" text-anchor="middle" font-size="16" font-weight="500" fill="#34383d">4096 matches × 64 steps</text>
+      <rect x="284" y="12" width="200" height="78" rx="10" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.5"/>
+      <text x="384" y="45" text-anchor="middle" font-size="20" font-weight="600">GAE</text>
+      <text x="384" y="72" text-anchor="middle" font-size="16" font-weight="500" fill="#34383d">advantages (λ = 0.95)</text>
+      <rect x="528" y="12" width="230" height="78" rx="10" fill="#e8f1ea" stroke="#1d6b3a" stroke-width="1.5"/>
+      <text x="643" y="45" text-anchor="middle" font-size="20" font-weight="600">update θ</text>
+      <text x="643" y="72" text-anchor="middle" font-size="16" font-weight="500" fill="#34383d">4 epochs · clip ε = 0.2</text>
+      <rect x="802" y="12" width="228" height="78" rx="10" fill="#e9f1fb" stroke="#257de0" stroke-width="1.5"/>
+      <text x="916" y="45" text-anchor="middle" font-size="20" font-weight="600">league</text>
+      <text x="916" y="72" text-anchor="middle" font-size="16" font-weight="500" fill="#34383d">snapshot θ every ~10M</text>
+      <path d="M240,51 H278" stroke="#6f757c" stroke-width="1.8" marker-end="url(#ah4)"/>
+      <path d="M484,51 H522" stroke="#6f757c" stroke-width="1.8" marker-end="url(#ah4)"/>
+      <path d="M758,51 H796" stroke="#6f757c" stroke-width="1.8" marker-end="url(#ah4)"/>
+      <path d="M916,90 V132 Q916,144 904,144 H137 Q125,144 125,132 V96" fill="none" stroke="#6f757c" stroke-width="1.8" marker-end="url(#ah4)"/>
+      <rect x="415" y="129" width="210" height="28" rx="6" fill="#ffffff"/>
+      <text x="520" y="148" text-anchor="middle" font-size="15" font-weight="500" fill="#34383d">next rollout with updated θ</text>
+    </svg>
+  </div>
+  <div class="cite">Schulman et al. (2017); Schulman et al. (2016); Yu et al. (2022)</div>
   <aside class="notes" data-sec="15">Standard PPO with GAE and the clipped objective. Every player-step is a training sample for the shared policy; one update uses 262,000 game steps.
-    <br><br><i>Details:</i> ρ = π_θ / π_old; GAE with γ = 0.995, λ = 0.95; entropy bonus β = 10⁻³ on the discrete choice (macro-actions only); minibatch 65,536; Adam 3·10⁻⁴; gradient clip 0.5; a snapshot of θ joins the league every ~10M steps.</aside>
+    <br><br><i>Details:</i> ρ_t = π_θ / π_old; ε = 0.2; c_v = 0.5; GAE with γ = 0.995, λ = 0.95; advantages are normalised per minibatch; entropy bonus β = 10⁻³ on the discrete choice (macro-actions only); minibatch 65,536; Adam 3·10⁻⁴; gradient clip 0.5; a snapshot of θ joins the league every ~10M steps.</aside>
 </section>
 
 <section class="slide" id="b-league" data-section="Method" data-title="Opponent sampling: league self-play" data-part="B">
   <h2>Opponents: <em>half self-play</em>, a fifth scripted teams, the rest past versions</h2>
   <div class="body">
-    <svg viewBox="0 0 1200 420" width="1100">
-      <defs><marker id="ah5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a8f94"/></marker></defs>
-      <rect x="480" y="155" width="240" height="100" rx="12" fill="#e8f1ea" stroke="#1d6b3a" stroke-width="2"/>
-      <text x="600" y="214" text-anchor="middle" font-size="27" font-weight="600">learner π<tspan baseline-shift="sub" font-size="18">θ</tspan></text>
-      <rect x="40" y="40" width="300" height="76" rx="12" fill="#fbe9ec" stroke="#d7263d" stroke-width="1.5"/>
-      <text x="190" y="86" text-anchor="middle" font-size="21">itself</text>
-      <rect x="40" y="300" width="300" height="76" rx="12" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.5"/>
-      <text x="190" y="346" text-anchor="middle" font-size="21">4 scripted teams</text>
-      <rect x="850" y="167" width="320" height="76" rx="12" fill="#e9f1fb" stroke="#257de0" stroke-width="1.5"/>
-      <text x="1010" y="213" text-anchor="middle" font-size="21">16 past versions</text>
-      <path d="M340,90 L474,180" stroke="#d7263d" stroke-width="3" marker-end="url(#ah5)"/><text x="420" y="112" font-size="34" font-weight="600" fill="#d7263d">50%</text>
-      <path d="M340,330 L474,234" stroke="#5f6368" stroke-width="3" marker-end="url(#ah5)"/><text x="420" y="330" font-size="34" font-weight="600" fill="#5f6368">20%</text>
-      <path d="M850,205 L726,205" stroke="#257de0" stroke-width="3" marker-end="url(#ah5)"/><text x="752" y="186" font-size="34" font-weight="600" fill="#257de0">30%</text>
+    <svg viewBox="0 0 1160 390" width="880">
+      <defs>
+        <marker id="ah-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d7263d"/></marker>
+        <marker id="ah-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#34383d"/></marker>
+        <marker id="ah-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#257de0"/></marker>
+      </defs>
+      <rect x="460" y="145" width="240" height="100" rx="12" fill="#e8f1ea" stroke="#1d6b3a" stroke-width="2"/>
+      <text x="580" y="204" text-anchor="middle" font-size="27" font-weight="600">learner π<tspan baseline-shift="sub" font-size="18">θ</tspan></text>
+      <rect x="20" y="42" width="300" height="76" rx="12" fill="#fbe9ec" stroke="#d7263d" stroke-width="1.5"/>
+      <text x="170" y="88" text-anchor="middle" font-size="21" font-weight="500">itself</text>
+      <rect x="20" y="272" width="300" height="76" rx="12" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.5"/>
+      <text x="170" y="318" text-anchor="middle" font-size="21" font-weight="500">4 scripted teams</text>
+      <rect x="840" y="157" width="300" height="76" rx="12" fill="#e9f1fb" stroke="#257de0" stroke-width="1.5"/>
+      <text x="990" y="203" text-anchor="middle" font-size="21" font-weight="500">16 past versions</text>
+      <path d="M320,86 L454,172" stroke="#d7263d" stroke-width="3" marker-end="url(#ah-r)"/><text x="398" y="110" font-size="34" font-weight="600" fill="#d7263d">50%</text>
+      <path d="M320,304 L454,218" stroke="#34383d" stroke-width="3" marker-end="url(#ah-g)"/><text x="398" y="308" font-size="34" font-weight="600" fill="#34383d">20%</text>
+      <path d="M840,195 L706,195" stroke="#257de0" stroke-width="3" marker-end="url(#ah-b)"/><text x="773" y="176" text-anchor="middle" font-size="34" font-weight="600" fill="#257de0">30%</text>
     </svg>
+    <div class="eq-row" style="margin-top:18px;gap:32px;font-size:20px">
+      <span class="eq-item"><span class="eq-tag">Prioritized sampling</span><math><mi>P</mi><mo stretchy="false">(</mo><mtext>opp</mtext><mo>=</mo><mi>j</mi><mo stretchy="false">)</mo><mo>∝</mo><msup><mrow><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><msub><mover accent="true"><mi>s</mi><mo>¯</mo></mover><mi>j</mi></msub><mo stretchy="false">)</mo></mrow><mn>2</mn></msup><mo>+</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>3</mn></mrow></msup></math></span>
+      <span class="eq-item"><span class="eq-tag">Score EMA</span><math><msub><mover accent="true"><mi>s</mi><mo>¯</mo></mover><mi>j</mi></msub><mo>←</mo><mn>0.7</mn><mspace width="0.15em"/><msub><mover accent="true"><mi>s</mi><mo>¯</mo></mover><mi>j</mi></msub><mo>+</mo><mn>0.3</mn><mspace width="0.15em"/><msub><mi>s</mi><mi>j</mi></msub></math></span>
+    </div>
+    <div class="sym-grid" style="--cols:3">
+      <div class="sym"><math><mi>j</mi></math><span>scripted or past opponent</span></div>
+      <div class="sym"><math><msub><mi>s</mi><mi>j</mi></msub><mo>∈</mo><mo stretchy="false">[</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo stretchy="false">]</mo></math><span>latest game score vs <i>j</i></span></div>
+      <div class="sym"><math><msub><mover accent="true"><mi>s</mi><mo>¯</mo></mover><mi>j</mi></msub></math><span>EMA win-rate score</span></div>
+    </div>
   </div>
+  <div class="cite">Heinrich, Lanctot &amp; Silver (2015); Vinyals et al. (2019)</div>
   <aside class="notes" data-sec="10">Half of the games are against the current policy, a fifth against scripted teams, and the rest against past versions, with stronger ones sampled more often.
-    <br><br><i>Details:</i> 4096 matches in 32 groups; each group draws a new opponent when its game ends. The 16 past versions are the 8 most recent and 8 older ones spread over the whole run, drawn with weight ∝ (1 − p)², where p is the learner's recent score against them.</aside>
+    <br><br><i>Details:</i> 4096 matches in 32 groups; each group draws a new opponent when its game ends. The 16 past versions are the 8 most recent and 8 older ones spread over the whole run by reservoir sampling, drawn with weight ∝ (1 − s̄_j)² + 10⁻³, where s̄_j is the learner's EMA score against opponent j.</aside>
 </section>
 
 <section class="slide" id="b-eval" data-section="Method" data-title="Evaluation protocol" data-part="B">
   <h2>Teams are ranked in a <em>round-robin league</em> of ten-minute games</h2>
   <div class="body">
-    <svg viewBox="0 0 460 420" width="480">
-      <g stroke="#e0e0db" stroke-width="1.5">
-        <line x1="230" y1="40" x2="400" y2="140"/><line x1="230" y1="40" x2="400" y2="290"/><line x1="230" y1="40" x2="230" y2="380"/><line x1="230" y1="40" x2="60" y2="290"/><line x1="230" y1="40" x2="60" y2="140"/>
-        <line x1="400" y1="140" x2="400" y2="290"/><line x1="400" y1="140" x2="230" y2="380"/><line x1="400" y1="140" x2="60" y2="290"/><line x1="400" y1="140" x2="60" y2="140"/>
-        <line x1="400" y1="290" x2="230" y2="380"/><line x1="400" y1="290" x2="60" y2="290"/><line x1="400" y1="290" x2="60" y2="140"/>
-        <line x1="230" y1="380" x2="60" y2="290"/><line x1="230" y1="380" x2="60" y2="140"/><line x1="60" y1="290" x2="60" y2="140"/></g>
-      <g font-size="18" text-anchor="middle">
-        <rect x="165" y="20" width="130" height="40" rx="8" fill="#fdeee6" stroke="#f47230"/><text x="230" y="46">Motor</text>
-        <rect x="335" y="120" width="130" height="40" rx="8" fill="#f3f3f0" stroke="#8a8f94"/><text x="400" y="146">Possession</text>
-        <rect x="335" y="270" width="130" height="40" rx="8" fill="#e9f1fb" stroke="#257de0"/><text x="400" y="296">Macro</text>
-        <rect x="165" y="360" width="130" height="40" rx="8" fill="#f3f3f0" stroke="#8a8f94"/><text x="230" y="386">Direct</text>
-        <rect x="-5" y="270" width="130" height="40" rx="8" fill="#f3f3f0" stroke="#8a8f94"/><text x="60" y="296">Press</text>
-        <rect x="-5" y="120" width="130" height="40" rx="8" fill="#f3f3f0" stroke="#8a8f94"/><text x="60" y="146">Counter</text></g>
+    <svg viewBox="0 0 490 420" width="390">
+      <g stroke="#d4d4ce" stroke-width="1.5">
+        <line x1="245" y1="40" x2="415" y2="140"/><line x1="245" y1="40" x2="415" y2="290"/><line x1="245" y1="40" x2="245" y2="380"/><line x1="245" y1="40" x2="75" y2="290"/><line x1="245" y1="40" x2="75" y2="140"/>
+        <line x1="415" y1="140" x2="415" y2="290"/><line x1="415" y1="140" x2="245" y2="380"/><line x1="415" y1="140" x2="75" y2="290"/><line x1="415" y1="140" x2="75" y2="140"/>
+        <line x1="415" y1="290" x2="245" y2="380"/><line x1="415" y1="290" x2="75" y2="290"/><line x1="415" y1="290" x2="75" y2="140"/>
+        <line x1="245" y1="380" x2="75" y2="290"/><line x1="245" y1="380" x2="75" y2="140"/><line x1="75" y1="290" x2="75" y2="140"/></g>
+      <g font-size="18" font-weight="500" text-anchor="middle">
+        <rect x="180" y="20" width="130" height="40" rx="8" fill="#fdeee6" stroke="#f47230"/><text x="245" y="46">Motor</text>
+        <rect x="350" y="120" width="130" height="40" rx="8" fill="#f3f3f0" stroke="#8a8f94"/><text x="415" y="146">Possession*</text>
+        <rect x="350" y="270" width="130" height="40" rx="8" fill="#e9f1fb" stroke="#257de0"/><text x="415" y="296">Macro</text>
+        <rect x="180" y="360" width="130" height="40" rx="8" fill="#f3f3f0" stroke="#8a8f94"/><text x="245" y="386">Direct*</text>
+        <rect x="10" y="270" width="130" height="40" rx="8" fill="#f3f3f0" stroke="#8a8f94"/><text x="75" y="296">Press*</text>
+        <rect x="10" y="120" width="130" height="40" rx="8" fill="#f3f3f0" stroke="#8a8f94"/><text x="75" y="146">Counter*</text></g>
     </svg>
-    <p class="line"><b>256</b> games per pair &nbsp;·&nbsp; win <b>3</b>, draw <b>1</b>, loss <b>0</b></p>
+    <div class="eq-row" style="margin-top:12px;font-size:21px">
+      <span class="eq-tag">Matchup score</span>
+      <math display="block"><mtext>score</mtext><mo stretchy="false">(</mo><mi>A</mi><mo>,</mo><mi>B</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mi>W</mi><mo>+</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>D</mi></mrow><mi>N</mi></mfrac></math>
+    </div>
+    <div class="sym-grid" style="--cols:3">
+      <div class="sym"><math><mi>W</mi><mo>,</mo><mi>D</mi></math><span>wins &amp; draws</span></div>
+      <div class="sym"><math><mi>N</mi><mo>=</mo><mn>256</mn></math><span>10-min games per pair</span></div>
+      <div class="sym"><b>points</b><span>win 3 · draw 1 · loss 0 (* scripted)</span></div>
+    </div>
   </div>
-  <aside class="notes" data-sec="0">Optional. Teams are ranked in a round-robin league of ten-minute games, alternating sides; score = wins + ½ draws. Results depend on the opponent's style, so teams are ranked against a whole league rather than a single opponent. Short games say little: 85% of 1-minute games end in a draw.</aside>
+  <div class="cite">Balduzzi et al. (2018); Czarnecki et al. (2020)</div>
+  <aside class="notes" data-sec="0">Optional. Teams are ranked in a round-robin league of ten-minute games, alternating sides; score = (W + ½ D) / N. Results depend on the opponent's style, so teams are ranked against a whole league rather than a single opponent. Short games say little: 85% of 1-minute games end in a draw.</aside>
 </section>
 
 <section class="slide cover divider" id="b-challenges" data-section="Challenges" data-title="Challenges" data-part="B">
@@ -485,6 +708,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
     </div>
     <p class="line" style="margin-top:20px">league score after 100M steps; grey band: range of two seeds of the full recipe</p>
   </div>
+  <div class="cite">Henderson et al. (2018); Agarwal et al. (2021)</div>
   <aside class="notes" data-sec="15">Each run changes one component of the full recipe, and all runs play each other in one league. Three components are needed: symmetry, shaping and scripted opponents. The drills hurt. The geometry features and the action space make no difference to strength at 100M steps. The next slides go through them one at a time.
     <br><br><i>Details:</i> each variant trained from scratch for 100M steps and evaluated in one league with the scripted teams. Full recipe 0.52, second seed 0.48 (grey band): only differences well outside it are meaningful.</aside>
 </section>
@@ -501,14 +725,15 @@ table.defs td:first-child { width: 70px; text-align: center; }
 
 <section class="slide" id="b-abl-mirror-look" data-section="Challenges" data-title="Mirror test: a situation and its reflection" data-part="B">
   <h2>The symmetric policy <em>mirrors its movements</em>; the other does not</h2>
-  <div class="body"><div class="cols" style="justify-content:center;gap:56px;width:auto">
+  <div class="body"><div class="cols" style="justify-content:center;gap:52px;width:auto">
     <img class="fig" src="figs/mirror_test.svg" alt="mirror test" style="width:700px">
     <div class="kpi col-v">
-      <b class="count g">3.5 cm</b><span>mean deviation, with symmetry</span>
-      <b class="count r">3.1 m</b><span>without</span>
+      <b class="count g">0.0 cm</b><span>mean deviation, with symmetry</span>
+      <b class="count r">2.4 m</b><span>without symmetry</span>
     </div>
   </div></div>
-  <aside class="notes" data-sec="0">Optional. The same situation and its reflection. The symmetric policy responds with the reflected movements; the other policy does not: its goalkeeper moves the wrong way. Yellow arrows: movement of each red player over the next 1.5 s; white dashed: the original movements, reflected. Same random seed and no kick noise in both situations; the remaining deviation comes from the environment, not the network.</aside>
+  <div class="cite">van der Pol et al. (2020)</div>
+  <aside class="notes" data-sec="0">Optional. An open-field game moment (top wing) and its top-to-bottom reflection (bottom wing). Yellow arrows show each red player's actual move over the next 1.5 s; white dashed arrows show the expected mirrored move. With mirror symmetry the moves match to 0.0 cm; without it, players veer in different directions (2.4 m mean deviation). Same random seed and no kick noise.</aside>
 </section>
 
 <section class="slide" id="b-abl-shaping" data-section="Challenges" data-title="Challenge 2: sparse reward" data-part="B">
@@ -526,6 +751,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
   <div class="body">
     <img class="fig" src="figs/reward_trace.svg" alt="reward trace" style="width:1100px">
   </div>
+  <div class="cite">Ng, Harada &amp; Russell (1999)</div>
   <aside class="notes" data-sec="0">Optional. The shaping terms give feedback throughout the game. Because they are differences of a potential, they sum to a constant over an episode, and the optimal policy is the same as with the goal reward alone.</aside>
 </section>
 
@@ -555,8 +781,18 @@ table.defs td:first-child { width: 70px; text-align: center; }
     <div class="vid" style="width:1000px"><video src="../media/ablations/duel_style.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div>
     <div class="kpi"><b class="count bl">1.5</b><i>→</i><b class="count o">3.2</b><span>goals per game, both teams<br>macro-actions → motor control</span></div>
   </div>
-  <aside class="notes" data-sec="10">Left: motor control. Right: macro-actions. Both score here; the strength is similar at 100M steps, but the games are very different. This is why we trained both to 500M steps.
+  <aside class="notes" data-sec="10">Left: motor control. Right: macro-actions. Both score here; the strength is similar at 100M steps, but the games are very different. This is why we scaled both to 500M steps, which exposed one final training challenge.
     <br><br><i>Details:</i> league score: macro-actions 0.52, motor control 0.53, without geometry features 0.49 (no significant change). Motor control: 1.74 goals for and 1.46 against per game; macro-actions 0.76 and 0.69.</aside>
+</section>
+
+<section class="slide" id="b-long" data-section="Challenges" data-title="Challenge 6: performance decline in long training" data-part="B">
+  <h2>Longer training made the first policy worse; <em>three fixes</em> stopped the decline</h2>
+  <div class="body">
+    <img class="fig" src="figs/fig_long_training.svg" alt="long training" style="width:900px">
+    <div class="tags"><span>games of 1–5 min</span><span>entropy bonus</span><span>keep old versions</span></div>
+  </div>
+  <div class="cite">Pardo et al. (2018); Mnih et al. (2016)</div>
+  <aside class="notes" data-sec="20">When we first scaled the macro-action recipe to 500M steps, it became weaker with more training: the score fell from 0.62 to 0.51 between 94M and 497M steps. We identified three causes, each a mismatch between training and evaluation, and fixed them. It trained on 1-minute games but was evaluated on 5-minute games: train on games of 1–5 min. The action choice collapsed (get ball dominated): an entropy bonus on the choice. The final policy lost to its earlier self: keep past versions from the whole run. With the fixes the score stays at 0.59 up to 500M steps, and we are ready for the 500M results.</aside>
 </section>
 
 <section class="slide cover divider" id="b-results" data-section="Results" data-title="Results" data-part="B">
@@ -576,9 +812,9 @@ table.defs td:first-child { width: 70px; text-align: center; }
   <h2>The team first learns to <em>defend</em>, then to <em>attack</em></h2>
   <div class="body"><div class="seq">
     <div class="stack">
-      <div class="step" data-label="10M steps"><div class="vid" style="width:660px"><video src="../media/progression/motor_10m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
-      <div class="step" data-label="250M steps"><div class="vid" style="width:660px"><video src="../media/progression/motor_250m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
-      <div class="step" data-label="500M steps"><div class="vid" style="width:660px"><video src="../media/progression/motor_500m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="10M steps" data-note="0 scored · 6.6 conceded per game"><div class="vid" style="width:610px"><video src="../media/progression/motor_10m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="250M steps" data-note="0 scored · 0.4 conceded · 2% possession"><div class="vid" style="width:610px"><video src="../media/progression/motor_250m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="500M steps" data-note="3.9 scored · 0.75 conceded · 35% possession"><div class="vid" style="width:610px"><video src="../media/progression/motor_500m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
     </div>
   </div></div>
   <aside class="notes" data-sec="10">The same run at three checkpoints against the possession team, 8 games each. At 10M steps the players stay near their own goal: 0 scored, 6.6 conceded per game. At 250M it has learned to defend but does not attack: 0 scored, 0.4 conceded, 2% possession. At 500M it carries the ball into the goal: 3.9 scored, 0.75 conceded, 35% possession.</aside>
@@ -602,7 +838,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
 <section class="slide" id="b-styles" data-section="Results" data-title="Playing styles: positions and ball circulation" data-part="B">
   <h2><em class="o">Motor control</em> moves as a group; <em class="bl">macro-actions</em> spread out and pass</h2>
   <div class="body"><div class="cols" style="justify-content:center;gap:56px;width:auto">
-    <div style="width:700px">
+    <div style="width:680px">
       <img class="fig" src="figs/heat_style.svg" alt="where the field players stand">
       <img class="fig" src="figs/net_style.svg" alt="who hands the ball to whom" style="margin-top:10px">
     </div>
@@ -617,40 +853,72 @@ table.defs td:first-child { width: 70px; text-align: center; }
 
 <section class="slide" id="b-final" data-section="Results" data-title="Final league results" data-part="B">
   <h2>The motor-control team loses <em>3 of 1280</em> league games</h2>
-  <div class="body"><div class="cols" style="justify-content:center;gap:72px;width:auto">
-    <img class="fig" src="figs/fig_head_to_head.svg" alt="head to head" style="width:500px">
-    <div class="kpi col-v">
-      <b class="count o">0.98</b><span>score against the<br>macro-action team</span>
-      <b class="count">6.3</b><span>goals per 10-min game against it,<br>1.5 conceded</span>
+  <div class="body"><div class="cols" style="gap:34px;align-items:center">
+    <div class="col" style="flex:1">
+      <div class="ltab">
+        <div class="lrow lhead"><span>Team</span><span>Points (max 3840)</span><span>W / D / L</span><span>GF (top) / GA / game</span></div>
+        <div class="lrow ldata win">
+          <div class="lteam"><i>1</i>Motor, 500M</div>
+          <div class="lpts"><div class="track"><b class="o" style="width:99.24%"></b></div><em class="count o">3811</em></div>
+          <div class="lwdl" title="1267 W · 10 D · 3 L"><span class="w" style="width:98.98%"></span><span class="d" style="width:0.78%"></span><span class="l" style="width:0.23%"></span></div>
+          <div class="lgfga"><div class="bars"><div class="bar"><b class="gf o" style="width:91.2%"></b></div><div class="bar"><b class="ga" style="width:11.5%"></b></div></div><em><b>9.1</b> / 1.2</em></div>
+        </div>
+        <div class="lrow ldata">
+          <div class="lteam"><i>2</i>Possession*</div>
+          <div class="lpts"><div class="track"><b style="width:55.36%"></b></div><em class="count">2126</em></div>
+          <div class="lwdl" title="628 W · 242 D · 410 L"><span class="w" style="width:49.06%"></span><span class="d" style="width:18.91%"></span><span class="l" style="width:32.03%"></span></div>
+          <div class="lgfga"><div class="bars"><div class="bar"><b class="gf" style="width:15.6%"></b></div><div class="bar"><b class="ga" style="width:21.4%"></b></div></div><em>1.6 / 2.1</em></div>
+        </div>
+        <div class="lrow ldata mac">
+          <div class="lteam"><i>3</i>Macro, 500M</div>
+          <div class="lpts"><div class="track"><b class="bl" style="width:40.55%"></b></div><em class="count bl">1557</em></div>
+          <div class="lwdl" title="431 W · 264 D · 585 L"><span class="w" style="width:33.67%"></span><span class="d" style="width:20.63%"></span><span class="l" style="width:45.70%"></span></div>
+          <div class="lgfga"><div class="bars"><div class="bar"><b class="gf bl" style="width:13.4%"></b></div><div class="bar"><b class="ga" style="width:21.3%"></b></div></div><em>1.3 / 2.1</em></div>
+        </div>
+        <div class="lrow ldata">
+          <div class="lteam"><i>4</i>Direct*</div>
+          <div class="lpts"><div class="track"><b style="width:30.96%"></b></div><em class="count">1189</em></div>
+          <div class="lwdl" title="304 W · 277 D · 699 L"><span class="w" style="width:23.75%"></span><span class="d" style="width:21.64%"></span><span class="l" style="width:54.61%"></span></div>
+          <div class="lgfga"><div class="bars"><div class="bar"><b class="gf" style="width:8.9%"></b></div><div class="bar"><b class="ga" style="width:31.5%"></b></div></div><em>0.9 / 3.2</em></div>
+        </div>
+        <div class="lrow ldata">
+          <div class="lteam"><i>5</i>Press*</div>
+          <div class="lpts"><div class="track"><b style="width:29.01%"></b></div><em class="count">1114</em></div>
+          <div class="lwdl" title="259 W · 337 D · 684 L"><span class="w" style="width:20.23%"></span><span class="d" style="width:26.33%"></span><span class="l" style="width:53.44%"></span></div>
+          <div class="lgfga"><div class="bars"><div class="bar"><b class="gf" style="width:7.5%"></b></div><div class="bar"><b class="ga" style="width:28.5%"></b></div></div><em>0.8 / 2.9</em></div>
+        </div>
+        <div class="lrow ldata">
+          <div class="lteam"><i>6</i>Counter*</div>
+          <div class="lpts"><div class="track"><b style="width:26.43%"></b></div><em class="count">1015</em></div>
+          <div class="lwdl" title="243 W · 286 D · 751 L"><span class="w" style="width:18.98%"></span><span class="d" style="width:22.34%"></span><span class="l" style="width:58.67%"></span></div>
+          <div class="lgfga"><div class="bars"><div class="bar"><b class="gf" style="width:7.8%"></b></div><div class="bar"><b class="ga" style="width:30.2%"></b></div></div><em>0.8 / 3.0</em></div>
+        </div>
+        <div class="lfoot">
+          <span><b class="o">0.98</b> vs Macro (<b>6.3–1.5</b> / game)</span>
+          <span><i class="dot" style="background:var(--accent)"></i>W <i class="dot" style="background:#cfd2cc;margin-left:6px"></i>D <i class="dot" style="background:var(--red);margin-left:6px"></i>L &nbsp;·&nbsp; * scripted</span>
+        </div>
+      </div>
     </div>
+    <img class="fig" src="figs/fig_head_to_head.svg" alt="head to head" style="width:435px;flex-shrink:0">
   </div></div>
-  <aside class="notes" data-sec="15">256 ten-minute games per pair. The motor-control team loses 3 of 1280 games and scores 0.98 against the macro-action team.
-    <br><br><i>Matrix:</i> score of row against column; scripted teams marked *. Full table on the backup slide.</aside>
+  <aside class="notes" data-sec="15">256 ten-minute games per pair, 1280 games per team. On the left, league standings as bars: motor control takes 3811 of 3840 possible points, losing only 3 games and scoring 9.1 goals per game while conceding 1.2. On the right, the head-to-head matrix: it scores 0.98 against macro-actions (6.3–1.5 per game), 0.99 against possession, and 1.00 against the other three scripted teams.
+    <br><br><i>Details:</i> full raw counts (11,671 GF, +10,197 GD) are on the backup slide.</aside>
 </section>
 
 <section class="slide" id="b-watch" data-section="Results" data-title="Final motor-control team against all opponents" data-part="B">
   <h2>The final team <em>beats every opponent</em> in the league</h2>
   <div class="body">
     <div class="seq"><div class="stack">
-      <div class="step" data-label="macro-actions"><div class="vid" style="width:700px"><video src="../media/slides/motor_500m_vs_macro_500m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
-      <div class="step" data-label="possession"><div class="vid" style="width:700px"><video src="../media/slides/motor_500m_vs_possession.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
-      <div class="step" data-label="direct"><div class="vid" style="width:700px"><video src="../media/slides/motor_500m_vs_direct.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
-      <div class="step" data-label="counter"><div class="vid" style="width:700px"><video src="../media/slides/motor_500m_vs_counter.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
-      <div class="step" data-label="press"><div class="vid" style="width:700px"><video src="../media/slides/motor_500m_vs_press.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
-      <div class="step" data-label="itself"><div class="vid" style="width:700px"><video src="../media/slides/motor_500m_vs_itself.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="macro-actions"><div class="vid" style="width:660px"><video src="../media/slides/motor_500m_vs_macro_500m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="possession"><div class="vid" style="width:660px"><video src="../media/slides/motor_500m_vs_possession.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="direct"><div class="vid" style="width:660px"><video src="../media/slides/motor_500m_vs_direct.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="counter"><div class="vid" style="width:660px"><video src="../media/slides/motor_500m_vs_counter.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="press"><div class="vid" style="width:660px"><video src="../media/slides/motor_500m_vs_press.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="itself"><div class="vid" style="width:660px"><video src="../media/slides/motor_500m_vs_itself.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
     </div></div>
   </div>
-  <aside class="notes" data-sec="10">The final motor-control team against the 500M macro-action team, the four scripted teams, and itself.
+  <aside class="notes" data-sec="10">Watch the final motor-control team against the 500M macro-action team, the four scripted teams, and itself. That brings us to our main takeaways.
     <br><br><i>Per game:</i> macro-actions 3.0–0.25; possession 4.3–0.5; direct 5.0–0; counter 6.0–0; press 5.0–0.5. Each clip: the first three goals of four recorded 5-min games, the last 8 s before each goal.</aside>
-</section>
-
-<section class="slide" id="b-long" data-section="Results" data-title="Challenge 6: performance decline in long training" data-part="B">
-  <h2>Longer training made the first policy worse; <em>three fixes</em> stopped the decline</h2>
-  <div class="body">
-    <img class="fig" src="figs/fig_long_training.svg" alt="long training" style="width:900px">
-    <div class="tags"><span>games of 1–5 min</span><span>entropy bonus</span><span>keep old versions</span></div>
-  </div>
-  <aside class="notes" data-sec="20">Our first macro-action run became weaker with more training: the score fell from 0.62 to 0.51 between 94M and 497M steps. We identified three causes, each a mismatch between training and evaluation, and fixed them. It trained on 1-minute games but was evaluated on 5-minute games: train on games of 1–5 min. The action choice collapsed (get ball dominated): an entropy bonus on the choice. The final policy lost to its earlier self: keep past versions from the whole run. With the fixes the score stays at 0.59 up to 500M steps.</aside>
 </section>
 
 <section class="slide" id="b-takeaways" data-section="Conclusions" data-title="Conclusions" data-part="B">
@@ -684,7 +952,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
       <tr><td class="t">Opponents</td><td colspan="3" class="t">50% self, 20% scripted, 30% past versions</td></tr>
       </tbody>
     </table>
-    <p class="line">Training: macro-actions 6 h, motor control 3.5 h for 500M steps on one laptop GPU.</p>
+    <p class="line">Training: macro-actions ~6 h, motor control ~3.5 h for 500M steps on one laptop GPU (RTX 4070).</p>
   </div>
   <aside class="notes" data-sec="0">Backup.</aside>
 </section>
@@ -703,25 +971,25 @@ table.defs td:first-child { width: 70px; text-align: center; }
       <tr><td><math><mi>γ</mi></math></td><td>0.995, an effective horizon of about 200 steps (20 s)</td></tr>
       <tr><td><math><msub><mi>ρ</mi><mn>0</mn></msub></math></td><td>kickoff, or random positions in 30% of games</td></tr>
       <tr><td><math><mi>T</mi></math></td><td>1–5 min per game (600–3000 steps); truncated episodes are bootstrapped with the critic</td></tr>
-      <tr><td class="g">max</td><td><math><munder><mi>max</mi><mi>θ</mi></munder><mspace width="0.3em"/><msub><mi>𝔼</mi><mrow><mi>opp</mi><mo>∼</mo><mtext>league</mtext></mrow></msub><mo stretchy="false">[</mo><munder><mo>∑</mo><mi>t</mi></munder><msup><mi>γ</mi><mi>t</mi></msup><msubsup><mi>r</mi><mi>t</mi><mi>i</mi></msubsup><mo stretchy="false">]</mo></math> for every player <i>i</i></td></tr>
+      <tr><td class="g">max</td><td><math><munder><mi>max</mi><mi>θ</mi></munder><mspace width="0.3em"/><msub><mi>𝔼</mi><mrow><mtext>opp</mtext><mo>∼</mo><mi mathvariant="script">L</mi></mrow></msub><mo stretchy="false">[</mo><munder><mo>∑</mo><mi>t</mi></munder><msup><mi>γ</mi><mi>t</mi></msup><msubsup><mi>r</mi><mi>t</mi><mi>i</mi></msubsup><mo stretchy="false">]</mo></math> for every player <i>i</i> (<math><mi mathvariant="script">L</mi></math>: league opponent distribution)</td></tr>
       </tbody>
     </table>
   </div>
   <aside class="notes" data-sec="0">Backup.</aside>
 </section>
 
-<section class="slide" id="b-table" data-section="Backup" data-title="Final league table" data-part="B">
+<section class="slide" id="b-table" data-section="Backup" data-title="Final league table (full counts)" data-part="B">
   <h2>Final league table</h2>
   <div class="body">
-    <table class="top" style="width:900px">
-      <thead><tr><th></th><th style="text-align:left">Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>Pts</th></tr></thead>
+    <table class="top" style="width:960px">
+      <thead><tr><th></th><th style="text-align:left">Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>Pts</th></tr></thead>
       <tbody>
-      <tr class="win"><td>1</td><td class="t">Motor, 500M</td><td>1280</td><td>1267</td><td>10</td><td>3</td><td>11671</td><td>1474</td><td>3811</td></tr>
-      <tr><td>2</td><td class="t">Possession*</td><td>1280</td><td>628</td><td>242</td><td>410</td><td>1991</td><td>2737</td><td>2126</td></tr>
-      <tr><td>3</td><td class="t">Macro, 500M</td><td>1280</td><td>431</td><td>264</td><td>585</td><td>1719</td><td>2730</td><td>1557</td></tr>
-      <tr><td>4</td><td class="t">Direct*</td><td>1280</td><td>304</td><td>277</td><td>699</td><td>1143</td><td>4037</td><td>1189</td></tr>
-      <tr><td>5</td><td class="t">Press*</td><td>1280</td><td>259</td><td>337</td><td>684</td><td>966</td><td>3652</td><td>1114</td></tr>
-      <tr><td>6</td><td class="t">Counter*</td><td>1280</td><td>243</td><td>286</td><td>751</td><td>1003</td><td>3863</td><td>1015</td></tr>
+      <tr class="win"><td>1</td><td class="t">Motor, 500M</td><td>1280</td><td>1267</td><td>10</td><td>3</td><td>11671</td><td>1474</td><td>+10197</td><td>3811</td></tr>
+      <tr><td>2</td><td class="t">Possession*</td><td>1280</td><td>628</td><td>242</td><td>410</td><td>1991</td><td>2737</td><td>−746</td><td>2126</td></tr>
+      <tr><td>3</td><td class="t">Macro, 500M</td><td>1280</td><td>431</td><td>264</td><td>585</td><td>1719</td><td>2730</td><td>−1011</td><td>1557</td></tr>
+      <tr><td>4</td><td class="t">Direct*</td><td>1280</td><td>304</td><td>277</td><td>699</td><td>1143</td><td>4037</td><td>−2894</td><td>1189</td></tr>
+      <tr><td>5</td><td class="t">Press*</td><td>1280</td><td>259</td><td>337</td><td>684</td><td>966</td><td>3652</td><td>−2686</td><td>1114</td></tr>
+      <tr><td>6</td><td class="t">Counter*</td><td>1280</td><td>243</td><td>286</td><td>751</td><td>1003</td><td>3863</td><td>−2860</td><td>1015</td></tr>
       </tbody>
     </table>
     <p class="line">* scripted teams; 256 ten-minute games per pair</p>
@@ -732,22 +1000,64 @@ table.defs td:first-child { width: 70px; text-align: center; }
 <section class="slide" id="b-diagnostics" data-section="Backup" data-title="Training diagnostics" data-part="B">
   <h2>Training stays stable over 500M steps</h2>
   <div class="body">
-    <img class="fig" src="figs/fig_diagnostics.svg" alt="training diagnostics" style="width:1000px">
+    <img class="fig" src="figs/fig_diagnostics.svg" alt="training diagnostics" style="width:1040px">
   </div>
   <aside class="notes" data-sec="0">Backup. The KL divergence per update stays small, the value loss is stable, the action noise decays as intended, and both policies keep scoring above 0.5 against their past versions. There is no sign of instability.</aside>
+</section>
+
+<section class="slide" id="b-refs" data-section="References" data-title="References" data-part="B">
+  <h2>References</h2>
+  <div class="body">
+    <div class="refs">
+      <p><b>Agarwal, R.</b>, Schwarzer, M., Castro, P. S., Courville, A., &amp; Bellemare, M. G. (2021). Deep reinforcement learning at the edge of the statistical precipice. <i>NeurIPS</i>.</p>
+      <p><b>Balduzzi, D.</b>, Tuyls, K., Perolat, J., &amp; Graepel, T. (2018). Re-evaluating evaluation. <i>NeurIPS</i>.</p>
+      <p><b>Czarnecki, W. M.</b>, Gidel, G., Tracey, B., Tuyls, K., Omidshafiei, S., Balduzzi, D., &amp; Jaderberg, M. (2020). Real world games look like spinning tops. <i>NeurIPS</i>.</p>
+      <p><b>Heinrich, J.</b>, Lanctot, M., &amp; Silver, D. (2015). Fictitious self-play in extensive-form games. <i>ICML</i>.</p>
+      <p><b>Henderson, P.</b>, Islam, R., Bachman, P., Pineau, J., Precup, D., &amp; Meger, D. (2018). Deep reinforcement learning that matters. <i>AAAI</i>.</p>
+      <p><b>Kurach, K.</b>, Raichuk, A., Stańczyk, P., et al. (2020). Google Research Football: A novel reinforcement learning environment. <i>AAAI</i>.</p>
+      <p><b>Littman, M. L.</b> (1994). Markov games as a framework for multi-agent reinforcement learning. <i>ICML</i>.</p>
+      <p><b>Liu, S.</b>, Lever, G., Wang, Z., Merel, J., et al. (2022). From motor control to team play in simulated humanoid football. <i>Science Robotics</i>, 7(69).</p>
+      <p><b>Makoviychuk, V.</b>, Wawrzyniak, L., Guo, Y., et al. (2021). Isaac Gym: High performance GPU-based physics simulation for robot learning. <i>NeurIPS D&amp;B</i>.</p>
+      <p><b>Mnih, V.</b>, Badia, A. P., Mirza, M., et al. (2016). Asynchronous methods for deep reinforcement learning. <i>ICML</i>.</p>
+      <p><b>Ng, A. Y.</b>, Harada, D., &amp; Russell, S. (1999). Policy invariance under reward transformations: Theory and application to reward shaping. <i>ICML</i>.</p>
+      <p><b>Pardo, F.</b>, Tavakoli, A., Levdik, V., &amp; Kormushev, P. (2018). Time limits in reinforcement learning. <i>ICML</i>.</p>
+      <p><b>Schulman, J.</b>, Moritz, P., Levine, S., Jordan, M., &amp; Abbeel, P. (2016). High-dimensional continuous control using generalized advantage estimation. <i>ICLR</i>.</p>
+      <p><b>Schulman, J.</b>, Wolski, F., Dhariwal, P., Radford, A., &amp; Klimov, O. (2017). Proximal policy optimization algorithms. <i>arXiv:1707.06347</i>.</p>
+      <p><b>Silver, T.</b>, Allen, K., Tenenbaum, J., &amp; Kaelbling, L. (2018). Residual policy learning. <i>arXiv:1812.06298</i>.</p>
+      <p><b>Sutton, R. S.</b>, Precup, D., &amp; Singh, S. (1999). Between MDPs and semi-MDPs: A framework for temporal abstraction in reinforcement learning. <i>Artificial Intelligence</i>, 112(1–2), 181–211.</p>
+      <p><b>van der Pol, E.</b>, Worrall, D. E., van Hoof, H., Oliehoek, F. A., &amp; Welling, M. (2020). MDP homomorphic networks: Group symmetries in reinforcement learning. <i>NeurIPS</i>.</p>
+      <p><b>Vinyals, O.</b>, Babuschkin, I., Czarnecki, W. M., et al. (2019). Grandmaster level in StarCraft II using multi-agent reinforcement learning. <i>Nature</i>, 575, 350–354.</p>
+      <p><b>Yu, C.</b>, Velu, A., Vinitsky, E., et al. (2022). The surprising effectiveness of PPO in cooperative multi-agent games. <i>NeurIPS D&amp;B</i>.</p>
+    </div>
+  </div>
+  <aside class="notes" data-sec="0">References.</aside>
 </section>
 
 </div>
 
 <div id="chrome"><button class="nav" id="tocbtn" title="contents (O)">☰ Contents</button>
-  <button class="nav" id="prev" title="previous (←)">‹</button><span id="counter"></span><button class="nav" id="next" title="next (→)">›</button></div>
+  <button class="nav" id="prev" title="previous (←)">‹</button><span id="counter"></span><button class="nav" id="next" title="next (→)">›</button>
+  <button class="nav" id="notesbtn" title="speaker notes (N)">Notes</button>
+  <button class="nav" id="fsbtn" title="fullscreen (F)">⛶</button>
+  <button class="nav" id="helpbtn" title="shortcuts (?)">?</button></div>
 <nav id="toc"></nav>
-<div id="notes"><div class="clock"></div><div class="text"></div></div>
+<div id="notes"><div class="clock"></div><div class="text"></div><div class="next"></div></div>
+<div id="help"><div class="box"><h3>Keyboard shortcuts</h3><table>
+  <tr><td><kbd>→</kbd> <kbd>Space</kbd></td><td>Next clip or slide</td></tr>
+  <tr><td><kbd>←</kbd> <kbd>Backspace</kbd></td><td>Previous clip or slide</td></tr>
+  <tr><td><kbd>P</kbd> / <kbd>K</kbd></td><td>Pause or resume active clip</td></tr>
+  <tr><td><kbd>O</kbd></td><td>Toggle contents drawer</td></tr>
+  <tr><td><kbd>N</kbd></td><td>Toggle speaker notes and 5:00 clock</td></tr>
+  <tr><td><kbd>R</kbd></td><td>Restart Part B clock</td></tr>
+  <tr><td><kbd>F</kbd></td><td>Toggle fullscreen</td></tr>
+  <tr><td><kbd>Home</kbd> / <kbd>End</kbd></td><td>First / last slide</td></tr>
+  <tr><td><kbd>?</kbd> / <kbd>Esc</kbd></td><td>Show shortcuts / close overlay</td></tr>
+</table></div></div>
 <div id="lightbox"><span class="close">×</span><video controls loop playsinline></video></div>
 
 <script>
-// Slide engine: keys ←/→/space/PageUp/PageDown, swipe, F fullscreen, O contents, N speaker notes (R restarts the
-// Part B clock), Esc closes; #id deep links.
+// Slide engine: keys ←/→/space/PageUp/PageDown, swipe, P/K pause clip, F fullscreen, O contents, N speaker notes
+// (R restarts the Part B clock), ? help, Esc closes; #id deep links.
 const slides = [...document.querySelectorAll('.slide')];
 const stage = document.getElementById('stage');
 let cur = -1;
@@ -773,6 +1083,8 @@ function setStep(slide, k) {
   seq.dataset.k = k;
   steps.forEach((st, j) => { st.classList.toggle('on', j === k); st.classList.toggle('past', j < k); });
   seq.querySelectorAll('.playlist button').forEach((b, j) => b.classList.toggle('on', j === k));
+  const noteEl = seq.querySelector('.seq-note');
+  if (noteEl) noteEl.textContent = steps[k]?.dataset.note || '';
   if (slide === slides[cur]) playVideos(slide, true);
 }
 function step(dir) {  // next/previous clip in the slide, else next/previous slide
@@ -785,11 +1097,22 @@ function step(dir) {  // next/previous clip in the slide, else next/previous sli
 }
 document.querySelectorAll('.seq').forEach(seq => {
   const bar = document.createElement('div'); bar.className = 'playlist';
+  let hasNote = false;
   seq.querySelectorAll('.step').forEach((st, j) => {
+    if (st.dataset.note) hasNote = true;
     const b = document.createElement('button'); b.innerHTML = `<i>${j + 1}</i>${st.dataset.label}`;
     b.onclick = () => setStep(seq.closest('.slide'), j); bar.appendChild(b);
   });
   seq.appendChild(bar);
+  if (hasNote) { const p = document.createElement('p'); p.className = 'seq-note'; seq.appendChild(p); }
+});
+
+// cumulative Part B speaker-note target seconds up to each slide
+const cumSec = [];
+let accSec = 0;
+slides.forEach((s, k) => {
+  if (s.dataset.part === 'B') accSec += Number(s.querySelector('.notes')?.dataset.sec) || 0;
+  cumSec[k] = accSec;
 });
 
 function go(i, instant) {
@@ -800,7 +1123,7 @@ function go(i, instant) {
     prev.classList.remove('active');
     prev.classList.add(forward ? 'leave-left' : 'leave-right');
     playVideos(prev, false);
-    setTimeout(() => prev.classList.remove('leave-left', 'leave-right'), 600);
+    setTimeout(() => prev.classList.remove('leave-left', 'leave-right'), 520);
   }
   next.classList.add('instant');
   next.classList.toggle('from-left', !forward);
@@ -826,13 +1149,26 @@ let t0 = null;
 function showNotes() {
   const n = slides[cur].querySelector('.notes');
   notes.querySelector('.text').innerHTML = n ? n.innerHTML : '<i>no notes</i>';
+  const nxt = slides[cur + 1];
+  notes.querySelector('.next').textContent = nxt ? `Next (${String(cur + 2).padStart(2, '0')}): ${nxt.dataset.title || nxt.id}` : 'End of deck';
   tick();
 }
 function tick() {
-  const sec = slides[cur].querySelector('.notes')?.dataset.sec;
+  const s = slides[cur]; if (!s) return;
+  const sec = Number(s.querySelector('.notes')?.dataset.sec) || 0;
   const el = t0 === null ? 0 : Math.floor((Date.now() - t0) / 1000);
   const mmss = x => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`;
-  notes.querySelector('.clock').innerHTML = `${mmss(el)} / 5:00<small>${slides[cur].classList.contains('divider') ? 'section' : Number(sec) ? 'this slide ~' + sec + ' s' : 'optional, skip if short on time'}</small>`;
+  let tag;
+  if (s.classList.contains('divider')) tag = 'section';
+  else if (s.dataset.section === 'Backup') tag = 'backup';
+  else if (s.dataset.section === 'References') tag = 'references';
+  else if (s.dataset.part !== 'B') tag = s.dataset.part ? `Part ${s.dataset.part}` : 'cover';
+  else if (sec) tag = `this slide ~${sec} s · target ${mmss(cumSec[cur])}`;
+  else tag = 'optional, skip if short on time';
+  const clk = notes.querySelector('.clock');
+  clk.classList.toggle('warn', el >= 270 && el <= 300);
+  clk.classList.toggle('over', el > 300);
+  clk.innerHTML = `${mmss(el)} / 5:00<small>${tag}</small>`;
 }
 setInterval(tick, 1000);
 
@@ -840,7 +1176,13 @@ setInterval(tick, 1000);
 slides.forEach((s, k) => {
   const h = s.querySelector(':scope > h2');
   if (!h) return;
-  [h, ...s.querySelectorAll(':scope > .body > :not(.cards), :scope > .body > .cards > *')].forEach((e, j) => { e.classList.add('reveal'); e.style.transitionDelay = (0.08 + 0.16 * j) + 's'; });
+  [h, ...s.querySelectorAll(':scope > .body > :not(.cards), :scope > .body > .cards > *')].forEach((e, j) => {
+    const d = 0.08 + 0.16 * j;
+    e.classList.add('reveal');
+    e.style.transitionDelay = d + 's';
+    e.style.setProperty('--bar-delay', (d + 0.25) + 's');
+    e.querySelectorAll('.count').forEach(c => c.dataset.delay = Math.round((d + 0.2) * 1000));
+  });
   s.insertAdjacentHTML('beforeend', `<div class="pno">${String(k + 1).padStart(2, '0')}</div>`);
 });
 
@@ -848,15 +1190,18 @@ slides.forEach((s, k) => {
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function countUp(slide) {
   slide.querySelectorAll('.count').forEach(el => {
+    if (el._raf) cancelAnimationFrame(el._raf);
     const txt = el.dataset.v ??= el.textContent, v = parseFloat(txt);
     const dec = (txt.split('.')[1] || '').replace(/\D.*/, '').length, unit = txt.replace(/^[\d.]+/, '');
-    if (still || isNaN(v)) return;
-    const t0 = performance.now(), wait = 350, dur = 900;
+    if (still || isNaN(v)) { el.textContent = txt; return; }
+    const start = performance.now(), wait = Number(el.dataset.delay) || 350, dur = 850;
+    el.textContent = (0).toFixed(dec) + unit;
     (function f(now) {
-      const p = Math.min(1, Math.max(0, (now - t0 - wait) / dur)), e = 1 - Math.pow(1 - p, 3);
+      const p = Math.min(1, Math.max(0, (now - start - wait) / dur)), e = 1 - Math.pow(1 - p, 3);
       el.textContent = (v * e).toFixed(dec) + unit;
-      if (p < 1) requestAnimationFrame(f);
-    })(t0);
+      if (p < 1) el._raf = requestAnimationFrame(f);
+      else { el.textContent = txt; el._raf = 0; }
+    })(start);
   });
 }
 
@@ -867,7 +1212,10 @@ slides.forEach((s, k) => {
   if (p !== part) { part = p; section = null; if (p) toc.insertAdjacentHTML('beforeend', `<div class="h">Part ${p}</div>`); }
   if (sec && sec !== section) { section = sec; toc.insertAdjacentHTML('beforeend', `<div class="h2">${sec}</div>`); }
   const a = document.createElement('a');
-  a.href = '#' + s.id; a.textContent = s.dataset.title || s.id;
+  a.href = '#' + s.id;
+  const ds = s.querySelector('.notes')?.dataset.sec;
+  const meta = sec === 'Backup' ? 'backup' : sec === 'References' ? 'refs' : (p === 'B' && !s.classList.contains('divider')) ? (Number(ds) ? ds + ' s' : 'opt') : '';
+  a.innerHTML = `<span class="num">${String(k + 1).padStart(2, '0')}</span><span class="lbl">${s.dataset.title || s.id}</span>${meta ? `<span class="meta">${meta}</span>` : ''}`;
   a.onclick = e => { e.preventDefault(); go(k); toc.classList.remove('open'); };
   toc.appendChild(a);
 });
@@ -880,6 +1228,12 @@ document.querySelectorAll('.vid').forEach(box => {
   v.onpause = () => { if (box.closest('.slide.active') && (!box.closest('.step') || box.closest('.step.on'))) box.classList.add('paused'); };
   v.onplay = () => box.classList.remove('paused');
 });
+
+function toggleActiveVideo() {
+  const slide = slides[cur]; if (!slide) return;
+  const v = slide.querySelector('.step.on .vid video') || slide.querySelector('.vid video');
+  if (v) v.paused ? v.play().catch(() => {}) : v.pause();
+}
 
 (function draw() {  // the progress lines of the current slide's clips
   slides[cur]?.querySelectorAll('.vid').forEach(box => {
@@ -906,20 +1260,35 @@ document.querySelectorAll('.vid .zoom').forEach(b => b.onclick = e => {
 function closeLightbox() { lb.classList.remove('open'); lbv.pause(); lbv.removeAttribute('src'); lbv.load(); playVideos(slides[cur], true); }
 lb.onclick = e => { if (e.target !== lbv) closeLightbox(); };
 
+// keyboard help overlay
+const help = document.getElementById('help');
+help.onclick = e => { if (e.target === help) help.classList.remove('open'); };
+
 document.getElementById('prev').onclick = () => step(-1);
 document.getElementById('next').onclick = () => step(1);
 document.getElementById('tocbtn').onclick = () => toc.classList.toggle('open');
+document.getElementById('notesbtn').onclick = () => notes.classList.toggle('open');
+document.getElementById('fsbtn').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+document.getElementById('helpbtn').onclick = () => help.classList.toggle('open');
 addEventListener('keydown', e => {
   if (lb.classList.contains('open')) { if (e.key === 'Escape') closeLightbox(); return; }
+  if (e.key === '?') { e.preventDefault(); help.classList.toggle('open'); return; }
+  if (e.key === 'Escape') {
+    if (help.classList.contains('open')) help.classList.remove('open');
+    else if (toc.classList.contains('open')) toc.classList.remove('open');
+    else if (notes.classList.contains('open')) notes.classList.remove('open');
+    return;
+  }
+  if (help.classList.contains('open')) return;
   if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); step(1); }
   else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); step(-1); }
+  else if (e.key === 'p' || e.key === 'P' || e.key === 'k' || e.key === 'K') { e.preventDefault(); toggleActiveVideo(); }
   else if (e.key === 'Home') go(0);
   else if (e.key === 'End') go(slides.length - 1);
   else if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
   else if (e.key === 'o' || e.key === 'O') toc.classList.toggle('open');
   else if (e.key === 'n' || e.key === 'N') notes.classList.toggle('open');
   else if (e.key === 'r' || e.key === 'R') { t0 = Date.now(); tick(); }
-  else if (e.key === 'Escape') toc.classList.remove('open');
 });
 let x0 = null;
 addEventListener('touchstart', e => x0 = e.touches[0].clientX, { passive: true });

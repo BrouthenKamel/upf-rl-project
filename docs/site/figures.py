@@ -41,20 +41,20 @@ PANELS = [  # (tag, title, note)
 
 
 def fig_diagnostics():
-    fig, axes = plt.subplots(2, 3, figsize=(11.5, 6.2))  # shown 1150 px wide
+    fig, axes = plt.subplots(2, 3, figsize=(11.5, 5.4))  # shown 1040 px wide
     for ax, (tag, title, note) in zip(axes.flat, PANELS):
         for run, (label, color) in RUNS.items():
             x, y = series(run, tag)
             if len(x):
                 ax.plot(x, y, color=color, label=label)
         ax.set_title(title, loc="left")
-        ax.text(0.0, -0.3, note, transform=ax.transAxes, fontsize=11, color=INK2)
+        ax.text(0.0, -0.34, note, transform=ax.transAxes, fontsize=11, color=INK2)
         if tag == "main/score_vs_snapshot":
             ax.axhline(0.5, color=INK2, lw=1, ls="--")
         ax.set_xticks([0, 250, 500])
-        ax.set_xticklabels(["0", "250M", "500M steps"])
-    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="upper center", ncol=2, bbox_to_anchor=(0.5, 1.06), fontsize=11)
-    fig.tight_layout(h_pad=2.4)
+        ax.set_xticklabels(["0", "250M", "500M"])
+    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="upper center", ncol=2, bbox_to_anchor=(0.5, 1.07), fontsize=11)
+    fig.tight_layout(h_pad=2.4, w_pad=1.6)
     fig.savefig(FIGS / "fig_diagnostics.svg")
     plt.close(fig)
     print("wrote fig_diagnostics.svg")

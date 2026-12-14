@@ -11,12 +11,14 @@
 |---|---|
 | → / space / PageDown | next clip of a clip sequence, else next slide |
 | ← / PageUp | previous clip, else previous slide |
+| P / K | pause or resume the active clip |
 | Home / End | first / last slide |
 | F | fullscreen |
-| O | contents, by part and section |
-| N | speaker notes, with each slide's time budget and a Part B clock (5:00) |
+| O | contents, by part and section (with slide numbers and time badges) |
+| N | speaker notes, with each slide's time budget, Part B clock (5:00), pace target and next-slide preview |
 | R | restart the Part B clock |
-| Esc | close contents or an enlarged clip |
+| ? | keyboard shortcuts overlay |
+| Esc | close lightbox, shortcuts, contents or notes |
 
 - Every slide has its own link, such as `index.html#b-mdp`.
 - The clips of the current slide play automatically and loop. Click a clip to pause or resume it; the lime line under it shows its progress.

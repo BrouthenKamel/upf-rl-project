@@ -291,11 +291,15 @@ def per_game(rec):
 
 
 def heatmaps():
-    fig, axes = plt.subplots(1, 2, figsize=(7.6, 2.6))  # shown 760 px wide
-    for ax, (k, title) in zip(axes, [("motor_500m", "motor control, 500M"), ("macro_500m", "macro-actions, 500M")]):
+    fig, axes = plt.subplots(1, 2, figsize=(7.6, 2.6))  # shown 680 px wide
+    for ax, (k, title, col) in zip(axes, [("motor_500m", "motor control, 500M", ORANGE),
+                                          ("macro_500m", "macro-actions, 500M", BLUE)]):
         rec = record(k)
         heat(ax, rec, title)
+        ax.set_title(title, color=col)
         print(f"{k}: goals per 5-min game {per_game(rec).round(2).tolist()}")
+    axes[0].text(-0.04, 0.5, "positions", transform=axes[0].transAxes, rotation=90, ha="right", va="center",
+                 fontsize=12, fontweight="semibold", color=style.INK2)
     fig.tight_layout()
     fig.savefig(FIGS / "heat_style.svg", bbox_inches="tight")
     plt.close(fig)
@@ -329,14 +333,17 @@ def network(ax, rec, title, color):
     ax.scatter(pos[:, 0], pos[:, 1], s=150 + 950 * touches / touches.max(), color=color, edgecolor="white", lw=1.5, zorder=5)
     for i, name in enumerate(["K", "1", "2", "3"]):
         ax.text(*pos[i], name, ha="center", va="center", color="white", fontsize=11, fontweight="semibold", zorder=6)
-    ax.set_title(title)
-    print(f"{title}: handed on {mates.sum() / games:.1f} times per 5-min game; touches "
+    if title:
+        ax.set_title(title)
+    print(f"{title or color}: handed on {mates.sum() / games:.1f} times per 5-min game; touches "
           f"{', '.join(f'{100 * t / touches.sum():.0f}%' for t in touches)}")
 
 def networks():
-    fig, axes = plt.subplots(1, 2, figsize=(7.6, 2.6))  # shown 760 px wide
-    network(axes[0], record("motor_500m"), "motor control, 500M", ORANGE)
-    network(axes[1], record("macro_500m"), "macro-actions, 500M", BLUE)
+    fig, axes = plt.subplots(1, 2, figsize=(7.6, 2.35))  # shown 680 px wide, shares headers with heat_style.svg
+    network(axes[0], record("motor_500m"), "", ORANGE)
+    network(axes[1], record("macro_500m"), "", BLUE)
+    axes[0].text(-0.04, 0.5, "ball transfers", transform=axes[0].transAxes, rotation=90, ha="right", va="center",
+                 fontsize=12, fontweight="semibold", color=style.INK2)
     fig.tight_layout()
     fig.savefig(FIGS / "net_style.svg", bbox_inches="tight")
     plt.close(fig)
@@ -366,15 +373,24 @@ def reward():
 
 
 def mirror():
-    """A situation from a game and its mirror image (top-bottom flip); arrows: where each red player goes in 1.5 s."""
+    """An open-field situation and its top-bottom mirror image; slim arrows show each red player's 1.5 s move."""
+    from matplotlib.lines import Line2D
     base = record("full", games=1, seconds=60, seed=5)
-    t = int(np.argmax((base["owner"][:, 0] >= 0) & (base["owner"][:, 0] < 4) & (base["ball"][:, 0, 0] > 30)))
-    pos, ori, ball = base["pos"][t, 0], base["ori"][t, 0], base["ball"][t, 0]
     L, W = float(base["L"]), float(base["W"])
+    # Pick a clean open-field moment with red players well separated and the ball clearly on one wing
+    t = 0
+    for cand in range(20, base["pos"].shape[0], 5):
+        p, b = base["pos"][cand, 0], base["ball"][cand, 0]
+        d_red = min(np.linalg.norm(p[i] - p[j]) for i in range(4) for j in range(i + 1, 4))
+        d_opp = min(np.linalg.norm(p[i] - p[j]) for i in range(4) for j in range(4, 8))
+        if d_red > 15.0 and d_opp > 7.5 and abs(b[1] - W / 2) > 15.0 and b[0] > 18.0:
+            t = cand
+            break
+    pos, ori, ball = base["pos"][t, 0], base["ori"][t, 0], base["ball"][t, 0]
     mpos, mori, mball = pos * [1, -1] + [0, W], -ori, ball * [1, -1] + [0, W]
-    fig, axes = plt.subplots(2, 2, figsize=(7.2, 4.8))  # shown 720 px wide
+    fig, axes = plt.subplots(2, 2, figsize=(7.4, 5.0))  # shown 700 px wide
     rec = {"L": L, "W": W, "goal_width": base["goal_width"]}
-    for row, (k, name) in enumerate([("full", "with mirror symmetry"), ("no_mirror", "without")]):
+    for row, (k, row_lbl, col) in enumerate([("full", "with symmetry", style.GREEN), ("no_mirror", "without symmetry", RED)]):
         ck = load(str(CK[k]))
         rules = {**ck["rules"], "kick_noise": 0.0}
         start, end = [], []
@@ -394,20 +410,36 @@ def mirror():
         move = end - start
         ghost = move[0] * [1, -1]  # the first situation's moves, mirrored
         err = np.linalg.norm(ghost[:4] - move[1, :4], axis=-1).mean()
+        dev = f"{err * 100:.1f} cm" if err < 0.1 else f"{err:.1f} m"
         for i, ax in enumerate(axes[row]):
             pitch(ax, rec)
-            for p in range(8):
-                ax.scatter(*start[i, p], s=75, color=RED if p < 4 else BLUE, edgecolor="white", zorder=5)
+            ax.axhline(W / 2, color="white", lw=1.1, ls=":", alpha=0.45, zorder=2)  # horizontal mirror axis
+            for p in range(4, 8):
+                ax.scatter(*start[i, p], s=44, color=BLUE, edgecolor="white", lw=0.8, alpha=0.38, zorder=4)
             for p in range(4):
+                ax.scatter(*start[i, p], s=72, color=RED, edgecolor="white", lw=1.3, zorder=5)
                 if i == 1:
-                    ax.annotate("", xy=start[i, p] + 1.6 * ghost[p], xytext=start[i, p], zorder=6,
-                                arrowprops=dict(arrowstyle="-|>", color="white", lw=1.5, ls="--", mutation_scale=12))
-                ax.annotate("", xy=start[i, p] + 1.6 * move[i, p], xytext=start[i, p], zorder=7,
-                            arrowprops=dict(arrowstyle="-|>", color="#f9e43b", lw=1.8, mutation_scale=13))
-            ax.scatter(*(ball if i == 0 else mball), s=28, color="white", edgecolor="#111", zorder=8)
-            ax.set_title(f"{name}: original" if i == 0 else f"reflected: mean deviation {err:.2f} m")
-        print(f"mirror {k}: mean mismatch {err:.3f} m")
-    fig.tight_layout()
+                    ax.annotate("", xy=start[i, p] + 1.8 * ghost[p], xytext=start[i, p], zorder=6,
+                                arrowprops=dict(arrowstyle="-|>", color="white", lw=1.8, ls="--",
+                                                mutation_scale=11, shrinkA=6, shrinkB=0))
+                ax.annotate("", xy=start[i, p] + 1.8 * move[i, p], xytext=start[i, p], zorder=7,
+                            arrowprops=dict(arrowstyle="-|>", color="#f9e43b", lw=1.8,
+                                            mutation_scale=11, shrinkA=6, shrinkB=0))
+            ax.scatter(*(ball if i == 0 else mball), s=32, color="white", edgecolor="#111", lw=1.0, zorder=8)
+            if row == 0:
+                ax.set_title("original situation" if i == 0 else f"flipped  (deviation {dev})",
+                             color=INK if i == 0 else col)
+            elif i == 1:
+                ax.set_title(f"flipped  (deviation {dev})", color=col)
+        axes[row, 0].text(-0.04, 0.5, row_lbl, transform=axes[row, 0].transAxes, rotation=90,
+                          ha="right", va="center", fontsize=12, fontweight="semibold", color=col)
+        print(f"mirror {k} (t={t}): mean mismatch {err:.3f} m")
+    handles = [
+        Line2D([0], [0], color="#d4a017", lw=2.2, label="actual 1.5 s move (yellow arrow)"),
+        Line2D([0], [0], color=style.INK2, lw=1.8, ls="--", label="expected mirrored move (white dashed)"),
+    ]
+    fig.legend(handles=handles, loc="upper center", ncol=2, bbox_to_anchor=(0.52, 1.03), fontsize=10.5, handlelength=2.0)
+    fig.tight_layout(rect=[0.03, 0, 1, 0.96])
     fig.savefig(FIGS / "mirror_test.svg", bbox_inches="tight")
     plt.close(fig)
 
