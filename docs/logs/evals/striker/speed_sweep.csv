@@ -1,0 +1,15 @@
+striker,speed,success_rate
+warm start,0.0,0.02
+warm start,0.1,0.46
+warm start,0.25,0.58
+warm start,0.4,0.82
+warm start,0.55,0.83
+warm start,0.7,0.84
+warm start,0.85,0.78
+random speeds,0.0,0.42
+random speeds,0.1,0.91
+random speeds,0.25,0.94
+random speeds,0.4,0.93
+random speeds,0.55,0.89
+random speeds,0.7,0.89
+random speeds,0.85,0.87

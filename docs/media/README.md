@@ -56,3 +56,12 @@ in the top-left corner.
 | [staged_goal.gif](history/staged_goal.gif) | a staged-team goal after a passing move against the direct team |
 | [league_3v3.mp4](history/league_3v3.mp4) | an early 3v3 league team against a scripted team: the "blob" that swarms the ball |
 | [single_agent_compare.mp4](history/single_agent_compare.mp4) | the single-agent keeper task: PPO, SAC and DDPG side by side |
+| [single_agent_defender.mp4](history/single_agent_defender.mp4) | the single-agent defender task: SAC (top) and PPO (bottom) from the first report, 2× speed |
+
+## striker/: one striker against defenders that learn (Part A)
+Rendered with `python experiments/before_after_video.py` (the single-agent viewer, `rl.analysis.video`): red striker, blue
+keeper and defender.
+
+| File | Shows |
+|---|---|
+| [before_after_d2.mp4](striker/before_after_d2.mp4) | against D2, the self-play defender that stops every striker: the first report's striker (left) freezes, the striker trained with noise on the defender's features (right) scores in 4 of the same 5 episodes |

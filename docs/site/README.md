@@ -32,7 +32,7 @@ Each slide is one `<section class="slide">` block in `index.html`, in presentati
 </section>
 ```
 
-- **Part A slides** go in the `PART A` block. Replace the placeholder slide `a-todo`.
+- **Part A slides** go in the `PART A` block.
 - **Animation:** add `class="reveal"` to an element to make it appear in steps after the slide's transition.
 - **Video:**
 
@@ -42,3 +42,4 @@ Each slide is one `<section class="slide">` block in `index.html`, in presentati
 
   Render videos with `python -m env.simulation --out docs/media/<topic>/x.mp4` and list them in `docs/media/README.md`.
 - **Plots:** run `bash docs/site/build.sh` to convert the paper's figures to SVG in `figs/`. Rerun it after `python docs/paper/figures.py`.
+  Part A's plots (`figs/a_*.svg`) come from `python experiments/plot_striker.py`, which reads the tables in `docs/logs/evals`.

@@ -104,18 +104,215 @@ svg text { font-family: inherit; }
 </section>
 
 <!-- ============================================================================================
-     PART A — SINGLE-AGENT RL  (placeholder: add Part A slides here, one <section class="slide"> each)
+     PART A — SINGLE-AGENT RL: the base (environment audit, PPO / SAC / DDPG) and one striker against defenders
+     that learn. Figures: python experiments/plot_striker.py; clips: docs/media/history, docs/media/striker.
      ============================================================================================ -->
 <section class="slide pitchbg" id="a" data-title="Part A — Single-agent RL" data-part="A">
-  <div class="t"><p style="font-size:22px;opacity:.8">Part A</p><h1>Single-agent RL</h1><p>PPO, SAC and DDPG in a continuous football task</p></div>
+  <svg class="lines" viewBox="0 0 1280 720"><g fill="none" stroke="#f4f4f0" stroke-width="2">
+    <rect x="30" y="30" width="1220" height="660"/><line x1="640" y1="30" x2="640" y2="690"/><circle cx="640" cy="360" r="95"/></g></svg>
+  <div class="t"><p style="font-size:22px;opacity:.8">Part A</p><h1>Single-agent RL</h1>
+    <p>One striker: from PPO, SAC and DDPG baselines to defenders that learn</p></div>
 </section>
 
-<section class="slide" id="a-todo" data-title="(Part A slides go here)" data-part="A">
-  <h2>Part A slides go here<span class="part">PART A</span></h2>
-  <div class="body"><div class="box gray" style="margin-top:40px;font-size:20px;line-height:1.6">
-    Add one <code>&lt;section class="slide" id="a-…" data-title="…" data-part="A"&gt;</code> per slide in the
-    <b>PART A</b> block of <code>docs/site/index.html</code> — see <code>docs/site/README.md</code>.
+<section class="slide" id="a-task" data-title="The task" data-part="A">
+  <h2>The task: one striker against a scripted keeper and defender<span class="part">PART A</span></h2>
+  <div class="body"><div class="cols">
+    <div class="col" style="flex:0 0 300px">
+      <div class="vid"><video src="../media/history/single_agent_defender.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
+      <div class="cap note">SAC (top) and PPO (bottom) from the first report; 2× speed</div>
+    </div>
+    <div class="col">
+      <table class="top reveal" style="font-size:18px;width:100%">
+        <tbody>
+        <tr><td><math><mi mathvariant="script">S</mi></math></td><td>positions, velocities, headings of the striker, keeper, defender and ball; the clock</td></tr>
+        <tr><td><math><mi mathvariant="script">O</mi></math></td><td><math><mi>o</mi><mo>∈</mo><msup><mi>ℝ</mi><mn>38</mn></msup></math>: 7 numbers per player (me, keeper, defender), the ball, the ball and both goals seen from me, can I kick, time left</td></tr>
+        <tr><td><math><mi mathvariant="script">A</mi></math></td><td><math><mi>a</mi><mo>∈</mo><msup><mrow><mo stretchy="false">[</mo><mo>−</mo><mn>1</mn><mo>,</mo><mn>1</mn><mo stretchy="false">]</mo></mrow><mn>5</mn></msup></math>: forward, lateral, turn, kick power, kick angle</td></tr>
+        <tr><td><math><mi>r</mi></math></td><td>+10 per goal + shaping <math><mi>Φ</mi><mo stretchy="false">(</mo><msup><mi>s</mi><mo>′</mo></msup><mo stretchy="false">)</mo><mo>−</mo><mi>Φ</mi><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo></math>, <math><mi>Φ</mi><mo>=</mo><mo>−</mo><mo stretchy="false">(</mo><msub><mi>d</mi><mtext>me, ball</mtext></msub><mo>+</mo><mn>5</mn><msub><mi>d</mi><mtext>ball, goal</mtext></msub><mo stretchy="false">)</mo><mo>/</mo><mi>D</mi></math></td></tr>
+        <tr><td><math><mi>γ</mi></math></td><td>0.99</td></tr>
+        <tr><td><math><msub><mi>ρ</mi><mn>0</mn></msub></math></td><td>striker anywhere in its 60% of the pitch, ball at rest in midfield, defender goal-side of it</td></tr>
+        <tr><td><math><mi>T</mi></math></td><td>30 s = 300 steps, ends at the first goal; time-outs bootstrapped</td></tr>
+        </tbody>
+      </table>
+      <p class="reveal" style="margin-top:22px"><span class="chip gray">keeper: tracks the ball, rushes and clears</span>
+        <span class="chip blue">defender: marks goal-side, tackles within 2.5 m, clears; 0.85× speed</span></p>
+    </div>
   </div></div>
+</section>
+
+<section class="slide" id="a-base" data-title="The base: three learners" data-part="A">
+  <h2>The base: fix the environment, then three learners<span class="part">PART A</span></h2>
+  <div class="body"><div class="cols">
+    <div class="col reveal" style="flex:1.35"><img class="fig" src="figs/a_base.svg" alt="baselines">
+      <p class="note center">final checkpoints; keeper 500, defender 300 held-out episodes; dots = seeds</p></div>
+    <div class="col chips-col">
+      <span class="chip red reveal">audit: any touch paid +0.1, so kick rewards were <b>12×</b> the goal rewards; 45 tests now</span>
+      <span class="chip pitch reveal">keeper: <b>SAC 96%</b>, PPO 88%, DDPG 36% (5 seeds, unstable)</span>
+      <span class="chip gray reveal">a scripted striker that sees everything: 50%</span>
+      <span class="chip orange reveal">defender, from scratch: all below the scripted striker (28%) — staying away from the ball is a local optimum</span>
+      <span class="chip pitch reveal">only SAC warm-started from its keeper policy works: <b>69%</b>, 2 seeds</span>
+    </div>
+  </div></div>
+</section>
+
+<section class="slide" id="a-sac" data-title="SAC and the warm start" data-part="A">
+  <h2>Learning algorithm: SAC, warm-started from the keeper task<span class="part">PART A</span></h2>
+  <div class="body"><div class="cols">
+    <div class="col" style="font-size:19px">
+      <p class="reveal"><b>Maximum-entropy objective</b><br>
+        <math display="block"><mi>J</mi><mo stretchy="false">(</mo><mi>π</mi><mo stretchy="false">)</mo><mo>=</mo><mi>𝔼</mi><mo stretchy="false">[</mo><munder><mo>∑</mo><mi>t</mi></munder><msup><mi>γ</mi><mi>t</mi></msup><mo stretchy="false">(</mo><msub><mi>r</mi><mi>t</mi></msub><mo>+</mo><mi>α</mi><mi mathvariant="script">H</mi><mo stretchy="false">(</mo><mi>π</mi><mo stretchy="false">(</mo><mo>·</mo><mo>|</mo><msub><mi>s</mi><mi>t</mi></msub><mo stretchy="false">)</mo><mo stretchy="false">)</mo><mo stretchy="false">)</mo><mo stretchy="false">]</mo></math></p>
+      <p class="reveal"><b>Twin critics</b>, 3-step target<br>
+        <math display="block"><mi>y</mi><mo>=</mo><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><mn>0</mn></mrow><mn>2</mn></munderover><msup><mi>γ</mi><mi>k</mi></msup><msub><mi>r</mi><mrow><mi>t</mi><mo>+</mo><mi>k</mi></mrow></msub><mo>+</mo><msup><mi>γ</mi><mn>3</mn></msup><mo stretchy="false">(</mo><munder><mi>min</mi><mi>j</mi></munder><msub><mover><mi>Q</mi><mo>¯</mo></mover><mi>j</mi></msub><mo stretchy="false">(</mo><msup><mi>s</mi><mo>′</mo></msup><mo>,</mo><msup><mi>a</mi><mo>′</mo></msup><mo stretchy="false">)</mo><mo>−</mo><mi>α</mi><mi>log</mi><mi>π</mi><mo stretchy="false">(</mo><msup><mi>a</mi><mo>′</mo></msup><mo>|</mo><msup><mi>s</mi><mo>′</mo></msup><mo stretchy="false">)</mo><mo stretchy="false">)</mo></math></p>
+      <p class="reveal"><b>Temperature</b> α tuned so that the entropy stays near −5 (= −dim <i>A</i>)</p>
+      <p class="note reveal">2 × 256 networks, batch 512, 0.5 updates per step, replay buffer 1M</p>
+    </div>
+    <div class="col reveal">
+      <svg viewBox="0 0 520 440" width="100%">
+        <defs><marker id="aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#666"/></marker></defs>
+        <text x="260" y="24" text-anchor="middle" font-size="19" font-weight="700">warm start: keeper policy → defender task</text>
+        <g font-size="15" text-anchor="middle">
+          <rect x="20" y="60" width="150" height="40" fill="#d9e8f9" stroke="#257de0"/><text x="95" y="85">me 7</text>
+          <rect x="20" y="100" width="150" height="40" fill="#d9e8f9" stroke="#257de0"/><text x="95" y="125">keeper 7</text>
+          <rect x="20" y="140" width="150" height="40" fill="#fde3d6" stroke="#f47230" stroke-dasharray="5 3"/><text x="95" y="165">defender 7 (new)</text>
+          <rect x="20" y="180" width="150" height="70" fill="#d8ead9" stroke="#1e7a2e"/><text x="95" y="220">ball, goals, flags 17</text>
+        </g>
+        <rect x="270" y="90" width="210" height="130" rx="8" fill="#eef6ef" stroke="#1e7a2e" stroke-width="2"/>
+        <text x="375" y="140" text-anchor="middle" font-size="18" font-weight="700">keeper actor</text>
+        <text x="375" y="166" text-anchor="middle" font-size="15">31 → 38 inputs</text>
+        <text x="375" y="190" text-anchor="middle" font-size="15">new weights = 0</text>
+        <path d="M170,120 H264" stroke="#666" stroke-width="2" marker-end="url(#aha)"/>
+        <path d="M170,160 H264" stroke="#f47230" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#aha)"/>
+        <path d="M170,215 H264" stroke="#666" stroke-width="2" marker-end="url(#aha)"/>
+        <text x="217" y="152" text-anchor="middle" font-size="14" fill="#f47230">× 0</text>
+        <text x="260" y="300" text-anchor="middle" font-size="17">at step 0 it plays the keeper policy exactly</text>
+        <text x="260" y="340" text-anchor="middle" font-size="17">critics from scratch: actor frozen for 50k steps</text>
+        <text x="260" y="380" text-anchor="middle" font-size="17">α starts at 0.01</text>
+      </svg>
+    </div>
+  </div></div>
+</section>
+
+<section class="slide" id="a-seeds" data-title="Is the warm start real?" data-part="A">
+  <h2>Is the warm start real? Three seeds each<span class="part">PART A</span></h2>
+  <div class="body"><div class="cols">
+    <div class="col reveal" style="flex:1.2"><img class="fig" src="figs/a_seeds.svg" alt="seeds">
+      <p class="note center">SAC; 300 held-out episodes per seed; mean ± std over 3 seeds</p></div>
+    <div class="col chips-col">
+      <span class="chip orange reveal">from scratch is a lottery: one seed learns (64%), two do not</span>
+      <span class="chip pitch reveal">warm start from the keeper policy: <b>74 ± 5%</b>, every seed (the base: 69%, 2 seeds)</span>
+      <span class="chip gray reveal">same total budget, keeper first: same mean as scratch, but no seed stays at 0</span>
+      <span class="chip pitch reveal">the more keeper training first, the better the striker</span>
+    </div>
+  </div></div>
+</section>
+
+<section class="slide" id="a-speed" data-title="Robust to the defender's speed" data-part="A">
+  <h2>Strong against its defender, lost against an easier one<span class="part">PART A</span></h2>
+  <div class="body"><div class="cols">
+    <div class="col reveal" style="flex:1.2"><img class="fig" src="figs/a_speed.svg" alt="speed">
+      <p class="note center">one seed each; 100 held-out episodes per point (normal speed, 300 episodes: 78% → 85%)</p></div>
+    <div class="col chips-col">
+      <span class="chip red reveal">trained at the normal speed: 78%, but <b>2%</b> when the defender does not move</span>
+      <span class="chip gray reveal">raising the speed level by level got stuck at the first level</span>
+      <span class="chip pitch reveal">what worked: <b>a random speed every episode</b>, the range widened down to 0</span>
+      <span class="chip pitch reveal">87–94% at every speed from 0.1 up; 42% when the defender does not move</span>
+    </div>
+  </div></div>
+</section>
+
+<section class="slide" id="a-selfplay" data-title="Self-play: defenders that learn" data-part="A">
+  <h2>Self-play: the defender learns too<span class="part">PART A</span></h2>
+  <div class="body"><div class="cols">
+    <div class="col" style="flex:1.2">
+      <svg viewBox="0 0 600 120" width="100%" class="reveal">
+        <defs><marker id="ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#666"/></marker></defs>
+        <rect x="10" y="30" width="250" height="60" rx="8" fill="#eef5fd" stroke="#257de0" stroke-width="2"/>
+        <text x="135" y="56" text-anchor="middle" font-size="17" font-weight="700">defender D<tspan baseline-shift="sub" font-size="12">k</tspan> learns</text>
+        <text x="135" y="78" text-anchor="middle" font-size="14">vs the frozen striker, 150k steps</text>
+        <rect x="340" y="30" width="250" height="60" rx="8" fill="#fdf0f2" stroke="#d7263d" stroke-width="2"/>
+        <text x="465" y="56" text-anchor="middle" font-size="17" font-weight="700">striker S<tspan baseline-shift="sub" font-size="12">k</tspan> learns</text>
+        <text x="465" y="78" text-anchor="middle" font-size="14">vs D<tspan baseline-shift="sub" font-size="10">1</tspan>…D<tspan baseline-shift="sub" font-size="10">k</tspan> + scripted (50%), 2M steps</text>
+        <path d="M260,50 H334" stroke="#666" stroke-width="2" marker-end="url(#ahs)"/>
+        <path d="M465,90 V110 H135 V96" fill="none" stroke="#666" stroke-width="2" marker-end="url(#ahs)"/>
+        <text x="300" y="22" text-anchor="middle" font-size="14" fill="#666">round k = 1, 2, 3</text>
+      </svg>
+      <img class="fig reveal" src="figs/a_selfplay.svg" alt="self-play matrix" style="margin-top:6px">
+      <p class="note center">S0: the random-speed striker; % goals, 100 held-out episodes per cell</p>
+    </div>
+    <div class="col chips-col">
+      <span class="chip gray reveal">each striker beats the last defender (S1 vs D1: 70%), the next one blocks it again</span>
+      <span class="chip red reveal"><b>D2 stops every striker</b>: ≤ 6%, and ≤ 10% even at half speed</span>
+      <span class="chip orange reveal">the striker freezes ~9 m from the ball: D2 does not defend better, it <b>exploits the striker's network</b></span>
+      <p class="note reveal" style="margin-top:16px">an <i>adversarial policy</i> (Gleave et al., 2020): a learned opponent wins by creating situations that confuse the victim's network, not by playing well</p>
+    </div>
+  </div></div>
+</section>
+
+<section class="slide" id="a-noise" data-title="The fix: observation noise" data-part="A">
+  <h2>The fix: noise on what the striker sees of the defender<span class="part">PART A</span></h2>
+  <div class="body">
+    <svg viewBox="0 0 1290 80" width="100%" class="reveal">
+      <defs><pattern id="hatch" width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="8" stroke="#f47230" stroke-width="3"/></pattern></defs>
+      <text x="0" y="42" font-size="22" font-weight="700">o ∈ ℝ<tspan baseline-shift="super" font-size="14">38</tspan></text>
+      <rect x="110" y="18" width="182" height="40" fill="#d9e8f9" stroke="#257de0"/><text x="201" y="44" text-anchor="middle" font-size="16">me 7</text>
+      <rect x="292" y="18" width="182" height="40" fill="#d9e8f9" stroke="#257de0"/><text x="383" y="44" text-anchor="middle" font-size="16">keeper 7</text>
+      <rect x="474" y="18" width="182" height="40" fill="url(#hatch)" stroke="#f47230" stroke-width="2"/><rect x="520" y="27" width="90" height="22" fill="#fff" opacity=".85"/><text x="565" y="44" text-anchor="middle" font-size="16" font-weight="700">defender 7</text>
+      <rect x="656" y="18" width="360" height="40" fill="#d8ead9" stroke="#1e7a2e"/><text x="836" y="44" text-anchor="middle" font-size="16">ball, goals, flags 17</text>
+      <text x="1040" y="44" font-size="17" fill="#f47230" font-weight="700">defender + noise <tspan font-style="italic">N</tspan>(0, 0.2²)</text>
+    </svg>
+    <div class="cols" style="height:490px">
+      <div class="col reveal" style="flex:1.25"><img class="fig" src="figs/a_noise.svg" alt="noise">
+        <p class="note center">from S2, trained vs the scripted defender only; evaluated without noise; 100 held-out episodes</p></div>
+      <div class="col chips-col">
+        <span class="chip gray reveal">noise in training only: the striker cannot rely on the exact details D2 exploits</span>
+        <span class="chip blue reveal">without noise: <b>1%</b> vs D2, and it forgets D1 (0%)</span>
+        <span class="chip pitch reveal">with noise: <b>24 ± 3%</b> vs D2, a defender it never saw; scripted: 82% (81% without)</span>
+        <span class="chip pitch reveal">also trained vs D2: <b>35 ± 7%</b> (1% without noise)</span>
+        <p class="note reveal" style="margin-top:14px">Gleave et al.: a victim that cannot see the opponent is immune to it; noise is a soft version of that</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" id="a-before-after" data-title="Before and after, against D2" data-part="A">
+  <h2>Before and after, against D2<span class="part">PART A</span></h2>
+  <div class="body">
+    <div class="vid" style="width:94%;margin:0 auto"><video src="../media/striker/before_after_d2.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
+    <div class="cols" style="height:auto;margin-top:16px">
+      <div class="col center reveal"><span class="chip blue" style="font-size:19px">left: the base striker freezes while D2 clears the ball</span></div>
+      <div class="col center reveal"><span class="chip pitch" style="font-size:19px">right: trained with noise, it carries the ball to the goal</span></div>
+    </div>
+    <p class="center reveal" style="font-size:20px;margin-top:14px">same 5 episodes: <b>0/5</b> → <span class="key">4/5</span> goals
+      <span class="note">&nbsp; (picked to show it; over 30 episodes: 2/30 → 9/30)</span></p>
+  </div>
+</section>
+
+<section class="slide" id="a-takeaways" data-title="Takeaways" data-part="A">
+  <h2>Takeaways<span class="part">PART A</span></h2>
+  <div class="body" style="font-size:21px;line-height:1.45">
+    <div class="box pitch reveal" style="margin-bottom:16px"><b>Once the environment is fixed, SAC solves the keeper task</b>, and its policy is the best start for the defender task: 74% over 3 seeds, where training from scratch is a lottery.</div>
+    <div class="box orange reveal" style="margin-bottom:16px"><b>A high score against the training opponent is not robustness:</b> a standing defender stops it, and defenders that learn find holes even after self-play.</div>
+    <div class="box blue reveal" style="margin-bottom:16px"><b>Variation closes the holes</b> better than the opponent itself: random speeds (2% → 42% vs a defender that does not move), noise on the defender's features (1% → 24% vs D2, never seen).</div>
+    <div class="box gray reveal"><b>Limits:</b> one seed for the speed and self-play runs; the noisy striker still loses most games against D2.</div>
+  </div>
+</section>
+
+<section class="slide" id="a-backup" data-title="Backup: what did not break D2" data-part="A">
+  <h2>Backup: what did not break D2<span class="part">PART A</span></h2>
+  <div class="body center">
+    <table class="top" style="margin:24px auto;font-size:19px">
+      <thead><tr><th style="text-align:left">striker (from S2 unless noted)</th><th style="text-align:right">% goals vs D2</th></tr></thead>
+      <tbody>
+      <tr><td style="text-align:left">S2, the starting point</td><td style="text-align:right">6</td></tr>
+      <tr><td style="text-align:left">trained directly against D2 (half of the episodes)</td><td style="text-align:right">1</td></tr>
+      <tr><td style="text-align:left">… with more exploration (target entropy 0 instead of −5)</td><td style="text-align:right">0</td></tr>
+      <tr><td style="text-align:left">random-speed striker + a defender that starts anywhere and moves at random</td><td style="text-align:right">0</td></tr>
+      <tr><td style="text-align:left">trained against a pool of 6 learned defenders</td><td style="text-align:right">2</td></tr>
+      <tr class="win"><td style="text-align:left">noise on the defender's features, trained vs D2 (3 seeds)</td><td style="color:var(--pitch);text-align:right">35 ± 7</td></tr>
+      <tr class="win"><td style="text-align:left">noise, scripted defender only (3 seeds, never saw D2)</td><td style="color:var(--pitch);text-align:right">24 ± 3</td></tr>
+      </tbody>
+    </table>
+    <p class="note">one seed each unless noted; 100 held-out episodes; evaluated without noise. Tables: <code>docs/logs/evals/striker/</code></p>
+  </div>
 </section>
 
 <!-- ============================================================================================
