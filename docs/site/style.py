@@ -7,8 +7,9 @@ from pathlib import Path
 FONTS = Path(__file__).resolve().parent / "fonts"
 SANS, SANS_MEDIUM, SANS_SEMI = FONTS / "Inter-Regular.otf", FONTS / "Inter-Medium.otf", FONTS / "Inter-SemiBold.otf"
 SERIF, MONO = FONTS / "SourceSerif4-Semibold.ttf", FONTS / "JetBrainsMono-Regular.ttf"
-INK, INK2, RULE, PANEL, ACCENT = "#1a1a1a", "#5f6368", "#e5e5e0", "#f6f6f3", "#1d6b3a"
-ORANGE, BLUE, RED, GREEN = "#f47230", "#257de0", "#d7263d", "#1d6b3a"  # motor, macro, red team, accent
+# dark pitch theme: plots are drawn on a transparent background over the slides' #0d1a12
+BG, INK, INK2, RULE, ACCENT = "#0d1a12", "#f2f5f0", "#9fb0a5", "#23352a", "#c8f560"
+ORANGE, BLUE, RED, GREEN = "#f47230", "#4f9bff", "#ff4d5e", "#c8f560"  # motor, macro, red team, accent
 
 
 def mpl(sizes=True):
@@ -20,10 +21,11 @@ def mpl(sizes=True):
         font_manager.fontManager.addfont(str(f))
     plt.rcParams.update({
         "font.family": "Inter", "mathtext.fontset": "custom", "mathtext.rm": "Inter", "mathtext.it": "Inter:italic",
-        "mathtext.bf": "Inter:semibold", "text.color": INK, "axes.labelcolor": INK, "axes.edgecolor": "#9a9a9a",
+        "mathtext.bf": "Inter:semibold", "text.color": INK, "axes.labelcolor": INK, "axes.edgecolor": "#55665b",
         "xtick.color": INK2, "ytick.color": INK2, "axes.spines.top": False, "axes.spines.right": False,
         "axes.grid": True, "grid.color": RULE, "legend.frameon": False, "svg.fonttype": "path",
-        "savefig.bbox": "tight", "figure.facecolor": "white", "axes.titleweight": "semibold",
+        "savefig.bbox": "tight", "figure.facecolor": "none", "axes.facecolor": "none", "savefig.transparent": True,
+        "legend.labelcolor": INK, "patch.edgecolor": "none", "axes.titleweight": "semibold",
     })
     if sizes:
         plt.rcParams.update({

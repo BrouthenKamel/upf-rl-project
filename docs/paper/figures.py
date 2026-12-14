@@ -19,6 +19,7 @@ from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 HERE = Path(__file__).parent
 DATA, FIGS, TABLES = HERE / "data", HERE / "figs", HERE / "tables"
 BLUE, ORANGE, GRAY, INK, INK2 = "#257de0", "#f47230", "#b5b5b5", "#191919", "#666666"
+LIGHT_BLUE, MID = "#9cc5f0", "#f4f4f4"  # stacked-bar shade, matrix midpoint
 RUNS = {"macro_500m": ("macro-actions", BLUE), "motor_500m": ("motor control", ORANGE)}
 SCRIPTED = ["possession", "direct", "counter", "press"]
 LABEL = {"motor_500m": "Motor, 500M", "macro_100m": "Macro, 100M", "macro_500m": "Macro, 500M", "staged": "Staged, 2.15B",
@@ -113,7 +114,7 @@ def fig_long_training():
     steps = sorted(d[("choice_get_ball", 60)])
     choices = {"move": ["choice_move"], "get ball": ["choice_get_ball"], "dribble": ["choice_dribble"],
                "pass": ["choice_pass_1", "choice_pass_2", "choice_pass_3"], "shoot": ["choice_shoot"]}
-    shades = [GRAY, BLUE, ORANGE, "#9cc5f0", INK2]
+    shades = [GRAY, BLUE, ORANGE, LIGHT_BLUE, INK2]
     bottom = np.zeros(len(steps))
     for (label, keys), color in zip(choices.items(), shades):
         v = np.array([sum(d[(k, 60)][s] for k in keys) for s in steps])
@@ -143,8 +144,8 @@ def fig_head_to_head():
     for r in rows("final_league_matches.csv"):
         i, j, s = idx[r["team_a"]], idx[r["team_b"]], float(r["score"])
         m[i, j], m[j, i] = s, 1 - s
-    cmap = LinearSegmentedColormap.from_list("diverging", [ORANGE, "#f4f4f4", BLUE])
-    cmap.set_bad("white")
+    cmap = LinearSegmentedColormap.from_list("diverging", [ORANGE, MID, BLUE])
+    cmap.set_bad("none")
     fig, ax = plt.subplots(figsize=(2.5, 2.3))
     ax.imshow(np.ma.masked_invalid(m), cmap=cmap, vmin=0, vmax=1, interpolation="nearest")
     for i in range(len(order)):
@@ -233,8 +234,9 @@ def league_tex(name, bold=1):
 if __name__ == "__main__":
     if "--slides" in sys.argv:
         sys.path.insert(0, str(HERE.parent / "site"))
-        from style import mpl
-        mpl(sizes=False)
+        import style
+        style.mpl(sizes=False)
+        BLUE, GRAY, INK, INK2, LIGHT_BLUE, MID = style.BLUE, "#5d6b62", style.INK, style.INK2, "#2c5a8c", "#22332a"
         OUT, EXT = HERE.parent / "site/figs", "svg"
         for f in (fig_learning, fig_long_training, fig_head_to_head, fig_ablations):
             f()
