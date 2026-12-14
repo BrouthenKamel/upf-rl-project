@@ -39,3 +39,4 @@ docs/slides/*.toc
 
 # local screenshot, not shipped
 docs/kb/notebook/figs/rules_screen.png
+docs/slides/anim/
