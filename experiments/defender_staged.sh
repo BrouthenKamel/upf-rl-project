@@ -3,7 +3,7 @@
 #   stage 1: KEEPER_STEPS on `keeper` from scratch (striker vs keeper, no defender)
 #   stage 2: the rest on `defender`, warm-started from stage 1 exactly like eq_warm_s* (padded transfer:
 #            the new defender inputs start with zero weights, so the policy first plays as if it were not there)
-# eq_warm_s* start from keepers trained for 3M steps (docs/logs/sac/final_s*), 4.5M steps in total; this asks
+# eq_warm_s* start from keepers trained for 3M steps (runs/sac/final_s*), 4.5M steps in total; this asks
 # whether a short keeper stage is enough. 3 seeds, compared with eq_scratch_s* and eq_warm_s*.
 #
 # Why not change the defender inside one run (defender_curriculum.sh)? Because the policy reads the defender's

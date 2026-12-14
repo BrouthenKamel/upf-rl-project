@@ -29,7 +29,7 @@ def main():
     p.add_argument("--episodes", type=int, default=100)
     p.add_argument("--seed", type=int, default=123_456, help="held-out seeds, disjoint from training-time eval")
     p.add_argument("--out", default="runs/sp_eval.csv")
-    p.add_argument("--start-striker", default="docs/logs/sac/tr_s0", help="S0, as START_STRIKER in the script")
+    p.add_argument("--start-striker", default="runs/sac/tr_s0", help="S0, as START_STRIKER in the script")
     args = p.parse_args()
 
     strikers = {"S0": args.start_striker}

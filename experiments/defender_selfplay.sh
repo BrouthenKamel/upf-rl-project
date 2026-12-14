@@ -6,6 +6,7 @@
 # Then every striker is evaluated against every defender (experiments/selfplay_eval.py).
 #
 # Usage (from the repo root; uses .venv if present):  bash experiments/defender_selfplay.sh
+# Needs runs/sac/{final_s*, tr_s0}: bash experiments/restore_sac_runs.sh
 # ROUNDS, STEPS (per phase) and PREFIX (run names) can be overridden, e.g. for a quick test:
 #   ROUNDS=1 STEPS=12000 PREFIX=test_sp bash experiments/defender_selfplay.sh
 # MIX=1: the striker S_k plays half of its episodes against the scripted defender and the other half against
@@ -31,7 +32,7 @@ STR_STEPS=${STR_STEPS:-$STEPS}
 PREFIX=${PREFIX:-sp}
 EVAL_EPISODES=${EVAL_EPISODES:-100}
 MIX=${MIX:-0}
-START_STRIKER=${START_STRIKER:-docs/logs/sac/tr_s0}
+START_STRIKER=${START_STRIKER:-runs/sac/tr_s0}
 SCRIPTED_SPEEDS=${SCRIPTED_SPEEDS:-}
 COMMON=(--n-step 3 --utd 0.5 --batch-size 512 --eval-every 50000 --seed 0)
 WARM=(--actor-delay 50000 --alpha 0.01)  # as in the published warm starts: train the new critic first

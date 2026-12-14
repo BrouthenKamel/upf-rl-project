@@ -4,6 +4,7 @@
 # Same hyperparameters as the published runs sac/def_s0 and sac/tr_s*; only init/alpha/actor-delay differ.
 #
 # Usage (from the repo root; uses .venv if present):  bash experiments/defender_seeds.sh
+# Needs runs/sac/{final_s*, tr_s0}: bash experiments/restore_sac_runs.sh
 # Finished runs (those with a final model.pt) are skipped, so the script can be re-run after an interruption.
 set -euo pipefail
 
@@ -24,7 +25,7 @@ run() {
 
 for seed in 0 1 2; do
   run "eq_scratch_s$seed" --seed "$seed"
-  run "eq_warm_s$seed" --seed "$seed" --init "docs/logs/sac/final_s$seed/model.pt" --actor-delay 50000 --alpha 0.01
+  run "eq_warm_s$seed" --seed "$seed" --init "runs/sac/final_s$seed/model.pt" --actor-delay 50000 --alpha 0.01
 done
 
 # Held-out evaluation of the final checkpoints (300 episodes, as in the report's defender table).
