@@ -6,9 +6,10 @@
 \usepackage{amsmath,amssymb}
 \usepackage{tikz}
 \usepackage{pgfplots}
+\usepackage{multimedia}
 \pgfplotsset{compat=1.18}
 \usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds,decorations.pathreplacing}
-\graphicspath{{../paper/figs/}{../paper/figs/goals/}{frames/}}
+\graphicspath{{../paper/figs/}{../paper/figs/goals/}{frames/}{posters/}}
 
 % --- football look: pitch-green bars, chalk lines, team colours ---------------------------------
 \definecolor{pitch}{HTML}{1E7A2E}
@@ -42,6 +43,12 @@
 }
 \newcommand{\key}[1]{{\color{pitch}\bfseries #1}}
 \newcommand{\subnote}[1]{{\footnotesize\color{ink2}#1}}
+% a clickable clip: poster frame + play badge; plays in the PDF viewer (Okular, Acrobat) or opens the mp4
+\newcommand{\vid}[4]{\movie[width=#1,height=#2,showcontrols]{\begin{tikzpicture}
+  \node[inner sep=0] (p) {\includegraphics[width=#1,height=#2]{#3}};
+  \fill[black, opacity=0.45] (p.center) circle (0.42);
+  \fill[white] ($(p.center)+(-0.13,-0.2)$) -- ($(p.center)+(0.24,0)$) -- ($(p.center)+(-0.13,0.2)$) -- cycle;
+  \end{tikzpicture}}{../media/#4.mp4}}
 
 \title{What to Do or How to Move?}
 \subtitle{Learning four-a-side football from scratch with league self-play}
@@ -96,7 +103,8 @@
 \begin{frame}{The game}
 \begin{columns}[c]
 \column{0.58\textwidth}
-\includegraphics[width=\linewidth]{possession_vs_press.png}
+\vid{8.4cm}{5.85cm}{possession_vs_press}{scripted/possession_vs_press}\\[1pt]
+\subnote{scripted possession (red) vs press (blue) --- click to play}
 \column{0.4\textwidth}
 \begin{tikzpicture}[font=\small, every node/.style={anchor=west}]
   \node[chip=red] at (0,3.0) {\textbf{4 vs 4}: keeper + 3 field players};
@@ -107,6 +115,20 @@
 \end{tikzpicture}\\[10pt]
 \subnote{Four scripted teams (possession, direct, counter, press) pick shot / pass / dribble by expected value: training partners and yardstick.}
 \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{The rules in play}
+\centering
+\begin{tikzpicture}[font=\footnotesize]
+  \node[inner sep=0] (c0) at (0.0,0) {\vid{4.55cm}{3.17cm}{saves}{game/saves}};
+  \node[chip=pitch, below=4pt of c0, text width=4.3cm, align=center] {keeper saves: dives at shots on target};
+  \node[inner sep=0] (c1) at (4.75,0) {\vid{4.55cm}{3.17cm}{tackles}{game/tackles}};
+  \node[chip=pitch, below=4pt of c1, text width=4.3cm, align=center] {tackles and steals: the ball changes hands};
+  \node[inner sep=0] (c2) at (9.5,0) {\vid{4.55cm}{3.17cm}{set_pieces}{game/set_pieces}};
+  \node[chip=pitch, below=4pt of c2, text width=4.3cm, align=center] {set pieces: throw-ins, corners, goal kicks};
+\end{tikzpicture}\\[12pt]
+\subnote{All clips are rendered by the game's own viewer: the 500M motor-control team (red) against scripted teams.}
 \end{frame}
 
 % ------------------------------------------------------------------------------------------------
@@ -316,6 +338,22 @@ r_t = \underbrace{10\,(g^{\text{for}}_t - g^{\text{against}}_t)}_{\text{goal}}
 \end{frame}
 
 % ------------------------------------------------------------------------------------------------
+\begin{frame}{Watch it learn: one motor-control run against the possession team}
+\begin{columns}[c]
+\column{0.4\textwidth}
+\centering
+\vid{3.55cm}{7.42cm}{motor_10m_250m_500m}{progression/motor_10m_250m_500m}
+\column{0.58\textwidth}
+\begin{tikzpicture}[font=\small, every node/.style={anchor=west}]
+  \node[chip=ink2, text width=6.2cm] at (0,2.45) {\textbf{10M steps}: no plan yet};
+  \node[chip=pitch, text width=6.2cm] at (0,0) {\textbf{250M steps}: the first carries of the ball};
+  \node[chip=orange, text width=6.2cm] at (0,-2.45) {\textbf{500M steps}: the finished team escorts the ball into the goal};
+\end{tikzpicture}\\[10pt]
+\subnote{the same minute of play, top to bottom: three checkpoints of the same run}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
 \begin{frame}{How motor control scores: a skill nobody scripted}
 \centering
 \begin{tikzpicture}[font=\footnotesize]
@@ -351,6 +389,18 @@ r_t = \underbrace{10\,(g^{\text{for}}_t - g^{\text{against}}_t)}_{\text{goal}}
 \end{frame}
 
 % ------------------------------------------------------------------------------------------------
+\begin{frame}{Watch the final teams}
+\centering
+\begin{tikzpicture}[font=\footnotesize]
+  \node[inner sep=0] (a) at (0,0) {\vid{6.6cm}{4.6cm}{motor_500m_vs_macro_500m_goals}{league/motor_500m_vs_macro_500m_goals}};
+  \node[chip=orange, below=4pt of a, text width=6.3cm, align=center] {motor control (red) vs macro-actions (blue), both 500M: wins 0.98};
+  \node[inner sep=0] (b) at (7.0,0) {\vid{6.6cm}{4.6cm}{motor_500m_vs_possession_goals}{league/motor_500m_vs_possession_goals}};
+  \node[chip=orange, below=4pt of b, text width=6.3cm, align=center] {motor control vs the possession team: 7--1 in ten minutes};
+\end{tikzpicture}\\[8pt]
+\subnote{goal reels: the last 8\,s before each goal}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
 \begin{frame}{What makes learning work: one change at a time, 100M steps each}
 \begin{columns}[c]
 \column{0.68\textwidth}
@@ -369,6 +419,18 @@ r_t = \underbrace{10\,(g^{\text{for}}_t - g^{\text{against}}_t)}_{\text{goal}}
 \end{columns}
 \vspace{4pt}
 \subnote{Gray band: two seeds of the full recipe --- only gaps well beyond it count.}
+\end{frame}
+
+% ------------------------------------------------------------------------------------------------
+\begin{frame}{What the ablations look like}
+\centering
+\begin{tikzpicture}[font=\footnotesize]
+  \node[inner sep=0] (a) at (0,0) {\vid{6.6cm}{4.6cm}{full_vs_no_mirror_goals}{ablations/full_vs_no_mirror_goals}};
+  \node[chip=pitch, below=4pt of a, text width=6.3cm, align=center] {full recipe (red) vs \emph{no mirror symmetry} (blue)};
+  \node[inner sep=0] (b) at (7.0,0) {\vid{6.6cm}{4.6cm}{goals_only_vs_possession}{ablations/goals_only_vs_possession}};
+  \node[chip=red, below=4pt of b, text width=6.3cm, align=center] {\emph{goals-only reward} (red) vs possession: no shape, no defence};
+\end{tikzpicture}\\[8pt]
+\subnote{100M-step runs from the ablation league}
 \end{frame}
 
 % ------------------------------------------------------------------------------------------------
