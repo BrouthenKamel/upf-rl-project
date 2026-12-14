@@ -20,6 +20,7 @@ HERE = Path(__file__).parent
 DATA, FIGS, TABLES = HERE / "data", HERE / "figs", HERE / "tables"
 BLUE, ORANGE, GRAY, INK, INK2 = "#257de0", "#f47230", "#b5b5b5", "#191919", "#666666"
 LIGHT_BLUE, MID = "#9cc5f0", "#f4f4f4"  # stacked-bar shade, matrix midpoint
+FS = 1  # scale of the explicit font sizes (1.15 for the slides)
 RUNS = {"macro_500m": ("macro-actions", BLUE), "motor_500m": ("motor control", ORANGE)}
 SCRIPTED = ["possession", "direct", "counter", "press"]
 LABEL = {"motor_500m": "Motor, 500M", "macro_100m": "Macro, 100M", "macro_500m": "Macro, 500M", "staged": "Staged, 2.15B",
@@ -99,7 +100,7 @@ def fig_long_training():
     d = defaultdict(dict)
     for r in rows("long_training_diagnosis.csv"):
         d[(r["metric"], int(r["game_seconds"]))][int(r["step_m"])] = float(r["value"])
-    fig, (a, b, e) = plt.subplots(1, 3, figsize=(5.5, 1.7), gridspec_kw={"wspace": 0.5})
+    fig, (a, b, e) = plt.subplots(1, 3, figsize=(5.5, 1.7), gridspec_kw={"wspace": 0.5 * FS})
     for secs, color, label in ((60, GRAY, "1-min games (as trained)"), (300, BLUE, "5-min games")):
         x = sorted(d[("score_mean", secs)])
         a.plot(x, [d[("score_mean", secs)][s] for s in x], color=color, marker="o", ms=3, label=label)
@@ -122,7 +123,7 @@ def fig_long_training():
         bottom += v
     b.set_xticks(range(len(steps)), [str(s) for s in steps], fontsize=6)
     b.set(xlabel="environment steps (M)", ylabel="share of choices", ylim=(0, 1))
-    b.legend(loc="upper center", ncol=3, fontsize=5.5, handlelength=0.8, columnspacing=0.8, bbox_to_anchor=(0.5, -0.3))
+    b.legend(loc="upper center", ncol=3, fontsize=5.5 * FS, handlelength=0.8, columnspacing=0.8, bbox_to_anchor=(0.5, -0.3))
     b.grid(axis="x", visible=False)
     b.set_title("(b) choices (original)", loc="left")
     x = sorted(d[("choice_entropy", 60)])
@@ -131,7 +132,7 @@ def fig_long_training():
     if xs:
         e.plot(xs, smooth(ys, 15), color=ORANGE, lw=1.0, label="final recipe")
     e.set(xlabel="environment steps (M)", ylabel="choice entropy (nats)", ylim=(0, 2), xlim=(0, 520))
-    e.legend(loc="upper right", handlelength=1.2, fontsize=5.5)
+    e.legend(loc="upper right", handlelength=1.2, fontsize=5.5 * FS)
     e.set_title("(c) entropy", loc="left")
     save(fig, "fig_long_training")
 
@@ -151,11 +152,11 @@ def fig_head_to_head():
     for i in range(len(order)):
         for j in range(len(order)):
             if i != j:
-                ax.text(j, i, f"{m[i, j]:.2f}".lstrip("0"), ha="center", va="center", fontsize=5.5,
+                ax.text(j, i, f"{m[i, j]:.2f}".lstrip("0"), ha="center", va="center", fontsize=5.5 * FS,
                         color="white" if abs(m[i, j] - 0.5) > 0.3 else INK)
     names = [PLAIN[t] for t in order]
-    ax.set_xticks(range(len(order)), names, rotation=90, fontsize=6)
-    ax.set_yticks(range(len(order)), names, fontsize=6)
+    ax.set_xticks(range(len(order)), names, rotation=90, fontsize=6 * FS)
+    ax.set_yticks(range(len(order)), names, fontsize=6 * FS)
     ax.grid(False)
     for s in ax.spines.values():
         s.set_visible(False)
@@ -200,7 +201,7 @@ def fig_ablations():
     a.axvspan(lo, hi, color=INK2, alpha=0.12, lw=0)
     a.barh(y, mean, color=color, height=0.62)
     for yi, m in zip(y, mean):
-        a.text(m + 0.008, yi, f"{m:.2f}", va="center", fontsize=6, color=INK)
+        a.text(m + 0.008, yi, f"{m:.2f}", va="center", fontsize=6 * FS, color=INK)
     a.axvline(0.5, color=INK2, lw=0.5, ls=":")
     a.set_yticks(y, [ABLATION_NAME[t] for t in teams])
     for tick, t in zip(a.get_yticklabels(), teams):
@@ -236,7 +237,9 @@ if __name__ == "__main__":
         sys.path.insert(0, str(HERE.parent / "site"))
         import style
         style.mpl(sizes=False)
-        BLUE, GRAY, INK, INK2, LIGHT_BLUE, MID = style.BLUE, "#5d6b62", style.INK, style.INK2, "#2c5a8c", "#22332a"
+        plt.rcParams.update({"font.size": 8.5, "axes.titlesize": 9, "axes.labelsize": 8.5, "xtick.labelsize": 7.5,
+                             "ytick.labelsize": 7.5, "legend.fontsize": 7.5})
+        FS = 1.15
         OUT, EXT = HERE.parent / "site/figs", "svg"
         for f in (fig_learning, fig_long_training, fig_head_to_head, fig_ablations):
             f()

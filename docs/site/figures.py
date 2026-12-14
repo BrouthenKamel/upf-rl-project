@@ -41,14 +41,14 @@ PANELS = [  # (tag, title, note)
 
 
 def fig_diagnostics():
-    fig, axes = plt.subplots(2, 3, figsize=(11.5, 5.4))  # shown 1150 px wide
+    fig, axes = plt.subplots(2, 3, figsize=(11.5, 6.2))  # shown 1150 px wide
     for ax, (tag, title, note) in zip(axes.flat, PANELS):
         for run, (label, color) in RUNS.items():
             x, y = series(run, tag)
             if len(x):
                 ax.plot(x, y, color=color, label=label)
         ax.set_title(title, loc="left")
-        ax.text(0.0, -0.24, note, transform=ax.transAxes, fontsize=10, color=INK2)
+        ax.text(0.0, -0.3, note, transform=ax.transAxes, fontsize=11, color=INK2)
         if tag == "main/score_vs_snapshot":
             ax.axhline(0.5, color=INK2, lw=1, ls="--")
         ax.set_xticks([0, 250, 500])
