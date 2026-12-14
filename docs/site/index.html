@@ -55,6 +55,8 @@ math { font-size: 1.05em; }
 /* title & dividers: a chalk pitch */
 .pitchbg { background: var(--pitch); color: var(--chalk); }
 .pitchbg svg.lines { position: absolute; inset: 0; opacity: .28; }
+.pitchbg video.hero { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .22; }
+.pitchbg .t { z-index: 1; }
 .pitchbg .t { position: absolute; left: 0; right: 0; top: 230px; text-align: center; }
 .pitchbg h1 { font-size: 58px; margin: 0 0 18px; }
 .pitchbg p { font-size: 25px; margin: 0; opacity: .92; }
@@ -83,6 +85,27 @@ math { font-size: 1.05em; }
 #toc a { display: block; padding: 5px 20px; color: var(--chalk); text-decoration: none; }
 #toc a:hover, #toc a.cur { background: rgba(255,255,255,.12); }
 svg text { font-family: inherit; }
+/* challenge slides: a duel video on top, problem / fix / result below */
+.strip { display: flex; gap: 18px; margin-top: 14px; }
+.strip > div { flex: 1; font-size: 17px; line-height: 1.35; }
+.strip h4 { margin: 0 0 4px; font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink2); }
+.bars { font-size: 14px; }
+.bars .row { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+.bars .lab { width: 118px; text-align: right; color: var(--ink2); }
+.bars .bar { height: 16px; border-radius: 0 4px 4px 0; background: var(--gray); }
+.bars .bar.arm { background: var(--red); } .bars .bar.good { background: var(--pitch); }
+.bars .val { font-weight: 700; }
+.wall { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.wall .reveal { position: relative; }
+.wall .cap { position: absolute; left: 8px; top: 6px; margin: 0; z-index: 2; }
+.wall .cap .chip { font-size: 14px; margin: 0; opacity: .93; }
+/* speaker notes (N) */
+.notes { display: none; }
+#notes { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(10,30,15,.94); color: #e9f3ea; font-size: 17px;
+  line-height: 1.4; padding: 10px 190px 14px 20px; z-index: 25; display: none; }
+#notes.open { display: block; }
+#notes .clock { position: absolute; right: 18px; top: 10px; font-size: 22px; font-weight: 700; text-align: right; }
+#notes .clock small { display: block; font-size: 13px; font-weight: 400; opacity: .8; }
 </style>
 </head>
 <body>
@@ -121,30 +144,35 @@ svg text { font-family: inherit; }
 <!-- ============================================================================================
      PART B — MULTI-AGENT
      ============================================================================================ -->
-<section class="slide pitchbg" id="b" data-title="Part B — Multi-agent self-play" data-part="B">
+<section class="slide pitchbg" id="b" data-title="Part B: multi-agent self-play" data-part="B">
+  <video class="hero" src="../media/league/motor_500m_vs_possession_goals.mp4" muted loop playsinline preload="metadata"></video>
   <svg class="lines" viewBox="0 0 1280 720"><g fill="none" stroke="#f4f4f0" stroke-width="2">
     <rect x="30" y="30" width="1220" height="660"/><line x1="640" y1="30" x2="640" y2="690"/><circle cx="640" cy="360" r="95"/></g></svg>
   <div class="t"><p style="font-size:22px;opacity:.8">Part B</p><h1>What to Do or How to Move?</h1>
     <p>Learning four-a-side football from scratch with league self-play</p></div>
+  <aside class="notes" data-sec="5">Part B: the same game, now four players per team, all learning together.</aside>
 </section>
 
 <section class="slide" id="b-question" data-title="The question" data-part="B">
   <h2>The question<span class="part">PART B</span></h2>
   <div class="body">
-    <div class="cols" style="height:400px">
-      <div class="col box pitch center reveal"><h3 style="color:var(--pitch)">what to do — macro-actions</h3>
+    <div class="cols" style="height:auto;align-items:stretch;margin-top:4px">
+      <div class="col box pitch center reveal"><h3 style="color:var(--pitch)">what to do: macro-actions</h3>
         <span class="chip pitch">move</span><span class="chip pitch">get ball</span><span class="chip pitch">dribble</span><span class="chip pitch">shoot</span><br>
         <span class="chip pitch">pass → teammate 1 / 2 / 3</span>
-        <p class="note">a scripted controller executes the choice</p></div>
-      <div style="font-size:34px;font-weight:700">vs</div>
-      <div class="col box orange center reveal"><h3 style="color:var(--orange)">how to move — motor control</h3>
+        <p class="note" style="margin:6px 0 0">a scripted controller executes the choice</p>
+        <div class="vid" style="width:330px;margin:8px auto 0"><video src="../media/league/macro_500m_vs_possession_goals.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div></div>
+      <div style="font-size:34px;font-weight:700;align-self:center">vs</div>
+      <div class="col box orange center reveal"><h3 style="color:var(--orange)">how to move: motor control</h3>
         <span class="chip orange">forward</span><span class="chip orange">lateral</span><span class="chip orange">turn</span><br>
         <span class="chip orange">kick power</span><span class="chip orange">kick angle</span>
-        <p class="note">the policy drives the body directly</p></div>
+        <p class="note" style="margin:6px 0 0">the policy drives the body directly</p>
+        <div class="vid" style="width:330px;margin:8px auto 0"><video src="../media/league/motor_500m_vs_possession_goals.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div></div>
     </div>
-    <p class="center reveal" style="font-size:21px;margin-top:20px">same game · same learner · same budget (500M steps)<br>
+    <p class="center reveal" style="font-size:21px;margin-top:14px">same game · same learner · same budget (500M steps)<br>
       <span class="key">which one should a learned team control?</span></p>
   </div>
+  <aside class="notes" data-sec="15">Our question: should the network choose football actions, like pass or shoot, or move the body directly? Same learner, same budget.</aside>
 </section>
 
 <section class="slide" id="b-game" data-title="The game" data-part="B">
@@ -163,6 +191,7 @@ svg text { font-family: inherit; }
       <p class="note reveal" style="margin-top:22px">Four scripted teams (possession, direct, counter, press) pick shot / pass / dribble by expected value: training partners and yardstick.</p>
     </div>
   </div></div>
+  <aside class="notes" data-sec="15">Four against four, real rules: ball control, tackles, a diving keeper, throw-ins and corners. 4096 matches run at once on one GPU. These scripted teams are our sparring partners and our yardstick.</aside>
 </section>
 
 <section class="slide" id="b-rules" data-title="The rules in play" data-part="B">
@@ -178,6 +207,7 @@ svg text { font-family: inherit; }
     </div>
     <p class="note center" style="margin-top:30px">All clips are rendered by the game's own viewer: the 500M motor-control team (red) against scripted teams.</p>
   </div>
+  <aside class="notes" data-sec="0">Optional: the rules in play.</aside>
 </section>
 
 <section class="slide" id="b-mdp" data-title="The MDP" data-part="B">
@@ -192,9 +222,10 @@ svg text { font-family: inherit; }
         <tr><td><math><msub><mi mathvariant="script">A</mi><mi>i</mi></msub></math></td><td>motor <math><msup><mrow><mo stretchy="false">[</mo><mo>−</mo><mn>1</mn><mo>,</mo><mn>1</mn><mo stretchy="false">]</mo></mrow><mn>5</mn></msup></math> <i>or</i> macro: 7 choices × a direction in <math><msup><mi>ℝ</mi><mn>2</mn></msup></math></td></tr>
         <tr><td><math><mi>P</mi></math></td><td>physics with kick noise, Δt = 0.1 s; opponent drawn from the league</td></tr>
         <tr><td><math><mi>r</mi></math></td><td>±10 per goal + potential-based shaping (zero-sum game)</td></tr>
-        <tr><td><math><mi>γ</mi></math></td><td>0.995 — effective horizon ≈ 200 steps = 20 s</td></tr>
+        <tr><td><math><mi>γ</mi></math></td><td>0.995: the agent looks about 200 steps (20 s) ahead</td></tr>
         <tr><td><math><msub><mi>ρ</mi><mn>0</mn></msub></math></td><td>kickoff, or random positions in 30% of games</td></tr>
-        <tr><td><math><mi>T</mi></math></td><td>a game of 1–5 min = 600–3000 steps; time-outs bootstrapped</td></tr>
+        <tr><td><math><mi>T</mi></math></td><td>a game of 1–5 min = 600–3000 steps; at the time limit the critic's value stands in for the rest</td></tr>
+        <tr class="win"><td>goal</td><td><math><munder><mi>max</mi><mi>θ</mi></munder><mspace width="0.3em"/><msub><mi>𝔼</mi><mrow><mi>opp</mi><mo>∼</mo><mtext>league</mtext></mrow></msub><mo stretchy="false">[</mo><munder><mo>∑</mo><mi>t</mi></munder><msup><mi>γ</mi><mi>t</mi></msup><msubsup><mi>r</mi><mi>t</mi><mi>i</mi></msubsup><mo stretchy="false">]</mo></math> for every player <i>i</i></td></tr>
         </tbody>
       </table>
     </div>
@@ -218,6 +249,7 @@ svg text { font-family: inherit; }
       <p class="note center">each player acts every 0.1 s</p>
     </div>
   </div></div>
+  <aside class="notes" data-sec="20">Formally a two-team Markov game. One shared policy controls each of our four players from its own view. Reward is plus or minus ten per goal plus shaping. Each player maximises its discounted return against opponents drawn from a league.</aside>
 </section>
 
 <section class="slide" id="b-obs" data-title="Observation and actions" data-part="B">
@@ -256,6 +288,7 @@ svg text { font-family: inherit; }
         <p class="note center" style="margin:0">scripted controller → motor command, every 0.1 s</p></div>
     </div>
   </div>
+  <aside class="notes" data-sec="0">Optional: 86 numbers per player, all in the team's own frame. Motor: five continuous commands. Macro: seven choices plus a direction.</aside>
 </section>
 
 <section class="slide" id="b-reward" data-title="Reward" data-part="B">
@@ -297,6 +330,7 @@ svg text { font-family: inherit; }
       </div>
     </div>
   </div>
+  <aside class="notes" data-sec="10">Goals, plus shaping written as a difference of potentials, so it cannot change which policy is best. It fades to a quarter.</aside>
 </section>
 
 <section class="slide" id="b-network" data-title="The network" data-part="B">
@@ -332,6 +366,7 @@ svg text { font-family: inherit; }
       <span class="note">an attack learned down one wing is known down the other</span>
     </div>
   </div>
+  <aside class="notes" data-sec="10">Two small MLPs. The key trick is the mirror wrapper: the policy is exactly symmetric between the two wings.</aside>
 </section>
 
 <section class="slide" id="b-ppo" data-title="Learning algorithm: PPO" data-part="B">
@@ -364,10 +399,11 @@ svg text { font-family: inherit; }
         <path d="M430,260 Q440,340 396,380" fill="none" stroke="#666" stroke-width="2" marker-end="url(#ah4)"/>
         <path d="M130,400 Q80,360 90,271" fill="none" stroke="#666" stroke-width="2" marker-end="url(#ah4)"/>
         <path d="M90,185 Q80,80 134,60" fill="none" stroke="#666" stroke-width="2" marker-end="url(#ah4)"/>
-        <text x="40" y="120" font-size="15" fill="#666">opponents</text>
+        <text x="14" y="140" font-size="15" fill="#666">opponents</text>
       </svg>
     </div>
   </div></div>
+  <aside class="notes" data-sec="15">Plain PPO on every player-step: GAE advantages, the clipped objective, value loss. 262 thousand steps per update.</aside>
 </section>
 
 <section class="slide" id="b-league" data-title="League self-play" data-part="B">
@@ -384,13 +420,14 @@ svg text { font-family: inherit; }
       <text x="190" y="338" text-anchor="middle" font-size="19">4 scripted teams</text><text x="190" y="366" text-anchor="middle" font-size="15" fill="#666">possession, direct, counter, press</text>
       <rect x="840" y="150" width="330" height="110" rx="10" fill="#eef5fd" stroke="#257de0" stroke-width="2"/>
       <text x="1005" y="188" text-anchor="middle" font-size="19">16 past versions</text>
-      <text x="1005" y="214" text-anchor="middle" font-size="15">8 most recent + 8 reservoir</text><text x="1005" y="236" text-anchor="middle" font-size="15">(a uniform sample of the whole run)</text>
+      <text x="1005" y="214" text-anchor="middle" font-size="15">8 most recent + 8 older ones</text><text x="1005" y="236" text-anchor="middle" font-size="15">(sampled evenly over the whole run)</text>
       <path d="M340,90 L484,180" stroke="#d7263d" stroke-width="3" marker-end="url(#ah5)"/><text x="420" y="118" font-size="24" font-weight="700" fill="#d7263d">50%</text>
       <path d="M340,330 L484,232" stroke="#666" stroke-width="3" marker-end="url(#ah5)"/><text x="420" y="320" font-size="24" font-weight="700" fill="#666">20%</text>
       <path d="M840,205 L716,205" stroke="#257de0" stroke-width="3" marker-end="url(#ah5)"/><text x="755" y="190" font-size="24" font-weight="700" fill="#257de0">30%</text>
     </svg>
-    <p class="center reveal"><span class="chip orange" style="font-size:20px">within a group: weight ∝ (1 − p)², p = recent score against it ⇒ hard opponents more often</span></p>
+    <p class="center reveal"><span class="chip orange" style="font-size:20px">past versions are drawn with weight ∝ (1 − p)², p = our recent score against them: hard opponents come up more often</span></p>
   </div>
+  <aside class="notes" data-sec="10">Half the games against itself, a fifth against scripted teams, the rest against past versions, harder ones more often.</aside>
 </section>
 
 <section class="slide" id="b-eval" data-title="Evaluation" data-part="B">
@@ -420,17 +457,136 @@ svg text { font-family: inherit; }
       <p class="note reveal" style="margin-top:20px">Strength depends on the opponent's style, so a team ranks high only by beating many styles. Short games hide differences: 85% of 1-minute games end level.</p>
     </div>
   </div></div>
+  <aside class="notes" data-sec="0">Optional: we judge teams in a league table of long games, since short games are mostly draws.</aside>
 </section>
 
+<section class="slide" id="b-ablations" data-title="Ablations: what makes learning work" data-part="B">
+  <h2>What makes learning work: remove one piece at a time<span class="part">PART B</span></h2>
+  <div class="body"><div class="cols">
+    <div class="col reveal" style="flex:2.3"><img class="fig" src="figs/fig_ablations.svg" alt="ablations">
+      <p class="note">8 runs of 100M steps from scratch, each changing one piece, all played against each other and the scripted teams in one league.
+        Gray band: two seeds of the full recipe, so only gaps well beyond it count.</p></div>
+    <div class="col chips-col">
+      <div class="key reveal">needed</div>
+      <div class="reveal"><span class="chip pitch">1 mirror symmetry</span><span class="chip pitch">2 reward shaping</span><span class="chip pitch">3 scripted opponents</span></div>
+      <div class="reveal" style="color:var(--red);font-weight:700;margin-top:14px">harmful</div>
+      <div class="reveal"><span class="chip red">4 practice drills</span></div>
+      <div class="reveal" style="color:var(--ink2);font-weight:700;margin-top:14px">style, not strength</div>
+      <div class="reveal"><span class="chip gray">5 motor control, geometry features</span></div>
+    </div>
+  </div></div>
+  <aside class="notes" data-sec="15">Each run changes one thing from the full recipe. Then we let them all play each other. The next slides take them one at a time, as the problems they solve.</aside>
+</section>
+<section class="slide" id="b-abl-mirror" data-title="Challenge 1: left and right are the same game" data-part="B">
+  <h2>Challenge 1: left and right are the same game<span class="part">PART B</span></h2>
+  <div class="body" style="padding-top:12px">
+    <div class="vid" style="max-width:1010px;margin:0 auto"><video src="../media/ablations/duel_mirror.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
+    <div class="note center" style="font-size:13px;margin-top:3px">both against the possession team from the same start; 45 s chosen where the measured difference shows. The bars are over 1536 league games.</div>
+    <div class="strip" style="margin-top:8px">
+      <div class="reveal"><h4>problem</h4>A plain network sees an attack down the left and the same attack down the right as two unrelated situations, and must learn each one separately.</div>
+      <div class="reveal"><h4>fix</h4>Average the network with its mirror image: <math><mi>f</mi><mo stretchy="false">(</mo><mi>o</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo stretchy="false">(</mo><mi>g</mi><mo stretchy="false">(</mo><mi>o</mi><mo stretchy="false">)</mo><mo>+</mo><mi>S</mi><mi>g</mi><mo stretchy="false">(</mo><mi>M</mi><mi>o</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo></math>. What it learns on one wing, it knows on the other, exactly.</div>
+      <div class="reveal"><h4>score against the league</h4><div class="bars"><div class="row"><span class="lab">full recipe</span><span class="bar " style="width:123px"></span><span class="val">0.52</span></div><div class="row"><span class="lab">2nd seed</span><span class="bar " style="width:114px"></span><span class="val">0.48</span></div><div class="row"><span class="lab">no mirror</span><span class="bar arm" style="width:81px"></span><span class="val">0.34</span></div></div>
+        <div class="note" style="margin-top:4px">goals per 5-min game: 0.77 for, 1.38 against (full recipe: 0.76, 0.69)</div></div>
+    </div>
+  </div>
+  <aside class="notes" data-sec="20">Left: the full recipe. Right: the same recipe without symmetry, same opponent, same start. Without it the team concedes twice as many goals.</aside>
+</section>
+<section class="slide" id="b-abl-mirror-look" data-title="A closer look: the mirror test" data-part="B">
+  <h2>A closer look: show the team a situation, then its mirror image<span class="part">PART B</span></h2>
+  <div class="body" style="padding-top:10px"><div class="cols">
+    <figure class="col reveal" style="flex:1.7"><img class="fig" src="figs/mirror_test.svg" alt="mirror test"></figure>
+    <div class="col chips-col" style="font-size:18px">
+      <p class="reveal" style="margin-top:0"><span style="color:#c9b400;font-weight:700">yellow:</span> where each red player goes in the next 1.5 s</p>
+      <p class="reveal"><b>dashed white:</b> the left-hand moves, mirrored: what a symmetric team should do</p>
+      <span class="chip pitch reveal">with symmetry: off by 3.5 cm</span>
+      <span class="chip red reveal">without: off by 3.1 m; the keeper runs the wrong way</span>
+      <p class="note reveal">Both situations are played with the same random draws and no kick noise. The few centimetres left come from the game around the network.</p>
+    </div>
+  </div></div>
+  <aside class="notes" data-sec="0">Optional. Same frozen situation, flipped top to bottom. The symmetric team answers with the mirrored moves; the other one does something else.</aside>
+</section>
+<section class="slide" id="b-abl-shaping" data-title="Challenge 2: goals are too rare to learn from" data-part="B">
+  <h2>Challenge 2: goals are too rare to learn from<span class="part">PART B</span></h2>
+  <div class="body" style="padding-top:12px">
+    <div class="vid" style="max-width:1010px;margin:0 auto"><video src="../media/ablations/duel_shaping.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
+    <div class="note center" style="font-size:13px;margin-top:3px">both against the possession team from the same start; 45 s chosen where the measured difference shows. The bars are over 1536 league games.</div>
+    <div class="strip" style="margin-top:8px">
+      <div class="reveal"><h4>problem</h4>Early on, players move almost at random and goals almost never happen: one goal reward in thousands of steps gives the learner nothing to follow.</div>
+      <div class="reveal"><h4>fix</h4>Add potential-based shaping, <math><mi>γ</mi><mi>Φ</mi><mo stretchy="false">(</mo><msup><mi>s</mi><mo>′</mo></msup><mo stretchy="false">)</mo><mo>−</mo><mi>Φ</mi><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo></math> (near the ball, spacing, keeper, possession). It cannot change the best policy, and it fades to ¼ by 80M steps.</div>
+      <div class="reveal"><h4>score against the league</h4><div class="bars"><div class="row"><span class="lab">full recipe</span><span class="bar " style="width:123px"></span><span class="val">0.52</span></div><div class="row"><span class="lab">2nd seed</span><span class="bar " style="width:114px"></span><span class="val">0.48</span></div><div class="row"><span class="lab">goals only</span><span class="bar arm" style="width:64px"></span><span class="val">0.27</span></div></div>
+        <div class="note" style="margin-top:4px">goals per 5-min game: 0.91 for, 2.10 against (full recipe: 0.76, 0.69)</div></div>
+    </div>
+  </div>
+  <aside class="notes" data-sec="20">Left: with shaping. Right: trained on goals alone. It has no shape and no defence: it concedes three times as many goals.</aside>
+</section>
+<section class="slide" id="b-abl-shaping-look" data-title="A closer look: the reward in one game" data-part="B">
+  <h2>A closer look: the reward in one game<span class="part">PART B</span></h2>
+  <div class="body">
+    <figure class="reveal"><img class="fig" src="figs/reward_trace.svg" alt="reward trace" style="width:90%;margin:0 auto"></figure>
+    <p class="center reveal" style="font-size:20px;margin-top:10px">the goal reward is one spike in 3000 steps; the shaping terms give feedback all through the game</p>
+  </div>
+  <aside class="notes" data-sec="0">Optional. Shaping terms are differences of a potential, so whatever they pay along the way they take back: the best policy is the same as with goals alone.</aside>
+</section>
+<section class="slide" id="b-abl-opponents" data-title="Challenge 3: playing only yourself gives a narrow team" data-part="B">
+  <h2>Challenge 3: playing only yourself gives a narrow team<span class="part">PART B</span></h2>
+  <div class="body" style="padding-top:12px">
+    <div class="vid" style="max-width:1010px;margin:0 auto"><video src="../media/ablations/duel_opponents.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
+    <div class="note center" style="font-size:13px;margin-top:3px">both against the possession team from the same start; 45 s chosen where the measured difference shows. The bars are over 1536 league games.</div>
+    <div class="strip" style="margin-top:8px">
+      <div class="reveal"><h4>problem</h4>In pure self-play the team only meets its own habits. It learns to beat itself and can stay blind to styles it never faces.</div>
+      <div class="reveal"><h4>fix</h4>Spend 20% of games against the four scripted styles (possession, direct, counter, press), and 30% against past versions of itself.</div>
+      <div class="reveal"><h4>score against the league</h4><div class="bars"><div class="row"><span class="lab">full recipe</span><span class="bar " style="width:123px"></span><span class="val">0.52</span></div><div class="row"><span class="lab">2nd seed</span><span class="bar " style="width:114px"></span><span class="val">0.48</span></div><div class="row"><span class="lab">self-play only</span><span class="bar arm" style="width:99px"></span><span class="val">0.42</span></div></div>
+        <div class="note" style="margin-top:4px">goals per 5-min game: 0.83 for, 1.15 against (full recipe: 0.76, 0.69)</div></div>
+    </div>
+  </div>
+  <aside class="notes" data-sec="15">Left: with scripted opponents in the mix. Right: self-play only. Against the possession team, which it never met, it concedes much more.</aside>
+</section>
+<section class="slide" id="b-abl-drills" data-title="Challenge 4: practice drills held the team back" data-part="B">
+  <h2>Challenge 4: practice drills held the team back<span class="part">PART B</span></h2>
+  <div class="body" style="padding-top:12px">
+    <div class="vid" style="max-width:1010px;margin:0 auto"><video src="../media/ablations/duel_drills.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
+    <div class="note center" style="font-size:13px;margin-top:3px">both against the possession team from the same start; 45 s chosen where the measured difference shows. The bars are over 1536 league games.</div>
+    <div class="strip" style="margin-top:8px">
+      <div class="reveal"><h4>problem</h4>We started 15% of games from hand-made set-ups (1 vs 1 shots, 2 vs 1 counters) to practise rare moments. It backfired.</div>
+      <div class="reveal"><h4>fix</h4>Remove them: whole games only. Our best explanation: drill starts look unlike real play and take 15% of the experience from whole games. The biggest single gain; the final recipe has none.</div>
+      <div class="reveal"><h4>score against the league</h4><div class="bars"><div class="row"><span class="lab">full recipe</span><span class="bar " style="width:123px"></span><span class="val">0.52</span></div><div class="row"><span class="lab">2nd seed</span><span class="bar " style="width:114px"></span><span class="val">0.48</span></div><div class="row"><span class="lab">no drills</span><span class="bar good" style="width:181px"></span><span class="val">0.76</span></div></div>
+        <div class="note" style="margin-top:4px">goals per 5-min game: 1.51 for, 0.43 against (full recipe: 0.76, 0.69)</div></div>
+    </div>
+  </div>
+  <aside class="notes" data-sec="20">This one went the other way. Left: no drills. Right: with drills. Dropping them was the biggest single improvement we found.</aside>
+</section>
+<section class="slide" id="b-abl-style" data-title="Challenge 5: some choices change the style, not the strength" data-part="B">
+  <h2>Challenge 5: some choices change the style, not the strength<span class="part">PART B</span></h2>
+  <div class="body" style="padding-top:12px">
+    <div class="vid" style="max-width:1010px;margin:0 auto"><video src="../media/ablations/duel_style.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
+    <div class="note center" style="font-size:13px;margin-top:3px">both against the possession team from the same start; 45 s chosen as the most open stretch of play. The bars are over 1536 league games.</div>
+    <div class="strip" style="margin-top:8px">
+      <div class="reveal"><h4>problem</h4>Does the policy need ready-made football actions, or hand-made geometry inputs (shot and pass chances)?</div>
+      <div class="reveal"><h4>fix</h4>At 100M steps neither matters for strength. Motor control plays open, end-to-end games: more goals for and against. Only longer training tells them apart: the next slides train both to 500M steps.</div>
+      <div class="reveal"><h4>score against the league</h4><div class="bars"><div class="row"><span class="lab">full recipe</span><span class="bar " style="width:123px"></span><span class="val">0.52</span></div><div class="row"><span class="lab">2nd seed</span><span class="bar " style="width:114px"></span><span class="val">0.48</span></div><div class="row"><span class="lab">no geometry</span><span class="bar " style="width:117px"></span><span class="val">0.49</span></div><div class="row"><span class="lab">motor control</span><span class="bar" style="background:var(--orange);width:126px"></span><span class="val">0.53</span></div></div>
+        <div class="note" style="margin-top:4px">goals per 5-min game: 1.74 for, 1.46 against (full recipe: 0.76, 0.69)</div></div>
+    </div>
+  </div>
+  <aside class="notes" data-sec="10">Left: motor control. Right: macro-actions. Same strength at 100M steps, very different games. That is why we trained both to 500M.</aside>
+</section>
 <section class="slide" id="b-routes" data-title="Two routes to a team" data-part="B">
   <h2>Two routes to a team<span class="part">PART B</span></h2>
   <div class="body">
     <figure class="reveal"><img class="fig" src="figs/fig_learning.svg" alt="learning curves" style="width:92%;margin:0 auto"></figure>
     <div class="cols" style="height:auto;margin-top:14px">
-      <div class="col box blue reveal" style="font-size:18px"><b style="color:var(--blue)">macro-actions:</b> beat the scripted teams by 120M steps, then flat at 0.57–0.59 — capped by the controller</div>
+      <div class="col box blue reveal" style="font-size:18px"><b style="color:var(--blue)">macro-actions:</b> beat the scripted teams by 120M steps, then flat at 0.57–0.59: the scripted controller caps it</div>
       <div class="col box orange reveal" style="font-size:18px"><b style="color:var(--orange)">motor control:</b> defends first, learns to carry the ball, overtakes by 260M, ends at 0.96</div>
     </div>
   </div>
+  <aside class="notes" data-sec="15">Two 500M-step runs. Macro-actions beat the scripted teams by 120M and then stop improving. Motor control defends first, learns to carry the ball, overtakes at 260M and ends near 1.</aside>
+</section>
+
+<section class="slide" id="b-diagnostics" data-title="Is training healthy?" data-part="B">
+  <h2>Is training healthy? PPO's own measurements over 500M steps<span class="part">PART B</span></h2>
+  <div class="body" style="padding-top:14px">
+    <figure class="reveal"><img class="fig" src="figs/fig_diagnostics.svg" alt="training diagnostics" style="width:94%;margin:0 auto"></figure>
+  </div>
+  <aside class="notes" data-sec="0">Optional, for questions. Updates stay small, the critic keeps up, exploration narrows on schedule, and both teams keep beating their own past versions: no sign of collapse.</aside>
 </section>
 
 <section class="slide" id="b-learn" data-title="Watch it learn" data-part="B">
@@ -446,6 +602,7 @@ svg text { font-family: inherit; }
       <p class="note" style="margin-top:30px">the same minute of play, top to bottom: three checkpoints of the same run</p>
     </div>
   </div></div>
+  <aside class="notes" data-sec="10">The same run at 10M, 250M and 500M steps: no plan, first carries, then the finished team.</aside>
 </section>
 
 <section class="slide" id="b-scores" data-title="How motor control scores" data-part="B">
@@ -462,6 +619,28 @@ svg text { font-family: inherit; }
       <span class="chip blue" style="font-size:20px">macro: ~7 shots, 0.5 goals a game</span></p>
     <p class="note center">500M motor-control team (red) vs the possession team; frames from the game renderer.</p>
   </div>
+  <aside class="notes" data-sec="15">How it scores: three players escort the carrier and walk the ball past the keeper. Nobody scripted this. Two shots, four goals a game.</aside>
+</section>
+
+<section class="slide" id="b-styles" data-title="Two styles of play" data-part="B">
+  <h2>Two styles of play: where the players go, and who gets the ball<span class="part">PART B</span></h2>
+  <div class="body" style="padding-top:8px"><div class="cols" style="gap:20px">
+    <div class="col" style="flex:2.2">
+      <figure class="reveal"><img class="fig" src="figs/heat_style.svg" alt="where the field players stand"></figure>
+      <figure class="reveal" style="margin-top:4px"><img class="fig" src="figs/net_style.svg" alt="who hands the ball to whom"></figure>
+    </div>
+    <div class="col chips-col" style="font-size:16px">
+      <div class="reveal"><b style="color:var(--orange)">motor control</b><br>
+        <span class="chip orange">7.1 goals for, 1.1 against</span><span class="chip orange">ball handed on 4 times</span>
+        <span class="chip orange">moves up as a group around the ball</span></div>
+      <div class="reveal" style="margin-top:14px"><b style="color:var(--blue)">macro-actions</b><br>
+        <span class="chip blue">1.2 goals for, 0.8 against</span><span class="chip blue">ball handed on 21 times</span>
+        <span class="chip blue">spread over the whole pitch</span></div>
+      <p class="note reveal" style="margin-top:16px">Per 10 minutes, from 32 recorded 5-min games each against the possession team.
+        Top: where the three field players stand. Bottom: players in fixed places; circle size = share of touches, line width = how often the ball goes between the two.</p>
+    </div>
+  </div></div>
+  <aside class="notes" data-sec="0">Optional. Motor control barely passes: it carries the ball forward as a group. Macro-actions pass five times as often and cover the whole pitch, but score far less.</aside>
 </section>
 
 <section class="slide" id="b-final" data-title="Final league" data-part="B">
@@ -484,71 +663,54 @@ svg text { font-family: inherit; }
     </div>
     <div class="col reveal"><img class="fig" src="figs/fig_head_to_head.svg" alt="head to head"><p class="note center">score of row vs column; * scripted</p></div>
   </div></div>
+  <aside class="notes" data-sec="15">Final league: 256 ten-minute games per pair. Motor control loses 3 games in 1280 and beats the macro team 0.98.</aside>
 </section>
 
-<section class="slide" id="b-watch" data-title="Watch the final teams" data-part="B">
-  <h2>Watch the final teams<span class="part">PART B</span></h2>
-  <div class="body">
-    <div class="cols" style="height:auto;align-items:flex-start;margin-top:10px">
-      <div class="col"><div class="vid"><video src="../media/league/motor_500m_vs_macro_500m_goals.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
-        <div class="cap"><span class="chip orange">motor control (red) vs macro-actions (blue), both 500M: wins 0.98</span></div></div>
-      <div class="col"><div class="vid"><video src="../media/league/motor_500m_vs_possession_goals.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
-        <div class="cap"><span class="chip orange">motor control vs the possession team: 7–1 in ten minutes</span></div></div>
+<section class="slide" id="b-watch" data-title="Watch the final team" data-part="B">
+  <h2>Watch the final team (red) against everyone<span class="part">PART B</span></h2>
+  <div class="body" style="padding-top:14px">
+    <div class="wall">
+      <div class="reveal"><div class="vid"><video src="../media/league/motor_500m_vs_macro_500m_goals.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
+        <div class="cap"><span class="chip orange">vs macro-actions, 500M: wins 0.98</span></div></div>
+      <div class="reveal"><div class="vid"><video src="../media/league/motor_500m_vs_possession_goals.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
+        <div class="cap"><span class="chip orange">vs possession: 7–1 in ten minutes</span></div></div>
+      <div class="reveal"><div class="vid"><video src="../media/league/motor_500m_vs_itself.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
+        <div class="cap"><span class="chip pitch">vs itself: self-play</span></div></div>
+      <div class="reveal"><div class="vid"><video src="../media/league/motor_500m_vs_direct_goals.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
+        <div class="cap"><span class="chip gray">vs direct</span></div></div>
+      <div class="reveal"><div class="vid"><video src="../media/league/motor_500m_vs_counter_goals.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
+        <div class="cap"><span class="chip gray">vs counter</span></div></div>
+      <div class="reveal"><div class="vid"><video src="../media/league/motor_500m_vs_press_goals.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
+        <div class="cap"><span class="chip gray">vs press</span></div></div>
     </div>
-    <p class="note center">goal reels: the last seconds before each goal</p>
+    <p class="note center" style="margin-top:6px">goal reels: the last 8 s before each goal; ⤢ enlarges a clip</p>
   </div>
+  <aside class="notes" data-sec="10">Six games at once: the final motor team against the other 500M team, the four scripted styles, and itself.</aside>
 </section>
 
-<section class="slide" id="b-ablations" data-title="Ablations" data-part="B">
-  <h2>What makes learning work: one change at a time, 100M steps each<span class="part">PART B</span></h2>
-  <div class="body"><div class="cols">
-    <div class="col reveal" style="flex:2.3"><img class="fig" src="figs/fig_ablations.svg" alt="ablations">
-      <p class="note">gray band: two seeds of the full recipe — only gaps well beyond it count</p></div>
-    <div class="col chips-col">
-      <div class="key reveal">necessary</div>
-      <div class="reveal"><span class="chip pitch">mirror symmetry</span><span class="chip pitch">reward shaping</span><span class="chip pitch">scripted partners</span></div>
-      <div class="reveal" style="color:var(--red);font-weight:700;margin-top:14px">harmful</div>
-      <div class="reveal"><span class="chip red">drills (hand-picked restarts)</span></div>
-      <div class="reveal" style="color:var(--ink2);font-weight:700;margin-top:14px">style, not strength</div>
-      <div class="reveal"><span class="chip gray">motor control</span><span class="chip gray">geometry features</span></div>
-    </div>
-  </div></div>
-</section>
-
-<section class="slide" id="b-ablation-clips" data-title="What the ablations look like" data-part="B">
-  <h2>What the ablations look like<span class="part">PART B</span></h2>
-  <div class="body">
-    <div class="cols" style="height:auto;align-items:flex-start;margin-top:10px">
-      <div class="col"><div class="vid"><video src="../media/ablations/full_vs_no_mirror_goals.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
-        <div class="cap"><span class="chip pitch">full recipe (red) vs <i>no mirror symmetry</i> (blue)</span></div></div>
-      <div class="col"><div class="vid"><video src="../media/ablations/goals_only_vs_possession.mp4" muted loop playsinline preload="metadata" controls></video><button class="zoom">⤢</button></div>
-        <div class="cap"><span class="chip red"><i>goals-only reward</i> (red) vs possession: no shape, no defence</span></div></div>
-    </div>
-    <p class="note center">100M-step runs from the ablation league</p>
-  </div>
-</section>
-
-<section class="slide" id="b-long" data-title="Stable long training" data-part="B">
-  <h2>Stable long training: three train/test mismatches<span class="part">PART B</span></h2>
+<section class="slide" id="b-long" data-title="Challenge 6: longer training made it worse" data-part="B">
+  <h2>Challenge 6: longer training made the macro team worse<span class="part">PART B</span></h2>
   <div class="body">
     <figure class="reveal"><img class="fig" src="figs/fig_long_training.svg" alt="long training" style="width:82%;margin:0 auto"></figure>
     <div class="cols" style="height:auto;margin-top:6px;align-items:flex-start">
       <div class="col center reveal"><span class="chip red">trained on 1-min games, judged on 5-min</span><div>↓</div><span class="chip pitch">games of 1–5 min</span></div>
       <div class="col center reveal"><span class="chip red">choice collapses onto <i>get ball</i></span><div>↓</div><span class="chip pitch">entropy bonus on the choice</span></div>
-      <div class="col center reveal"><span class="chip red">late team loses to its early self</span><div>↓</div><span class="chip pitch">reservoir of the whole run</span></div>
+      <div class="col center reveal"><span class="chip red">late team loses to its early self</span><div>↓</div><span class="chip pitch">keep old versions from the whole run</span></div>
     </div>
-    <p class="note center" style="margin-top:6px">original run: 0.62 → 0.51 from 94M to 497M steps; with the fixes it holds 0.59 to 500M</p>
+    <p class="note center" style="margin-top:6px">first macro run: 0.62 → 0.51 between 94M and 497M steps; with the three fixes it holds 0.59 up to 500M</p>
   </div>
+  <aside class="notes" data-sec="20">The last challenge. Our first macro team got worse with training. We found three mismatches between training and testing, and fixed each: longer games, an entropy bonus on the choice, and keeping old versions in the league.</aside>
 </section>
 
 <section class="slide" id="b-takeaways" data-title="Takeaways" data-part="B">
   <h2>Takeaways<span class="part">PART B</span></h2>
   <div class="body" style="font-size:21px;line-height:1.45">
     <div class="box pitch reveal" style="margin-bottom:16px"><b>Four-a-side team play can be learned from scratch on one GPU in hours.</b></div>
-    <div class="box orange reveal" style="margin-bottom:16px"><b>What to do vs how to move:</b> macro-actions learn fast but stop at the controller's ceiling; motor control learns slower, then further — it found a skill we never scripted.</div>
-    <div class="box blue reveal" style="margin-bottom:16px"><b>What the learner trains against matters</b> as much as the algorithm: league opponents, game length, restarts.</div>
-    <div class="box gray reveal"><b>Limits:</b> one seed per 500M run; the motor team's carry relies on a keeper who cannot smother the ball.</div>
+    <div class="box orange reveal" style="margin-bottom:16px"><b>What to do vs how to move:</b> macro-actions learn fast but stop at the controller's ceiling; motor control learns slower, then further, and finds a skill we never scripted.</div>
+    <div class="box blue reveal" style="margin-bottom:16px"><b>The setup around PPO decides the outcome:</b> what mattered was mirror symmetry, shaping for early learning, varied opponents, whole games with no drills, and long games with old versions kept in the league.</div>
+    <div class="box gray reveal"><b>Limits:</b> one seed per 500M run; the motor team scores by carrying, which works because the keeper cannot smother the ball; its long shots are still weak.</div>
   </div>
+  <aside class="notes" data-sec="15">Team play can be learned from scratch on one GPU in hours. Choosing actions learns fast but hits a ceiling; motor control goes further. And the setup around PPO decides the outcome.</aside>
 </section>
 
 <section class="slide" id="b-hparams" data-title="Backup: hyperparameters" data-part="B">
@@ -569,6 +731,7 @@ svg text { font-family: inherit; }
     </table>
     <p class="note">Training: macro-actions 6 h, motor control 3.5 h for 500M steps on one laptop GPU.</p>
   </div>
+  <aside class="notes" data-sec="0">Backup for questions.</aside>
 </section>
 
 </div>
@@ -577,10 +740,12 @@ svg text { font-family: inherit; }
 <button class="nav" id="prev" title="previous (←)">‹</button><button class="nav" id="next" title="next (→)">›</button>
 <button class="nav" id="tocbtn" title="contents (O)">☰ O</button>
 <nav id="toc"></nav>
+<div id="notes"><div class="clock"></div><div class="text"></div></div>
 <div id="lightbox"><span class="close">×</span><video controls loop playsinline></video></div>
 
 <script>
-// Slide engine: keys ←/→/space/PageUp/PageDown, swipe, F fullscreen, O contents, Esc closes; #id deep links.
+// Slide engine: keys ←/→/space/PageUp/PageDown, swipe, F fullscreen, O contents, N speaker notes (R restarts the
+// Part B clock), Esc closes; #id deep links.
 const slides = [...document.querySelectorAll('.slide')];
 const stage = document.getElementById('stage');
 let cur = -1;
@@ -617,7 +782,25 @@ function go(i, instant) {
   document.getElementById('progress').style.width = (100 * i / (slides.length - 1)) + '%';
   document.getElementById('counter').textContent = `${i + 1} / ${slides.length}`;
   document.querySelectorAll('#toc a').forEach((a, k) => a.classList.toggle('cur', k === i));
+  if (next.id === 'b' && t0 === null) t0 = Date.now();
+  showNotes();
 }
+
+// speaker notes: the slide's <aside class="notes" data-sec="…">, its target time and a clock for Part B
+const notes = document.getElementById('notes');
+let t0 = null;
+function showNotes() {
+  const n = slides[cur].querySelector('.notes');
+  notes.querySelector('.text').innerHTML = n ? n.innerHTML : '<i>no notes</i>';
+  tick();
+}
+function tick() {
+  const sec = slides[cur].querySelector('.notes')?.dataset.sec;
+  const el = t0 === null ? 0 : Math.floor((Date.now() - t0) / 1000);
+  const mmss = x => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`;
+  notes.querySelector('.clock').innerHTML = `${mmss(el)} / 5:00<small>${sec ? 'this slide ~' + sec + ' s' : 'skip if short on time'}</small>`;
+}
+setInterval(tick, 1000);
 
 // contents panel, grouped by part
 const toc = document.getElementById('toc');
@@ -653,6 +836,8 @@ addEventListener('keydown', e => {
   else if (e.key === 'End') go(slides.length - 1);
   else if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
   else if (e.key === 'o' || e.key === 'O') toc.classList.toggle('open');
+  else if (e.key === 'n' || e.key === 'N') notes.classList.toggle('open');
+  else if (e.key === 'r' || e.key === 'R') { t0 = Date.now(); tick(); }
   else if (e.key === 'Escape') toc.classList.remove('open');
 });
 let x0 = null;

@@ -17,6 +17,7 @@ in the top-left corner.
 | [motor_500m_vs_press_goals.mp4](league/motor_500m_vs_press_goals.mp4) | … against the press team |
 | [motor_500m_vs_macro_100m_goals.mp4](league/motor_500m_vs_macro_100m_goals.mp4) | motor control against the macro-action recipe stopped at 100M steps |
 | [motor_500m_vs_macro_500m_goals.mp4](league/motor_500m_vs_macro_500m_goals.mp4) | the two 500M-step teams: motor control against macro-actions |
+| [motor_500m_vs_itself.mp4](league/motor_500m_vs_itself.mp4) | self-play: the 500M motor-control team against itself, one minute |
 | [macro_500m_vs_possession_goals.mp4](league/macro_500m_vs_possession_goals.mp4) | the 500M-step macro-action team against the possession team, 30 minutes |
 | [macro_100m_vs_possession_goals.mp4](league/macro_100m_vs_possession_goals.mp4) | the 100M-step macro-action team against the possession team, 15 minutes: 3-1 |
 | [macro_100m_vs_staged_goals.mp4](league/macro_100m_vs_staged_goals.mp4) | the 100M-step macro-action team against the staged team, 15 minutes (the staged team wins this one 3-2, though over 256 games the macro-action team scores 0.81) |
@@ -46,6 +47,7 @@ in the top-left corner.
 | [full_vs_no_mirror_goals.mp4](ablations/full_vs_no_mirror_goals.mp4) | the full recipe against the run without mirror symmetry |
 | [goals_only_vs_possession.mp4](ablations/goals_only_vs_possession.mp4) | 3 minutes of the run trained on goals alone, against the possession team |
 | [motor_vs_macro_100m.mp4](ablations/motor_vs_macro_100m.mp4) | 3 minutes of motor control against macro-actions at 100M steps: open, end-to-end football |
+| `duel_{mirror,shaping,opponents,drills,style}.mp4` | side by side, two runs against the possession team from the same start (`docs/site/viz.py`): the full recipe and the run without the component (mirror symmetry; shaping, i.e. goals only; scripted opponents; for drills, the run without drills on the left and the full recipe with them on the right; for style, motor control on the left, macro-actions on the right). The 45 s window of 32 recorded games is the one where the difference the league measured shows most clearly |
 
 ## history/: earlier stages of the project
 | File | Shows |

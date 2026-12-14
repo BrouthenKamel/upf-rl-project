@@ -14,11 +14,14 @@
 | Home / End | first / last slide |
 | F | fullscreen |
 | O | contents, by part |
+| N | speaker notes, with each slide's time budget and a Part B clock (5:00) |
+| R | restart the Part B clock |
 | Esc | close contents or an enlarged clip |
 
 - Every slide has its own link, such as `index.html#b-mdp`.
 - The clips of the current slide play automatically and loop.
 - ⤢ on a clip enlarges it.
+- Part B's notes add up to 5 minutes; slides with a 0 s budget are optional, kept for questions.
 
 ## Add or edit slides
 Each slide is one `<section class="slide">` block in `index.html`, in presentation order:
@@ -41,4 +44,8 @@ Each slide is one `<section class="slide">` block in `index.html`, in presentati
   ```
 
   Render videos with `python -m env.simulation --out docs/media/<topic>/x.mp4` and list them in `docs/media/README.md`.
-- **Plots:** run `bash docs/site/build.sh` to convert the paper's figures to SVG in `figs/`. Rerun it after `python docs/paper/figures.py`.
+- **Speaker notes:** put `<aside class="notes" data-sec="20">…</aside>` inside a slide; N shows it.
+- **Plots and custom visuals:** `bash docs/site/build.sh` rebuilds `figs/`:
+  - the paper's figures, converted to SVG (rerun after `python docs/paper/figures.py`);
+  - `figures.py`: training diagnostics from `docs/logs/teams/*/progress.csv`;
+  - `viz.py` (CPU, a few minutes per team): games recorded with the game's renderer, then turned into the side-by-side challenge clips (`docs/media/ablations/duel_*.mp4`), the self-play clip, heatmaps, pass networks, the reward trace and the mirror test. `bash docs/site/build.sh --no-games` skips it.
