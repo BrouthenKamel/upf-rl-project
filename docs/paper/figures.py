@@ -1,9 +1,11 @@
 """Figures and tables of the paper, from the data in docs/paper/data.
 
-    python docs/paper/figures.py      # writes docs/paper/figs/ (plots, goal frames) and docs/paper/tables/*.tex
+    python docs/paper/figures.py           # writes docs/paper/figs/ (plots, goal frames) and docs/paper/tables/*.tex
+    python docs/paper/figures.py --slides  # the same plots in the slides' fonts, as SVG in docs/site/figs/
 """
 import csv
 import subprocess
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -17,6 +19,9 @@ from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 HERE = Path(__file__).parent
 DATA, FIGS, TABLES = HERE / "data", HERE / "figs", HERE / "tables"
 BLUE, ORANGE, GRAY, INK, INK2 = "#257de0", "#f47230", "#b5b5b5", "#191919", "#666666"
+RED, GREEN = "#d7263d", "#1d6b3a"
+LIGHT_BLUE, MID = "#9cc5f0", "#f4f4f4"  # stacked-bar shade, matrix midpoint
+FS, SLIDES = 1, False  # explicit font scale (1.15 for slides) and slide-mode switch
 RUNS = {"macro_500m": ("macro-actions", BLUE), "motor_500m": ("motor control", ORANGE)}
 SCRIPTED = ["possession", "direct", "counter", "press"]
 LABEL = {"motor_500m": "Motor, 500M", "macro_100m": "Macro, 100M", "macro_500m": "Macro, 500M", "staged": "Staged, 2.15B",
@@ -35,6 +40,13 @@ plt.rcParams.update({
     "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True, "grid.color": "#e6e6e6", "grid.linewidth": 0.5,
     "lines.linewidth": 1.4, "legend.frameon": False, "pdf.fonttype": 42, "savefig.bbox": "tight", "savefig.pad_inches": 0.02,
 })
+
+
+OUT, EXT = FIGS, "pdf"
+
+
+def save(fig, name):
+    fig.savefig(OUT / f"{name}.{EXT}")
 
 
 def rows(name):
@@ -70,6 +82,8 @@ def fig_learning():
         ax.plot(steps, ys.mean(0), color=color, marker="o", ms=2.5, label=label)
         ax.fill_between(steps, ys.min(0), ys.max(0), color=color, alpha=0.15, lw=0)
     ax.axhline(0.5, color=INK2, lw=0.5, ls=":")
+    if SLIDES:
+        ax.axvline(260, color=INK2, lw=0.7, ls="--", alpha=0.55)
     ax.set(xlabel="environment steps (M)", ylabel="score vs scripted teams", ylim=(0, 1.02), xlim=(0, 520))
     ax.set_title("(a) strength", loc="left")
     for ax, metric, title, ylabel in ((axes[1], "carries", "(b) carrying the ball", "carries per game"),
@@ -81,7 +95,7 @@ def fig_learning():
         ax.set(xlabel="environment steps (M)", ylabel=ylabel, xlim=(0, 520), ylim=(0, None))
         ax.set_title(title, loc="left")
     axes[2].legend(loc="center right", handlelength=1.2)
-    fig.savefig(FIGS / "fig_learning.pdf")
+    save(fig, "fig_learning")
 
 
 def fig_long_training():
@@ -89,41 +103,46 @@ def fig_long_training():
     d = defaultdict(dict)
     for r in rows("long_training_diagnosis.csv"):
         d[(r["metric"], int(r["game_seconds"]))][int(r["step_m"])] = float(r["value"])
-    fig, (a, b, e) = plt.subplots(1, 3, figsize=(5.5, 1.7), gridspec_kw={"wspace": 0.5})
-    for secs, color, label in ((60, GRAY, "1-min games (as trained)"), (300, BLUE, "5-min games")):
+    fig, (a, b, e) = plt.subplots(1, 3, figsize=(6.2, 1.85) if SLIDES else (5.5, 1.7),
+                                  gridspec_kw={"wspace": (0.44 if SLIDES else 0.5) * FS})
+    fixed_color = GREEN if SLIDES else ORANGE
+    lbl_1m = "1-min (as trained)" if SLIDES else "1-min games (as trained)"
+    lbl_5m = "5-min (original)" if SLIDES else "5-min games"
+    lbl_fix = "5-min (fixed)" if SLIDES else "5-min, final recipe"
+    for secs, color, label in ((60, GRAY, lbl_1m), (300, BLUE, lbl_5m)):
         x = sorted(d[("score_mean", secs)])
         a.plot(x, [d[("score_mean", secs)][s] for s in x], color=color, marker="o", ms=3, label=label)
     fixed = curves()
     per = [fixed[("macro_500m", o, "score")] for o in SCRIPTED]
     if per[0][0]:
-        a.plot(per[0][0], np.mean([y for _, y in per], 0), color=ORANGE, lw=1.0, label="5-min, final recipe")
+        a.plot(per[0][0], np.mean([y for _, y in per], 0), color=fixed_color, lw=1.2 if SLIDES else 1.0, label=lbl_fix)
     a.axhline(0.5, color=INK2, lw=0.5, ls=":")
     a.set(xlabel="environment steps (M)", ylabel="score vs scripted teams", ylim=(0.3, 0.7), xlim=(0, 520))
-    a.legend(loc="lower left", handlelength=1.2, fontsize=5.5)
+    a.legend(loc="lower left", handlelength=1.1, fontsize=5.5)
     a.set_title("(a) game length", loc="left")
     steps = sorted(d[("choice_get_ball", 60)])
     choices = {"move": ["choice_move"], "get ball": ["choice_get_ball"], "dribble": ["choice_dribble"],
                "pass": ["choice_pass_1", "choice_pass_2", "choice_pass_3"], "shoot": ["choice_shoot"]}
-    shades = [GRAY, BLUE, ORANGE, "#9cc5f0", INK2]
+    shades = [GRAY, BLUE, ORANGE, LIGHT_BLUE, INK2]
     bottom = np.zeros(len(steps))
     for (label, keys), color in zip(choices.items(), shades):
         v = np.array([sum(d[(k, 60)][s] for k in keys) for s in steps])
-        b.bar(range(len(steps)), v, bottom=bottom, color=color, width=0.7, label=label)
+        b.bar(range(len(steps)), v, bottom=bottom, color=color, width=0.68, label=label)
         bottom += v
-    b.set_xticks(range(len(steps)), [str(s) for s in steps], fontsize=6)
+    b.set_xticks(range(len(steps)), [str(s) for s in steps], fontsize=5.3 * FS if SLIDES else 6)
     b.set(xlabel="environment steps (M)", ylabel="share of choices", ylim=(0, 1))
-    b.legend(loc="upper center", ncol=3, fontsize=5.5, handlelength=0.8, columnspacing=0.8, bbox_to_anchor=(0.5, -0.3))
+    b.legend(loc="upper center", ncol=3, fontsize=5.5 * FS, handlelength=0.8, columnspacing=0.8, bbox_to_anchor=(0.5, -0.3))
     b.grid(axis="x", visible=False)
     b.set_title("(b) choices (original)", loc="left")
     x = sorted(d[("choice_entropy", 60)])
     e.plot(x, [d[("choice_entropy", 60)][s] for s in x], color=GRAY, marker="o", ms=3, label="original")
     xs, ys = fixed[("macro_500m", "", "choice_entropy")]
     if xs:
-        e.plot(xs, smooth(ys, 15), color=ORANGE, lw=1.0, label="final recipe")
+        e.plot(xs, smooth(ys, 15), color=fixed_color, lw=1.2 if SLIDES else 1.0, label="fixed recipe" if SLIDES else "final recipe")
     e.set(xlabel="environment steps (M)", ylabel="choice entropy (nats)", ylim=(0, 2), xlim=(0, 520))
-    e.legend(loc="upper right", handlelength=1.2, fontsize=5.5)
+    e.legend(loc="upper right", handlelength=1.2, fontsize=5.5 * FS)
     e.set_title("(c) entropy", loc="left")
-    fig.savefig(FIGS / "fig_long_training.pdf")
+    save(fig, "fig_long_training")
 
 
 def fig_head_to_head():
@@ -134,23 +153,25 @@ def fig_head_to_head():
     for r in rows("final_league_matches.csv"):
         i, j, s = idx[r["team_a"]], idx[r["team_b"]], float(r["score"])
         m[i, j], m[j, i] = s, 1 - s
-    cmap = LinearSegmentedColormap.from_list("diverging", [ORANGE, "#f4f4f4", BLUE])
-    cmap.set_bad("white")
-    fig, ax = plt.subplots(figsize=(2.5, 2.3))
+    cmap = LinearSegmentedColormap.from_list("diverging", [RED, MID, GREEN] if SLIDES else [ORANGE, MID, BLUE])
+    cmap.set_bad("none")
+    fig, ax = plt.subplots(figsize=(2.6, 2.45) if SLIDES else (2.5, 2.3))
     ax.imshow(np.ma.masked_invalid(m), cmap=cmap, vmin=0, vmax=1, interpolation="nearest")
     for i in range(len(order)):
         for j in range(len(order)):
             if i != j:
-                ax.text(j, i, f"{m[i, j]:.2f}".lstrip("0"), ha="center", va="center", fontsize=5.5,
+                ax.text(j, i, f"{m[i, j]:.2f}".lstrip("0"), ha="center", va="center", fontsize=5.5 * FS,
                         color="white" if abs(m[i, j] - 0.5) > 0.3 else INK)
-    names = [PLAIN[t] for t in order]
-    ax.set_xticks(range(len(order)), names, rotation=90, fontsize=6)
-    ax.set_yticks(range(len(order)), names, fontsize=6)
+    names = [LABEL[t].replace("$^*$", "*") if SLIDES else PLAIN[t] for t in order]
+    ax.set_xticks(range(len(order)), names, rotation=90, fontsize=6 * FS)
+    ax.set_yticks(range(len(order)), names, fontsize=6 * FS)
+    if SLIDES:
+        ax.set_title("row score vs column (* scripted)", loc="left", fontsize=5.8 * FS, color=INK2, pad=8)
     ax.grid(False)
     for s in ax.spines.values():
         s.set_visible(False)
     ax.tick_params(length=0)
-    fig.savefig(FIGS / "fig_head_to_head.pdf")
+    save(fig, "fig_head_to_head")
 
 
 def goal_frames():
@@ -190,7 +211,7 @@ def fig_ablations():
     a.axvspan(lo, hi, color=INK2, alpha=0.12, lw=0)
     a.barh(y, mean, color=color, height=0.62)
     for yi, m in zip(y, mean):
-        a.text(m + 0.008, yi, f"{m:.2f}", va="center", fontsize=6, color=INK)
+        a.text(m + 0.008, yi, f"{m:.2f}", va="center", fontsize=6 * FS, color=INK)
     a.axvline(0.5, color=INK2, lw=0.5, ls=":")
     a.set_yticks(y, [ABLATION_NAME[t] for t in teams])
     for tick, t in zip(a.get_yticklabels(), teams):
@@ -205,7 +226,7 @@ def fig_ablations():
     b.legend(loc="center right", handletextpad=0.2)
     b.set_title("(b) goals", loc="left")
     b.tick_params(axis="y", length=0)
-    fig.savefig(FIGS / "fig_ablations.pdf")
+    save(fig, "fig_ablations")
 
 
 def league_tex(name, bold=1):
@@ -222,6 +243,17 @@ def league_tex(name, bold=1):
 
 
 if __name__ == "__main__":
+    if "--slides" in sys.argv:
+        sys.path.insert(0, str(HERE.parent / "site"))
+        import style
+        style.mpl(sizes=False)
+        plt.rcParams.update({"font.size": 8.5, "axes.titlesize": 9, "axes.labelsize": 8.5, "xtick.labelsize": 7.5,
+                             "ytick.labelsize": 7.5, "legend.fontsize": 7.5})
+        FS, SLIDES = 1.15, True
+        OUT, EXT = HERE.parent / "site/figs", "svg"
+        for f in (fig_learning, fig_long_training, fig_head_to_head, fig_ablations):
+            f()
+        sys.exit()
     FIGS.mkdir(exist_ok=True)
     TABLES.mkdir(exist_ok=True)
     fig_learning()
