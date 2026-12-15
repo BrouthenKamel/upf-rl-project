@@ -97,11 +97,11 @@ Part A figures: `python experiments/plot_striker.py` (uses `style.py`). Part A r
 |---|---|---|---|---|---|
 | 16 | `b-method` | 02 Method (divider) | hero `media/scripted/direct_vs_counter.mp4` | | 0 |
 | 17 | `b-mdp` | One shared policy is trained in a *two-team Markov game* | inline SVG loop: shared policy π_θ(a_i given o_i) → 4 red players → match s_t → s_t+1, opponent from the league; MathML discounted objective J(θ) | | 15 |
-| 18 | `b-obs` | Each player sees an *86-feature state* and outputs motor or macro actions | proportional SVG bar + 5-column `.obs-grid` breakdown (56 players, 17 ball & goals, 3 rules, 4 role, 6 geometry) + `.act-row` comparing motor vs macro action spaces | | 10 |
+| 18 | `b-obs` | Each player sees an *86-feature state* and outputs motor or macro actions | proportional SVG bar + 5-column `.obs-grid` breakdown (56 players, 17 ball & goals, 3 rules, 4 role, 6 geometry) + `.act-row` comparing motor vs macro action spaces | | 15 |
 | 19 | `b-reward` | *Potential-based shaping* adds dense feedback without changing the optimal policy | MathML labeled reward equation; inline SVG pitch beside exact MathML definitions of Φ_ball, Φ_space, Φ_gk, Φ_poss and decay w(n); telescoping policy-invariance identity | | 10 |
-| 20 | `b-network` | Averaging with the mirrored policy makes it *exactly symmetric* | inline SVG: two mini-pitches (o top wing ↔ Mo flipped via M) → shared actor MLP g → un-flip S → ½ average → equivariant actor f(o) + invariant critic V(o); MathML equivariance/invariance + `.sym-grid` | | 10 |
+| 20 | `b-network` | Averaging with the mirrored policy makes it *exactly symmetric* | inline SVG: two mini-pitches (o top wing ↔ Mo flipped via M) → shared actor MLP g → un-flip S → ½ average → equivariant actor f(o) + invariant critic V(o); MathML equivariance/invariance + `.sym-grid` | | 15 |
 | 21 | `b-ppo` | PPO trains one policy on the experience of *every player* | one-line underbrace-labeled MathML PPO loss L(θ) (clipped policy loss, value loss, entropy bonus) + ρ_t(θ) and GAE Â_t, δ_t; horizontal SVG cycle rollout → GAE → update θ → league | | 15 |
-| 22 | `b-league` | Opponents: *half self-play*, a fifth scripted teams, the rest past versions | inline SVG: itself 50 %, 4 scripted teams 20 %, 16 past versions 30 % → learner; MathML PFSP & EMA formulas beside `.pfsp-demo` intuition chart | | 10 |
+| 22 | `b-league` | Opponents: *half self-play*, a fifth scripted teams, the rest past versions | inline SVG: itself 50 %, 4 scripted teams 20 %, 16 past versions 30 % → learner; MathML PFSP & EMA formulas beside `.pfsp-demo` intuition chart | | 15 |
 | 23 | `b-eval` | Teams are ranked in a *round-robin league* of ten-minute games | inline SVG complete graph of the 6 league teams; MathML league score (W + ½D)/N + `.sym-grid` | | 0 |
 
 The inline SVG diagrams are hand-written in the HTML. Colours: neutral fill `#f3f3f0`/stroke `#8a8f94`, orange `#fdeee6`/`#f47230`, blue `#e9f1fb`/`#257de0`, green `#e8f1ea`/`#1d6b3a`, red `#fbe9ec`/`#d7263d`, arrows `#6f757c`, secondary text `#34383d`. Texts without a `fill` attribute take the ink colour from CSS.
@@ -118,7 +118,6 @@ The inline SVG diagrams are hand-written in the HTML. Colours: neutral fill `#f3
 | 30 | `b-abl-opponents` | Trained only against itself, the team concedes *67% more goals* | `duel_opponents.mp4` | 0.52 → **0.42** | 15 |
 | 31 | `b-abl-drills` | Removing the training drills gave the *largest improvement* | `.seq`: Tab 1 `media/ablations/drills_showcase.mp4` (2×2 pygame drills from `env/scenarios.py`), Tab 2 `duel_drills.mp4` | 0.52 → **0.76** (with → without) | 20 |
 | 32 | `b-abl-style` | Motor control: same strength at 100M steps, *more open games* | `duel_style.mp4` (both score) | 1.5 → 3.2 goals per game, both teams (macro → motor) | 10 |
-| 33 | `b-long` | Longer training made the first policy worse; *three fixes* stopped the decline | `figs/fig_long_training.svg` (paper `fig_long_training`, intuitive slide labels) | tags: Train on 1–5 min games · Choice entropy bonus · Reservoir of old versions | 20 |
 
 Slide 25 cards (score with → without): mirror symmetry 0.52 → 0.34 (needed); reward shaping 0.52 → 0.27 (needed); scripted opponents 0.52 → 0.42 (needed); training drills 0.52 → 0.76 (harmful); geometry features 0.52 → 0.49 (no effect); action space macro 0.52, motor 0.53 (same strength at 100M). Bars are HTML; widths are `score / 0.8` in percent, written inline. In a card, the "without" bar is red if worse, green if better, grey if within noise. The paper figure `fig_ablations.svg` is no longer on a slide.
 
@@ -127,22 +126,22 @@ Title claims, derived from goals per game in `ablation_league_matches.csv`: full
 ### Part B, Results (500M steps each)
 | # | id | Title | Visual | Key number | Notes (s) |
 |---|---|---|---|---|---|
-| 34 | `b-results` | 04 Results (divider) | hero `media/slides/motor_500m_vs_press.mp4` | | 0 |
-| 35 | `b-routes` | *Macro-actions* learn faster; *motor control* overtakes at 260M steps | `figs/fig_learning.svg` (paper `fig_learning`, panel (b) labeled dribbling) | | 15 |
-| 36 | `b-learn` | The team first learns to *defend*, then to *attack* | sequence `media/progression/motor_{10m,250m,500m}.mp4` (true `motor_500m` checkpoints) | `.seq-stats` cards via `data-stats` (0.0/9.8/25%; 1.9/0.6/40%; 3.5/0.6/45%) | 10 |
-| 37 | `b-scores` | The motor-control team scores by *escorting the dribbler* into the goal | 4 frames `../paper/figs/goals/motor_{1..4}.png` | 3.9 goals/game (27% of box entries) vs 0.5 (3% of box entries) | 15 |
-| 38 | `b-styles` | *Motor control* moves as a group; *macro-actions* spread out and pass | `figs/heat_style.svg` over `figs/net_style.svg`, viz `heatmaps`/`networks`, 32 games each against possession | 2 vs 10 ball transfers per game | 0 |
-| 39 | `b-final` | The motor-control team loses *3 of 1280* league games | left: `.ltab` visual league standings (Points bar / 3840, W/D/L stacked bar, GF/GA per-game bars); right: `figs/fig_head_to_head.svg` | 3811 pts · 0.98 vs macro-actions (6.3–1.5 / game) | 15 |
-| 40 | `b-watch` | The final team *beats every opponent* in the league | sequence of the 6 reels `media/slides/motor_500m_vs_{macro_500m,possession,direct,counter,press,itself}.mp4` | (per game in notes) | 10 |
+| 33 | `b-results` | 04 Results (divider) | hero `media/slides/motor_500m_vs_press.mp4` | | 0 |
+| 34 | `b-routes` | *Macro-actions* learn faster; *motor control* overtakes at 260M steps | `figs/fig_learning.svg` (paper `fig_learning`, panel (b) labeled dribbling) | | 15 |
+| 35 | `b-learn` | The team first learns to *defend*, then to *attack* | sequence `media/progression/motor_{10m,250m,500m}.mp4` (true `motor_500m` checkpoints) | `.seq-stats` cards via `data-stats` (0.0/9.8/25%; 1.9/0.6/40%; 3.5/0.6/45%) | 10 |
+| 36 | `b-scores` | The motor-control team scores by *escorting the dribbler* into the goal | 4 frames `../paper/figs/goals/motor_{1..4}.png` | 3.9 goals/game (27% of box entries) vs 0.5 (3% of box entries) | 15 |
+| 37 | `b-styles` | *Motor control* moves as a group; *macro-actions* spread out and pass | `figs/heat_style.svg` over `figs/net_style.svg`, viz `heatmaps`/`networks`, 32 games each against possession | 2 vs 10 ball transfers per game | 0 |
+| 38 | `b-final` | The motor-control team loses *3 of 1280* league games | left: `.ltab` visual league standings (Points bar / 3840, W/D/L stacked bar, GF/GA per-game bars); right: `figs/fig_head_to_head.svg` | 3811 pts · 0.98 vs macro-actions (6.3–1.5 / game) | 15 |
+| 39 | `b-watch` | The final team *beats every opponent* in the league | sequence of the 6 reels `media/slides/motor_500m_vs_{macro_500m,possession,direct,counter,press,itself}.mp4` | (per game in notes) | 10 |
 
 ### Part B, Conclusions and backup
 | # | id | Title | Content | Notes (s) |
 |---|---|---|---|---|
-| 41 | `b-takeaways` | Learning team football from scratch: *contributions, lessons, and limits* | `ul.takeaway-list`: Contribution (4v4 MARL on RTX 4070), Training lessons, Limitations (football IQ & reward/env hacking, single seed) | 15 |
-| 42 | `b-hparams` | Hyperparameters | `table.top` including RTX 4070 runtime row | backup |
-| 43 | `b-defs` | Formulation | `table.defs` of the Markov game (N, S, O, A, P, r, γ, ρ0, T, objective) | backup |
-| 44 | `b-diagnostics` | Optimization stays stable as *football skill emerges* over 500M steps | `figs/fig_diagnostics.svg` (2-row RL optimization + football progress with insights) | backup |
-| 45 | `b-refs` | References | 2-column `.refs` list of all 19 cited papers matching slide `.cite` footnotes | references |
+| 40 | `b-takeaways` | Learning team football from scratch: *contributions, lessons, and limits* | `ul.takeaway-list`: Contribution (4v4 MARL on RTX 4070), Training lessons, Limitations (football IQ & reward/env hacking, single seed) | 20 |
+| 41 | `b-hparams` | Hyperparameters | `table.top` including RTX 4070 runtime row | backup |
+| 42 | `b-defs` | Formulation | `table.defs` of the Markov game (N, S, O, A, P, r, γ, ρ0, T, objective) | backup |
+| 43 | `b-diagnostics` | Optimization stays stable as *football skill emerges* over 500M steps | `figs/fig_diagnostics.svg` (2-row RL optimization + football progress with insights) | backup |
+| 44 | `b-refs` | References | 2-column `.refs` list of all 16 cited papers matching slide `.cite` footnotes | references |
 
 ## 6. Where the numbers come from
 

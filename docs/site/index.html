@@ -663,7 +663,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
       </div>
     </div>
   </div>
-  <aside class="notes" data-sec="10">Each player receives an 86-dimensional state vector in its team's attacking-right frame, normalised with running statistics. Fifty-six features describe all eight players (position, velocity, heading and spin); seventeen encode global and egocentric ball and goal geometry plus kick readiness and clock; three capture rules (set-piece restart, ball possession, stamina); four give a one-hot role ID so the shared policy can separate the goalkeeper from outfielders; and six add scripted geometry hints like shot and pass chances. From this state, the policy outputs either five continuous motor commands or one of seven macro-actions with a target direction.</aside>
+  <aside class="notes" data-sec="15">Each player receives an 86-dimensional state vector in its team's attacking-right frame, normalised with running statistics. Fifty-six features describe all eight players (position, velocity, heading and spin); seventeen encode global and egocentric ball and goal geometry plus kick readiness and clock; three capture rules (set-piece restart, ball possession, stamina); four give a one-hot role ID so the shared policy can separate the goalkeeper from outfielders; and six add scripted geometry hints like shot and pass chances. From this state, the policy outputs either five continuous motor commands or one of seven macro-actions with a target direction.</aside>
 </section>
 
 <section class="slide" id="b-reward" data-section="Method" data-title="Reward: goals plus potential-based shaping" data-part="B">
@@ -809,7 +809,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
     </div>
   </div>
   <div class="cite">Applied technique: Group-equivariant policy symmetrization (van der Pol et al., 2020, "MDP Homomorphic Networks: Group Symmetries in RL", NeurIPS)</div>
-  <aside class="notes" data-sec="10">Actor and critic are separate two-layer MLPs. We pass both the observation and its top-to-bottom reflection through the same network and average the outputs. For the actor, we flip the reflected action back first, which guarantees equivariance: flip the pitch and the action flips too. For the critic, we average the two scalars directly, guaranteeing invariance: a mirrored wing attack has the exact same value.
+  <aside class="notes" data-sec="15">Actor and critic are separate two-layer MLPs. We pass both the observation and its top-to-bottom reflection through the same network and average the outputs. For the actor, we flip the reflected action back first, which guarantees equivariance: flip the pitch and the action flips too. For the critic, we average the two scalars directly, guaranteeing invariance: a mirrored wing attack has the exact same value.
     <br><br><i>Details:</i> M reflects the observation (pitch flipped top to bottom), S reflects the action; both are involutions (M² = I, S² = I), so f(Mo) = ½(g(Mo) + S g(M²o)) = S f(o) holds for any weights of g. Motor head: Gaussian mean μ ∈ ℝ⁵, log σ ≥ −1.6. Macro heads: 4 logits + 3 pass scores from a pointer MLP, plus direction.</aside>
 </section>
 
@@ -908,7 +908,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
     </div>
   </div>
   <div class="cite">Applied techniques: Fictitious Self-Play (Heinrich, Lanctot &amp; Silver, 2015) and Prioritized Fictitious Self-Play (Vinyals et al., 2019, "Grandmaster Level in StarCraft II", Nature)</div>
-  <aside class="notes" data-sec="10">Half of the games are against the current policy, a fifth against scripted teams, and the rest against past versions, with stronger ones sampled more often.
+  <aside class="notes" data-sec="15">Half of the games are against the current policy, a fifth against scripted teams, and the rest against past versions, with stronger ones sampled more often.
     <br><br><i>Details:</i> 4096 matches in 32 groups; each group draws a new opponent when its game ends. The 16 past versions are the 8 most recent and 8 older ones spread over the whole run by reservoir sampling, drawn with weight ∝ (1 − s̄_j)² + 10⁻³, where s̄_j is the learner's EMA score against opponent j.</aside>
 </section>
 
@@ -1061,18 +1061,8 @@ table.defs td:first-child { width: 70px; text-align: center; }
     <div class="vid" style="width:1000px"><video src="../media/ablations/duel_style.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div>
     <div class="kpi"><b class="count bl">1.5</b><i>→</i><b class="count o">3.2</b><span>goals per game, both teams<br>macro-actions → motor control</span></div>
   </div>
-  <aside class="notes" data-sec="10">Left: motor control. Right: macro-actions. Both score here; the strength is similar at 100M steps, but the games are very different. This is why we scaled both to 500M steps, which exposed one final training challenge.
+  <aside class="notes" data-sec="10">Left: motor control. Right: macro-actions. Both score here; the strength is similar at 100M steps, but the games are very different. Let's see what happens when we scale both to 500M steps.
     <br><br><i>Details:</i> league score: macro-actions 0.52, motor control 0.53, without geometry features 0.49 (no significant change). Motor control: 1.74 goals for and 1.46 against per game; macro-actions 0.76 and 0.69.</aside>
-</section>
-
-<section class="slide" id="b-long" data-section="Challenges" data-title="Challenge 6: performance decline in long training" data-part="B">
-  <h2>Longer training made the first policy worse; <em>three fixes</em> stopped the decline</h2>
-  <div class="body">
-    <img class="fig" src="figs/fig_long_training.svg?v=5" alt="long training" style="width:900px">
-    <div class="tags"><span>Train on 1–5 min games</span><span>Choice entropy bonus</span><span>Reservoir of old versions</span></div>
-  </div>
-  <div class="cite">Applied techniques: Time-limit bootstrapping (Pardo et al., 2018, "Time Limits in RL") and entropy regularization (Mnih et al., 2016, "Asynchronous Methods for Deep RL")</div>
-  <aside class="notes" data-sec="20">When we first scaled the macro-action recipe to 500M steps, it became weaker with more training: the score fell from 0.62 to 0.51 between 94M and 497M steps. We identified three causes, each a mismatch between training and evaluation, and fixed them. It trained on 1-minute games but was evaluated on 5-minute games: train on games of 1–5 min. The action choice collapsed (get ball dominated): an entropy bonus on the choice. The final policy lost to its earlier self: keep past versions from the whole run. With the fixes the score stays at 0.59 up to 500M steps, and we are ready for the 500M results.</aside>
 </section>
 
 <section class="slide cover divider" id="b-results" data-section="Results" data-title="Results" data-part="B">
@@ -1214,7 +1204,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
       </li>
       <li>
         <span class="tbadge">Training lessons</span>
-        <p><b>The recipe mattered as much as PPO:</b> mirror symmetry, potential shaping, PFSP leagues, and full games without drills.</p>
+        <p><b>Inductive bias and diversity drive MARL:</b> mirror symmetry, potential-based shaping, prioritized league opponents, and full matches without artificial drills.</p>
       </li>
       <li class="lim">
         <span class="tbadge">Limitations</span>
@@ -1222,7 +1212,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
       </li>
     </ul>
   </div>
-  <aside class="notes" data-sec="15">To conclude: our main contribution is an end-to-end 4v4 multi-agent RL study in continuous 2D football on a single RTX 4070, showing that low-level motor control eventually beats high-level scripted macro-actions by a wide margin. Experimentally, the training recipe mattered as much as PPO itself: exact mirror symmetry, potential-based shaping, prioritized league self-play, and keeping training matched to full-game evaluation without artificial drills. Finally, an honest limitation: high league scores do not yet produce human-like football IQ. Agents still exploit physics and reward loopholes, such as swarming and dribbling the ball into the net instead of building passing plays or shooting from distance, and our 500M runs use one seed.</aside>
+  <aside class="notes" data-sec="20">To conclude: our main contribution is an end-to-end 4v4 multi-agent RL study in continuous 2D football on a single RTX 4070, showing that low-level motor control eventually beats high-level scripted macro-actions by a wide margin. Our key training lessons: exact mirror symmetry, potential-based reward shaping, prioritized league diversity, and training on full matches rather than artificial drills made the biggest difference. Finally, an honest limitation: winning does not yet equal human-like football IQ. Agents still exploit physics and reward loopholes, such as escorting the ball into the net instead of building passing plays or shooting from range, and our 500M runs use a single seed.</aside>
 </section>
 
 <!-- ============================================================================================
@@ -1291,12 +1281,9 @@ table.defs td:first-child { width: 70px; text-align: center; }
       <p><b>Littman, M. L.</b> (1994). Markov games as a framework for multi-agent reinforcement learning. <i>ICML</i>.</p>
       <p><b>Liu, S.</b>, Lever, G., Wang, Z., Merel, J., et al. (2022). From motor control to team play in simulated humanoid football. <i>Science Robotics</i>, 7(69).</p>
       <p><b>Makoviychuk, V.</b>, Wawrzyniak, L., Guo, Y., et al. (2021). Isaac Gym: High performance GPU-based physics simulation for robot learning. <i>NeurIPS D&amp;B</i>.</p>
-      <p><b>Mnih, V.</b>, Badia, A. P., Mirza, M., et al. (2016). Asynchronous methods for deep reinforcement learning. <i>ICML</i>.</p>
       <p><b>Ng, A. Y.</b>, Harada, D., &amp; Russell, S. (1999). Policy invariance under reward transformations: Theory and application to reward shaping. <i>ICML</i>.</p>
-      <p><b>Pardo, F.</b>, Tavakoli, A., Levdik, V., &amp; Kormushev, P. (2018). Time limits in reinforcement learning. <i>ICML</i>.</p>
       <p><b>Schulman, J.</b>, Moritz, P., Levine, S., Jordan, M., &amp; Abbeel, P. (2016). High-dimensional continuous control using generalized advantage estimation. <i>ICLR</i>.</p>
       <p><b>Schulman, J.</b>, Wolski, F., Dhariwal, P., Radford, A., &amp; Klimov, O. (2017). Proximal policy optimization algorithms. <i>arXiv:1707.06347</i>.</p>
-      <p><b>Silver, T.</b>, Allen, K., Tenenbaum, J., &amp; Kaelbling, L. (2018). Residual policy learning. <i>arXiv:1812.06298</i>.</p>
       <p><b>Sutton, R. S.</b>, Precup, D., &amp; Singh, S. (1999). Between MDPs and semi-MDPs: A framework for temporal abstraction in reinforcement learning. <i>Artificial Intelligence</i>, 112(1–2), 181–211.</p>
       <p><b>van der Pol, E.</b>, Worrall, D. E., van Hoof, H., Oliehoek, F. A., &amp; Welling, M. (2020). MDP homomorphic networks: Group symmetries in reinforcement learning. <i>NeurIPS</i>.</p>
       <p><b>Vinyals, O.</b>, Babuschkin, I., Czarnecki, W. M., et al. (2019). Grandmaster level in StarCraft II using multi-agent reinforcement learning. <i>Nature</i>, 575, 350–354.</p>
