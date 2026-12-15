@@ -273,16 +273,185 @@ table.defs td:first-child { width: 70px; text-align: center; }
 </section>
 
 <!-- ============================================================================================
-     PART A: SINGLE-AGENT RL  (placeholder: add Part A slides here, one <section class="slide"> each)
+     PART A: SINGLE-AGENT RL  (Diego: the base and one striker against defenders that learn; ~6 min)
+     Figures: python experiments/plot_striker.py; clips: docs/media/history, docs/media/striker.
      ============================================================================================ -->
-<section class="slide cover" id="a" data-title="Part A: single-agent RL" data-part="A">
+<section class="slide cover" id="a" data-section="Problem" data-title="Part A: single-agent RL" data-part="A">
   <video class="hero" src="../media/history/single_agent_compare.mp4" muted loop playsinline preload="metadata"></video>
-  <div class="t"><div class="kicker">Part A</div><h1>Single-agent RL</h1><p>PPO, SAC and DDPG in a continuous football task</p></div>
+  <div class="t"><div class="kicker">Part A</div><h1>Single-agent RL</h1><p>One striker: from PPO, SAC and DDPG to defenders that learn</p></div>
+  <aside class="notes" data-sec="15">Hi, I'm Diego. Together with Kamel, we taught reinforcement learning agents to play football. I present the base of the project and the single-agent part: one striker that learns to score.</aside>
 </section>
 
-<section class="slide" id="a-todo" data-title="Placeholder" data-part="A">
-  <h2>Part A slides go here</h2>
-  <div class="body"><p class="line">One <code>&lt;section class="slide"&gt;</code> per slide in the PART A block; the template is in <code>docs/site/README.md</code>.</p></div>
+<section class="slide" id="a-task" data-section="Problem" data-title="Task: one striker, keeper and defender" data-part="A">
+  <h2>One striker learns to score against a <em>scripted keeper and defender</em></h2>
+  <div class="body"><div class="cols" style="justify-content:center;gap:56px;width:auto">
+    <div class="vid" style="width:280px"><video src="../media/history/single_agent_defender.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div>
+    <div class="col" style="flex:0 0 700px">
+      <svg viewBox="0 0 700 72" width="700">
+        <text x="0" y="45" font-size="24" font-weight="600">o ∈ ℝ<tspan baseline-shift="super" font-size="15">38</tspan></text>
+        <!-- 15 px per input from x=100 -->
+        <rect x="100" y="18" width="105" height="44" rx="4" fill="#fbe9ec" stroke="#d7263d"/><text x="152" y="46" text-anchor="middle" font-size="17">me 7</text>
+        <rect x="205" y="18" width="105" height="44" fill="#e9f1fb" stroke="#257de0"/><text x="257" y="46" text-anchor="middle" font-size="17">keeper 7</text>
+        <rect x="310" y="18" width="105" height="44" fill="#e9f1fb" stroke="#257de0"/><text x="362" y="46" text-anchor="middle" font-size="17">defender 7</text>
+        <rect x="415" y="18" width="255" height="44" rx="4" fill="#e8f1ea" stroke="#1d6b3a"/><text x="542" y="46" text-anchor="middle" font-size="17">ball, goals, can kick, time 17</text>
+      </svg>
+      <div class="opt" style="margin-top:30px"><b>5 continuous actions in [−1, 1]</b>
+        <div class="toks"><span class="tok">forward</span><span class="tok">lateral</span><span class="tok">turn</span><span class="tok">kick power</span><span class="tok">kick angle</span></div></div>
+      <div class="eq-row" style="margin-top:34px;font-size:21px;justify-content:flex-start">
+        <span class="eq-tag">Reward</span>
+        <math display="block"><msub><mi>r</mi><mi>t</mi></msub><mo>=</mo><mn>10</mn><mo>·</mo><mn>𝟙</mn><mo stretchy="false">[</mo><mtext>goal</mtext><mo stretchy="false">]</mo><mo>+</mo><mi>Φ</mi><mo stretchy="false">(</mo><msub><mi>s</mi><mrow><mi>t</mi><mo>+</mo><mn>1</mn></mrow></msub><mo stretchy="false">)</mo><mo>−</mo><mi>Φ</mi><mo stretchy="false">(</mo><msub><mi>s</mi><mi>t</mi></msub><mo stretchy="false">)</mo></math>
+      </div>
+      <div class="sym-grid" style="--cols:2;justify-content:start">
+        <div class="sym"><math><mi>Φ</mi><mo>=</mo><mo>−</mo><mo stretchy="false">(</mo><msub><mi>d</mi><mtext>me→ball</mtext></msub><mo>+</mo><mn>5</mn><msub><mi>d</mi><mtext>ball→goal</mtext></msub><mo stretchy="false">)</mo><mo>/</mo><mi>D</mi></math><span>closer is better</span></div>
+        <div class="sym"><math><mi>γ</mi><mo>=</mo><mn>0.99</mn></math><span>discount factor</span></div>
+        <div class="sym"><math><mi>T</mi><mo>=</mo><mn>300</mn></math><span>steps (30 s), ends at a goal</span></div>
+        <div class="sym"><math><mi>D</mi><mo>=</mo><mn>42.7</mn></math><span>m, the pitch diagonal</span></div>
+      </div>
+    </div>
+  </div></div>
+  <aside class="notes" data-sec="40">Our own 2D football simulator, with continuous physics. One striker (red) attacks against a scripted keeper and a scripted defender (blue). It sees 38 numbers: where everyone is and how they move. It chooses five actions: how to move, turn and kick. Plus ten for a goal, and a small reward for getting closer to the ball and moving it toward the goal.
+    <br><br><i>Details:</i> 7 numbers per player: position, velocity, heading (cos, sin), spin. Ball &amp; goals: ball position and velocity, ball and both goals seen from the striker, a can-kick flag, time left; all scaled to [−1, 1]. The shaping is the difference Φ(s′) − Φ(s), so going back and forth earns nothing: only goals add up. Each episode starts at random: the striker anywhere in its 60% of the pitch, the ball at rest in midfield, the defender goal-side. Time-outs are bootstrapped. Pitch 36 m × 23 m. Clip: SAC (top) and PPO (bottom) from the first report, 2× speed.</aside>
+</section>
+
+<section class="slide" id="a-base" data-section="Base" data-title="The base: PPO, SAC and DDPG" data-part="A">
+  <h2>SAC solves the keeper task; against a defender only a <em>warm start</em> works</h2>
+  <div class="body">
+    <img class="fig" src="figs/a_base.svg" alt="baselines" style="width:1040px">
+  </div>
+  <div class="cite">Schulman et al. (2017); Haarnoja et al. (2018); Lillicrap et al. (2016)</div>
+  <aside class="notes" data-sec="40">Kamel built the base. First, he fixed the environment: the old reward paid for any touch of the ball, so touching the ball paid twelve times more than scoring. Then he compared three algorithms. Against the keeper alone, SAC is the best: 96% of goals. Against the defender, all of them stay below a simple scripted striker. Only one thing worked: starting SAC from its keeper policy. It reached 69%, but with only two seeds.
+    <br><br><i>Details:</i> 45 tests now check the physics and rules. Keeper task: 3 seeds (DDPG 5, very seed-dependent: 44/61/3/0/73%), 500 held-out episodes. Scripted striker with privileged state: 50% (keeper), 28% (defender). From scratch on the defender task, keeping away from the ball is a local optimum: every touch invites a tackle and a clearance. Defender task: 300 held-out episodes; PPO warm-started 22%, DDPG 0%.</aside>
+</section>
+
+<section class="slide" id="a-sac" data-section="Base" data-title="SAC and the warm start" data-part="A">
+  <h2>The warm start reuses the keeper policy, with <em>7 new inputs set to zero</em></h2>
+  <div class="body">
+    <div class="eq-row" style="font-size:21px;margin-bottom:26px">
+      <span class="eq-tag">SAC objective</span>
+      <math display="block"><mi>J</mi><mo stretchy="false">(</mo><mi>π</mi><mo stretchy="false">)</mo><mo>=</mo><mi>𝔼</mi><mrow><mo stretchy="true">[</mo><munder><mo>∑</mo><mi>t</mi></munder><msup><mi>γ</mi><mi>t</mi></msup><mo stretchy="false">(</mo><msub><mi>r</mi><mi>t</mi></msub><mo>+</mo><mi>α</mi><mi mathvariant="script">H</mi><mo stretchy="false">(</mo><mi>π</mi><mo stretchy="false">(</mo><mo>·</mo><mo>|</mo><msub><mi>s</mi><mi>t</mi></msub><mo stretchy="false">)</mo><mo stretchy="false">)</mo><mo stretchy="false">)</mo><mo stretchy="true">]</mo></mrow></math>
+    </div>
+    <svg viewBox="0 0 760 250" width="760">
+      <defs><marker id="aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6f757c"/></marker></defs>
+      <g font-size="17" text-anchor="middle" font-weight="500">
+        <rect x="20" y="20" width="190" height="44" fill="#fbe9ec" stroke="#d7263d"/><text x="115" y="48">me 7</text>
+        <rect x="20" y="64" width="190" height="44" fill="#e9f1fb" stroke="#257de0"/><text x="115" y="92">keeper 7</text>
+        <rect x="20" y="108" width="190" height="44" fill="#fdeee6" stroke="#f47230" stroke-dasharray="5 3"/><text x="115" y="136" fill="#f47230">defender 7 (new)</text>
+        <rect x="20" y="152" width="190" height="78" fill="#e8f1ea" stroke="#1d6b3a"/><text x="115" y="196">ball &amp; goals 17</text>
+      </g>
+      <path d="M210,64 H360" stroke="#6f757c" stroke-width="1.8" marker-end="url(#aha)"/>
+      <path d="M210,130 H360" stroke="#f47230" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#aha)"/>
+      <path d="M210,190 H360" stroke="#6f757c" stroke-width="1.8" marker-end="url(#aha)"/>
+      <text x="285" y="122" text-anchor="middle" font-size="17" font-weight="600" fill="#f47230">weights × 0</text>
+      <rect x="366" y="40" width="230" height="170" rx="10" fill="#e8f1ea" stroke="#1d6b3a" stroke-width="1.5"/>
+      <text x="481" y="112" text-anchor="middle" font-size="22" font-weight="600">keeper policy</text>
+      <text x="481" y="142" text-anchor="middle" font-size="16" fill="#34383d">31 → 38 inputs</text>
+      <path d="M596,125 H680" stroke="#6f757c" stroke-width="1.8" marker-end="url(#aha)"/>
+      <text x="720" y="131" text-anchor="middle" font-size="20">a<tspan baseline-shift="sub" font-size="14">t</tspan></text>
+    </svg>
+    <p class="line">at step 0 it plays exactly like the keeper policy, then learns to use the defender</p>
+  </div>
+  <div class="cite">Haarnoja et al. (2018)</div>
+  <aside class="notes" data-sec="25">SAC maximizes the reward plus a bonus for acting with some randomness (the entropy H), so it keeps exploring. For the warm start, we take the keeper network and add seven inputs for the defender, with zero weights. So at the start, it plays exactly like the keeper policy, and then it learns to use the defender.
+    <br><br><i>Details:</i> twin critics with 3-step targets, y = Σ γ<sup>k</sup> r<sub>t+k</sub> + γ³(min<sub>j</sub> Q̄<sub>j</sub>(s′, a′) − α log π(a′|s′)); temperature α tuned so the entropy stays near −5 (= −number of actions). 2 × 256 networks, batch 512, 0.5 updates per step. The critics start from scratch, so the actor is frozen for the first 50k steps; α starts at 0.01.</aside>
+</section>
+
+<section class="slide" id="a-seeds" data-section="Striker" data-title="Seeds: is the warm start real?" data-part="A">
+  <h2>With three seeds each, the warm start works <em>for every seed</em></h2>
+  <div class="body"><div class="cols" style="justify-content:center;gap:52px;width:auto">
+    <img class="fig" src="figs/a_seeds.svg" alt="seeds" style="width:740px">
+    <div class="kpi col-v">
+      <b class="count bl">24%</b><span>from scratch, mean of 3 seeds</span>
+      <b class="count g">74%</b><span>warm start, mean of 3 seeds</span>
+    </div>
+  </div></div>
+  <aside class="notes" data-sec="35">My first question was: is this result solid? I trained three seeds of each recipe. Each dot is one seed. From scratch, it is a lottery: one seed learns, the other two almost never score. With the warm start, every seed works: 74% on average. With the same total budget, keeper first and then defender, no seed stays at zero. Learning the easy task first helps.
+    <br><br><i>Details:</i> SAC, 300 held-out episodes per seed (seed 123456). From scratch 64 / 0.3 / 7%; warm start 66 / 78 / 78%. 0.5M + 1M: 10 / 10 / 53%; 1M + 1M: 32 / 53 / 19%. The base had 69% with 2 seeds.</aside>
+</section>
+
+<section class="slide" id="a-speed" data-section="Striker" data-title="Robustness to the defender's speed" data-part="A">
+  <h2><em>Random speeds</em> fix a striker that loses to a defender that does not move</h2>
+  <div class="body"><div class="cols" style="justify-content:center;gap:52px;width:auto">
+    <img class="fig" src="figs/a_speed.svg" alt="speed" style="width:740px">
+    <div class="kpi col-v">
+      <b class="count r">2%</b><span>trained at the normal speed,<br>against a defender that does not move</span>
+      <b class="count g">42%</b><span>trained at random speeds</span>
+    </div>
+  </div></div>
+  <div class="cite">Tobin et al. (2017)</div>
+  <aside class="notes" data-sec="40">Then I tested the striker against easier defenders, by slowing the defender down. It is the opposite of what you expect. In blue, the warm-start striker: 78% at normal speed, but only 2% when the defender does not move. It learned to beat one defender, not to play football. What fixed it was simple: a random defender speed in every episode. That is the green line: around 90% at almost every speed.
+    <br><br><i>Details:</i> one seed each, 100 held-out episodes per point. Raising the speed level by level (a curriculum) got stuck at the first level. Random speeds: the range is widened down to 0 during training (domain randomisation); 87–94% from speed 0.1 up, 85% at the normal speed over 300 episodes. A defender at speed 0 does not move but can still tackle.</aside>
+</section>
+
+<section class="slide" id="a-selfplay" data-section="Striker" data-title="Self-play: defenders that learn" data-part="A">
+  <h2>In self-play, one learned defender <em>stops every striker</em></h2>
+  <div class="body"><div class="cols" style="justify-content:center;gap:52px;width:auto">
+    <img class="fig" src="figs/a_selfplay.svg" alt="self-play matrix" style="width:720px">
+    <div class="kpi col-v">
+      <b class="count r">≤ 6%</b><span>goals of every striker against D2</span>
+      <b class="count">9 m</b><span>from the ball, the striker freezes</span>
+    </div>
+  </div></div>
+  <div class="cite">Gleave et al. (2020)</div>
+  <aside class="notes" data-sec="55">But a scripted defender always plays the same way. So next, the defender also learns. We do it in rounds: a defender learns against the frozen striker, then the striker learns against all the defenders so far. The table shows how often each striker scores against each defender. Each new striker beats the last defender, and the next defender blocks it again. But one defender, D2, stops every striker: 6% or less. When we watched the games, the striker just freezes, nine metres from the ball. D2 does not defend better: it found a weak point in the striker's network. This is called an adversarial policy.
+    <br><br><i>Details:</i> round k: defender D<sub>k</sub> learns for 150k steps against the frozen striker S<sub>k−1</sub>; striker S<sub>k</sub> learns for 2M steps against D<sub>1</sub>…D<sub>k</sub> plus the scripted defender (half the episodes). S0 is the random-speed striker. 100 held-out episodes per cell. Even at half speed, D2 lets in at most 10%.</aside>
+</section>
+
+<section class="slide" id="a-noise" data-section="Striker" data-title="The fix: observation noise" data-part="A">
+  <h2><em>Noise</em> on what the striker sees of the defender breaks D2</h2>
+  <div class="body"><div class="cols" style="justify-content:center;gap:52px;width:auto">
+    <img class="fig" src="figs/a_noise.svg" alt="noise" style="width:760px">
+    <div class="kpi col-v">
+      <b class="count bl">1%</b><span>against D2, without noise</span>
+      <b class="count g">24%</b><span>with noise, never trained against D2</span>
+    </div>
+  </div></div>
+  <p class="line">training only: the defender's 7 numbers + <i>N</i>(0, 0.2²)</p>
+  <div class="cite">Gleave et al. (2020)</div>
+  <aside class="notes" data-sec="45">The obvious fixes did not work. Training directly against D2 gave 1%. What worked was noise. During training, we add random noise to the seven numbers that describe the defender. So the striker cannot rely on the exact details that D2 exploits. Both strikers here were trained only against the scripted defender. The only difference is the noise. Without noise, in blue: 1% against D2. With noise, in green: 24%, against a defender it never saw, over three seeds. And it loses nothing against the scripted defender.
+    <br><br><i>Details:</i> Gaussian noise, standard deviation 0.2 on the scaled inputs (about 3.6 m along the pitch for the position); no noise in evaluation. From S2, 2M steps, 100 held-out episodes. Noise: 24 ± 3% against D2 (3 seeds), scripted 82% (81% without). Also trained against D2: 35 ± 7% (1% without noise). Gleave et al.: a victim that cannot see the adversary is immune to it; noise is a soft version of that.</aside>
+</section>
+
+<section class="slide" id="a-before-after" data-section="Striker" data-title="Before and after, against D2" data-part="A">
+  <h2>Against D2, the base striker <em>freezes</em>; the noisy one scores</h2>
+  <div class="body">
+    <div class="vid" style="width:1100px"><video src="../media/striker/before_after_d2.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div>
+    <p class="line">same 5 episodes: <b>0</b> goals before → <b>4</b> after</p>
+  </div>
+  <aside class="notes" data-sec="35">Here are the same episodes against D2. On the left, the base striker freezes. On the right, the striker trained with noise carries the ball to the goal. In these five episodes: zero goals before, four after.
+    <br><br><i>Details:</i> left: the first report's striker (sac/tr_s0); right: trained with noise and against D2. The 5 episodes were picked to show the difference; over 30 episodes it is 2 goals before and 9 after.</aside>
+</section>
+
+<section class="slide" id="a-takeaways" data-section="Conclusions" data-title="Conclusions" data-part="A">
+  <h2>A high score is not robustness; <em>variety in training</em> is</h2>
+  <div class="body">
+    <ul class="points">
+      <li>The warm start from the keeper task works for every seed</li>
+      <li>Learned opponents find holes that a scripted one never shows</li>
+      <li>Random speeds and observation noise closed them better than the opponent itself</li>
+      <li class="dim">Limits: one seed for the speed and self-play runs; D2 still wins most games</li>
+    </ul>
+  </div>
+  <aside class="notes" data-sec="30">To sum up: a high score against your training opponent does not mean the agent is robust. Variety in training, like random speeds or noise, fixed it better than the opponent itself. Now Kamel will show what happens with whole teams.</aside>
+</section>
+
+<section class="slide" id="a-backup" data-section="Backup" data-title="Part A: what did not break D2" data-part="A">
+  <h2>What did not break D2</h2>
+  <div class="body">
+    <table class="top">
+      <thead><tr><th class="t">Striker (from S2 unless noted)</th><th>% goals vs D2</th></tr></thead>
+      <tbody>
+      <tr><td class="t">S2, the starting point</td><td>6</td></tr>
+      <tr><td class="t">trained directly against D2 (half of the episodes)</td><td>1</td></tr>
+      <tr><td class="t">… with more exploration (target entropy 0 instead of −5)</td><td>0</td></tr>
+      <tr><td class="t">random-speed striker + a defender that starts anywhere and moves at random</td><td>0</td></tr>
+      <tr><td class="t">trained against a pool of 6 learned defenders</td><td>2</td></tr>
+      <tr class="win"><td class="t">noise on the defender's features, trained vs D2 (3 seeds)</td><td>35 ± 7</td></tr>
+      <tr class="win"><td class="t">noise, scripted defender only (3 seeds, never saw D2)</td><td>24 ± 3</td></tr>
+      </tbody>
+    </table>
+    <p class="line" style="font-size:15px;color:#5f6368">one seed each unless noted · 100 held-out episodes · evaluated without noise · tables in docs/logs/evals/striker/</p>
+  </div>
+  <aside class="notes" data-sec="0">Backup. Everything tried against D2, all 2M steps from S2 except the random-speed + wandering-defender run (from the random-speed striker).</aside>
 </section>
 
 <!-- ============================================================================================

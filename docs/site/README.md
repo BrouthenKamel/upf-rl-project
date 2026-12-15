@@ -46,7 +46,7 @@ Each slide is one `<section class="slide">` block in `index.html`, in presentati
 </section>
 ```
 
-- **Part A slides** go in the `PART A` block. Replace the placeholder slide `a-todo`.
+- **Part A slides** go in the `PART A` block; its plots come from `python experiments/plot_striker.py`.
 - **Section:** `data-section` groups slides in the contents panel (O); `data-title` is the topic listed there. A section can open with a divider: `<section class="slide cover divider">` with a `hero` clip, `<div class="num">05</div>` and an `h1`.
 - **Building blocks:** `img.fig` for plots, `.vid` for clips, `.kpi` for a key number (`b.count` with `.o`, `.bl`, `.r` or `.g` for colour; `i` for an arrow; `span` for the label; `.kpi.col-v` stacks them beside a visual), `p.line` for one short line, `.tags > span` for short checked items, `.toks > .tok` for action names, `ul.points` for the conclusions, `.cards > .card` for a grid of small comparisons (the ablation overview). Don't set font sizes inline.
 - The slide number is added automatically.
