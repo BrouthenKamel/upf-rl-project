@@ -1068,7 +1068,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
 <section class="slide" id="b-long" data-section="Challenges" data-title="Challenge 6: performance decline in long training" data-part="B">
   <h2>Longer training made the first policy worse; <em>three fixes</em> stopped the decline</h2>
   <div class="body">
-    <img class="fig" src="figs/fig_long_training.svg" alt="long training" style="width:920px">
+    <img class="fig" src="figs/fig_long_training.svg?v=5" alt="long training" style="width:900px">
     <div class="tags"><span>Train on 1–5 min games</span><span>Choice entropy bonus</span><span>Reservoir of old versions</span></div>
   </div>
   <div class="cite">Applied techniques: Time-limit bootstrapping (Pardo et al., 2018, "Time Limits in RL") and entropy regularization (Mnih et al., 2016, "Asynchronous Methods for Deep RL")</div>
@@ -1083,7 +1083,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
 <section class="slide" id="b-routes" data-section="Results" data-title="Learning curves: macro-actions vs motor control" data-part="B">
   <h2><em class="bl">Macro-actions</em> learn faster; <em class="o">motor control</em> overtakes at 260M steps</h2>
   <div class="body">
-    <img class="fig" src="figs/fig_learning.svg" alt="learning curves" style="width:1040px">
+    <img class="fig" src="figs/fig_learning.svg?v=5" alt="learning curves" style="width:1040px">
   </div>
   <aside class="notes" data-sec="15">Two runs of 500M steps. Macro-actions outperform the scripted teams by 120M steps and then plateau at 0.57–0.59, limited by the scripted controller. Motor control first improves in defence, then learns to dribble, overtakes at 260M steps and reaches 0.96.</aside>
 </section>
@@ -1092,9 +1092,9 @@ table.defs td:first-child { width: 70px; text-align: center; }
   <h2>The team first learns to <em>defend</em>, then to <em>attack</em></h2>
   <div class="body"><div class="seq">
     <div class="stack">
-      <div class="step" data-label="10M steps" data-stats="0.0~goals scored / game~r|9.8~goals conceded / game~r|25%~possession"><div class="vid" style="width:540px"><video src="../media/progression/motor_10m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
-      <div class="step" data-label="250M steps" data-stats="1.9~goals scored / game~o|0.6~goals conceded / game~g|40%~possession"><div class="vid" style="width:540px"><video src="../media/progression/motor_250m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
-      <div class="step" data-label="500M steps" data-stats="3.5~goals scored / game~g|0.6~goals conceded / game~g|45%~possession"><div class="vid" style="width:540px"><video src="../media/progression/motor_500m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="10M steps" data-stats="0.0~goals scored / game~r|9.8~goals conceded / game~r|25%~possession"><div class="vid" style="width:540px"><video src="../media/progression/motor_10m.mp4?v=5" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="250M steps" data-stats="1.9~goals scored / game~o|0.6~goals conceded / game~g|40%~possession"><div class="vid" style="width:540px"><video src="../media/progression/motor_250m.mp4?v=5" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="500M steps" data-stats="3.5~goals scored / game~g|0.6~goals conceded / game~g|45%~possession"><div class="vid" style="width:540px"><video src="../media/progression/motor_500m.mp4?v=5" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
     </div>
   </div></div>
   <aside class="notes" data-sec="10">The same motor-control run at three checkpoints against the possession team, measured over 16 five-minute games each. At 10M steps it is chaotic: 0 scored and 9.8 conceded per game. By 250M it locks down defense to 0.6 conceded, reaches 40% possession and scores its first 1.9 goals per game. By 500M it keeps defense tight while nearly doubling attack to 3.5 goals per game.</aside>
@@ -1210,15 +1210,15 @@ table.defs td:first-child { width: 70px; text-align: center; }
     <ul class="takeaway-list">
       <li class="o">
         <span class="tbadge">Contribution</span>
-        <p><b>End-to-end 4v4 MARL in 2D football on one RTX 4070:</b> continuous motor control trains slower than macro-actions, yet outperforms scripted primitives (3811 vs. 1557 league points).</p>
+        <p><b>End-to-end 4v4 MARL on one RTX 4070:</b> low-level motor control beats scripted macro-actions (3811 vs. 1557 pts).</p>
       </li>
       <li>
         <span class="tbadge">Training lessons</span>
-        <p><b>The recipe mattered as much as PPO:</b> exact mirror symmetry, potential-based shaping, prioritized league self-play, full 1–5 min games without drills, and reservoir snapshots drove progress.</p>
+        <p><b>The recipe mattered as much as PPO:</b> mirror symmetry, potential shaping, PFSP leagues, and full games without drills.</p>
       </li>
       <li class="lim">
         <span class="tbadge">Limitations</span>
-        <p><b>Winning is not yet realistic football IQ:</b> agents exploit environment and reward loopholes (swarming and dribbling into the net rather than passing or shooting from range), and 500M runs are single-seed.</p>
+        <p><b>Not yet realistic football IQ:</b> agents exploit physics and reward loopholes (escorting the ball in); single-seed 500M runs.</p>
       </li>
     </ul>
   </div>
@@ -1273,7 +1273,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
 <section class="slide" id="b-diagnostics" data-section="Backup" data-title="Training diagnostics" data-part="B">
   <h2>Optimization stays stable as <em>football skill emerges</em> over 500M steps</h2>
   <div class="body">
-    <img class="fig" src="figs/fig_diagnostics.svg" alt="training diagnostics" style="width:1060px">
+    <img class="fig" src="figs/fig_diagnostics.svg?v=5" alt="training diagnostics" style="width:960px">
   </div>
   <aside class="notes" data-sec="0">Backup. Top row shows RL optimization health: bounded PPO policy loss, value loss converging quickly then tracking the shifting league, and approximate KL staying below 0.01. Bottom row shows football progress: macro plateaus near 0.6 while motor overtakes after 260M, cuts goals conceded first before exploding in attack, and keeps beating past snapshots above 0.5 without forgetting.</aside>
 </section>
