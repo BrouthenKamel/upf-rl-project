@@ -27,7 +27,7 @@ in the top-left corner.
 |---|---|
 | [motor_10m_250m_500m.mp4](progression/motor_10m_250m_500m.mp4) | the motor-control run at 10M, 250M and 500M steps (top to bottom), each in the same minute against the possession team: no plan, then the first carries, then the finished team |
 | [motor_10m_250m_500m.gif](progression/motor_10m_250m_500m.gif) | 12 s of the same, side by side |
-| [motor_10m.mp4](progression/motor_10m.mp4), [motor_250m.mp4](progression/motor_250m.mp4), [motor_500m.mp4](progression/motor_500m.mp4) | 15 s of each checkpoint against the possession team, picked from 8 recorded games (`docs/site/viz.py progression`): at 10M a goal conceded, at 250M the longest spell of defending in its own third without conceding, at 500M a goal scored |
+| [motor_10m.mp4](progression/motor_10m.mp4), [motor_250m.mp4](progression/motor_250m.mp4), [motor_500m.mp4](progression/motor_500m.mp4) | 15 s of each published `motor_500m` checkpoint against the possession team, picked from 16 recorded games (`docs/site/viz.py progression`): at 10M a goal conceded, at 250M first dribbling goal after locking down defense, at 500M a dominant goal scored |
 
 ## slides/: short reels for the slides
 The first three goals of a few recorded games (`docs/site/viz.py reels`), 8 s before each and 1.5 s after, with the teams named in the bottom-left corner.
@@ -58,6 +58,7 @@ The first three goals of a few recorded games (`docs/site/viz.py reels`), 8 s be
 | [full_vs_no_mirror_goals.mp4](ablations/full_vs_no_mirror_goals.mp4) | the full recipe against the run without mirror symmetry |
 | [goals_only_vs_possession.mp4](ablations/goals_only_vs_possession.mp4) | 3 minutes of the run trained on goals alone, against the possession team |
 | [motor_vs_macro_100m.mp4](ablations/motor_vs_macro_100m.mp4) | 3 minutes of motor control against macro-actions at 100M steps: open, end-to-end football |
+| [drills_showcase.mp4](ablations/drills_showcase.mp4) | 2×2 pygame showcase (`docs/site/viz.py drills`) of the hand-crafted training drills from `env/scenarios.py` (`1v1 shot`, `2v1 counter`, `keeper save`, `build-up`) played by the 100M full-recipe policy against the possession team |
 | `duel_{mirror,shaping,opponents,drills,style}.mp4` | side by side, two 100M-step runs, each in its own game against the possession team (`docs/site/viz.py duels`): the full recipe and the run without the component (mirror symmetry; shaping, i.e. goals only; scripted opponents; for drills, the run without drills on the left and the full recipe with them on the right; for style, motor control on the left, macro-actions on the right). Each side is a 20 s excerpt of one of 32 recorded games that shows the difference the league measured: a goal scored or conceded (ending 2 s after it, the 2 s before it at half speed), or, for the side that concedes less, the longest spell of defending in its own third without conceding. A run shown on several slides shows a different game on each |
 
 ## history/: earlier stages of the project

@@ -72,7 +72,8 @@ def curves():
 def fig_learning():
     """(a) Score against the scripted teams in full-length games; (b, c) how each team plays against possession."""
     c = curves()
-    fig, axes = plt.subplots(1, 3, figsize=(5.5, 1.75), gridspec_kw={"wspace": 0.45})
+    fig, axes = plt.subplots(1, 3, figsize=(6.5, 2.0) if SLIDES else (5.5, 1.75),
+                             gridspec_kw={"wspace": 0.46 if SLIDES else 0.45})
     ax = axes[0]
     for run, (label, color) in RUNS.items():
         per = [c[(run, o, "score")] for o in SCRIPTED]
@@ -84,15 +85,18 @@ def fig_learning():
     ax.axhline(0.5, color=INK2, lw=0.5, ls=":")
     if SLIDES:
         ax.axvline(260, color=INK2, lw=0.7, ls="--", alpha=0.55)
-    ax.set(xlabel="environment steps (M)", ylabel="score vs scripted teams", ylim=(0, 1.02), xlim=(0, 520))
+    xlab = "training steps (M)" if SLIDES else "environment steps (M)"
+    ax.set(xlabel=xlab, ylabel="score vs scripted teams", ylim=(0, 1.02), xlim=(0, 520))
     ax.set_title("(a) strength", loc="left")
-    for ax, metric, title, ylabel in ((axes[1], "carries", "(b) carrying the ball", "carries per game"),
+    b_title = "(b) dribbling" if SLIDES else "(b) carrying the ball"
+    b_ylabel = "dribbles per game" if SLIDES else "carries per game"
+    for ax, metric, title, ylabel in ((axes[1], "carries", b_title, b_ylabel),
                                       (axes[2], "passes", "(c) passing", "passes per game")):
         for run, (label, color) in RUNS.items():
             x, y = c[(run, "possession", metric)]
             if x:
                 ax.plot(x, y, color=color, marker="o", ms=2.5, label=label)
-        ax.set(xlabel="environment steps (M)", ylabel=ylabel, xlim=(0, 520), ylim=(0, None))
+        ax.set(xlabel=xlab, ylabel=ylabel, xlim=(0, 520), ylim=(0, None))
         ax.set_title(title, loc="left")
     axes[2].legend(loc="center right", handlelength=1.2)
     save(fig, "fig_learning")
@@ -103,12 +107,13 @@ def fig_long_training():
     d = defaultdict(dict)
     for r in rows("long_training_diagnosis.csv"):
         d[(r["metric"], int(r["game_seconds"]))][int(r["step_m"])] = float(r["value"])
-    fig, (a, b, e) = plt.subplots(1, 3, figsize=(6.2, 1.85) if SLIDES else (5.5, 1.7),
+    fig, (a, b, e) = plt.subplots(1, 3, figsize=(6.6, 2.0) if SLIDES else (5.5, 1.7),
                                   gridspec_kw={"wspace": (0.44 if SLIDES else 0.5) * FS})
     fixed_color = GREEN if SLIDES else ORANGE
-    lbl_1m = "1-min (as trained)" if SLIDES else "1-min games (as trained)"
-    lbl_5m = "5-min (original)" if SLIDES else "5-min games"
-    lbl_fix = "5-min (fixed)" if SLIDES else "5-min, final recipe"
+    lbl_1m = "Original (1-min eval)" if SLIDES else "1-min games (as trained)"
+    lbl_5m = "Original (5-min: drops)" if SLIDES else "5-min games"
+    lbl_fix = "Fixed recipe (5-min)" if SLIDES else "5-min, final recipe"
+    xlab = "training steps (M)" if SLIDES else "environment steps (M)"
     for secs, color, label in ((60, GRAY, lbl_1m), (300, BLUE, lbl_5m)):
         x = sorted(d[("score_mean", secs)])
         a.plot(x, [d[("score_mean", secs)][s] for s in x], color=color, marker="o", ms=3, label=label)
@@ -117,9 +122,9 @@ def fig_long_training():
     if per[0][0]:
         a.plot(per[0][0], np.mean([y for _, y in per], 0), color=fixed_color, lw=1.2 if SLIDES else 1.0, label=lbl_fix)
     a.axhline(0.5, color=INK2, lw=0.5, ls=":")
-    a.set(xlabel="environment steps (M)", ylabel="score vs scripted teams", ylim=(0.3, 0.7), xlim=(0, 520))
-    a.legend(loc="lower left", handlelength=1.1, fontsize=5.5)
-    a.set_title("(a) game length", loc="left")
+    a.set(xlabel=xlab, ylabel="score vs scripted teams", ylim=(0.3, 0.7), xlim=(0, 520))
+    a.legend(loc="lower left", handlelength=1.1, fontsize=5.6 if SLIDES else 5.5)
+    a.set_title("(a) Score in 5-min games" if SLIDES else "(a) game length", loc="left")
     steps = sorted(d[("choice_get_ball", 60)])
     choices = {"move": ["choice_move"], "get ball": ["choice_get_ball"], "dribble": ["choice_dribble"],
                "pass": ["choice_pass_1", "choice_pass_2", "choice_pass_3"], "shoot": ["choice_shoot"]}
@@ -129,19 +134,21 @@ def fig_long_training():
         v = np.array([sum(d[(k, 60)][s] for k in keys) for s in steps])
         b.bar(range(len(steps)), v, bottom=bottom, color=color, width=0.68, label=label)
         bottom += v
-    b.set_xticks(range(len(steps)), [str(s) for s in steps], fontsize=5.3 * FS if SLIDES else 6)
-    b.set(xlabel="environment steps (M)", ylabel="share of choices", ylim=(0, 1))
+    b.set_xticks(range(len(steps)), [str(s) for s in steps], fontsize=5.5 * FS if SLIDES else 6)
+    b.set(xlabel=xlab, ylabel="share of choices", ylim=(0, 1))
     b.legend(loc="upper center", ncol=3, fontsize=5.5 * FS, handlelength=0.8, columnspacing=0.8, bbox_to_anchor=(0.5, -0.3))
     b.grid(axis="x", visible=False)
-    b.set_title("(b) choices (original)", loc="left")
+    b.set_title("(b) Action collapse (original)" if SLIDES else "(b) choices (original)", loc="left")
     x = sorted(d[("choice_entropy", 60)])
-    e.plot(x, [d[("choice_entropy", 60)][s] for s in x], color=GRAY, marker="o", ms=3, label="original")
+    e.plot(x, [d[("choice_entropy", 60)][s] for s in x], color=GRAY, marker="o", ms=3,
+           label="Original (collapses)" if SLIDES else "original")
     xs, ys = fixed[("macro_500m", "", "choice_entropy")]
     if xs:
-        e.plot(xs, smooth(ys, 15), color=fixed_color, lw=1.2 if SLIDES else 1.0, label="fixed recipe" if SLIDES else "final recipe")
-    e.set(xlabel="environment steps (M)", ylabel="choice entropy (nats)", ylim=(0, 2), xlim=(0, 520))
-    e.legend(loc="upper right", handlelength=1.2, fontsize=5.5 * FS)
-    e.set_title("(c) entropy", loc="left")
+        e.plot(xs, smooth(ys, 15), color=fixed_color, lw=1.2 if SLIDES else 1.0,
+               label="Fixed (+ entropy bonus)" if SLIDES else "final recipe")
+    e.set(xlabel=xlab, ylabel="choice entropy (nats)", ylim=(0, 2), xlim=(0, 520))
+    e.legend(loc="upper right", handlelength=1.1, fontsize=5.3 * FS if SLIDES else 5.5)
+    e.set_title("(c) Policy diversity (entropy)" if SLIDES else "(c) entropy", loc="left")
     save(fig, "fig_long_training")
 
 
@@ -248,7 +255,7 @@ if __name__ == "__main__":
         import style
         style.mpl(sizes=False)
         plt.rcParams.update({"font.size": 8.5, "axes.titlesize": 9, "axes.labelsize": 8.5, "xtick.labelsize": 7.5,
-                             "ytick.labelsize": 7.5, "legend.fontsize": 7.5})
+                             "ytick.labelsize": 7.5, "legend.fontsize": 7.5, "savefig.pad_inches": 0.08})
         FS, SLIDES = 1.15, True
         OUT, EXT = HERE.parent / "site/figs", "svg"
         for f in (fig_learning, fig_long_training, fig_head_to_head, fig_ablations):

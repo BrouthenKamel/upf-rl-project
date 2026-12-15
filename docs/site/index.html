@@ -46,7 +46,7 @@ html, body { margin: 0; height: 100%; background: #121412; overflow: hidden; fon
 .body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding-top: 20px; }
 .body > * { flex-shrink: 0; }
 .pno { position: absolute; left: 72px; bottom: 18px; font: 400 13px/1 var(--mono); color: var(--ink2); opacity: .8; letter-spacing: .08em; }
-.cite { position: absolute; right: 72px; bottom: 18px; font: 400 12px/1 var(--sans); color: #4a4f55; max-width: 960px; text-align: right; }
+.cite { position: absolute; right: 72px; bottom: 16px; font: 400 11.5px/1.28 var(--sans); color: #3c4046; max-width: 1050px; text-align: right; }
 
 /* text */
 p { margin: 0; }
@@ -72,6 +72,51 @@ math mtext.lbl { font-family: var(--sans); font-size: .74em; font-weight: 600; c
 .refs p { padding-left: 16px; text-indent: -16px; }
 .refs b { color: var(--ink); font-weight: 600; }
 .refs i { color: #34383d; }
+
+/* structured environment specs, observation breakdown, PFSP intuition, ablation header, progression stats, conclusions */
+.specs { display: flex; flex-direction: column; gap: 18px; }
+.spec { padding-left: 16px; border-left: 3px solid var(--accent); }
+.spec b { display: block; font: 600 13px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+.spec p { font-size: 18px; line-height: 1.4; color: var(--ink); }
+.obs-grid { display: grid; grid-template-columns: 1.35fr 1.35fr .85fr .75fr 1.15fr; gap: 12px; width: 100%; margin-top: 16px; }
+.obs-card { background: var(--panel); border-radius: 10px; padding: 12px 14px; border-top: 3.5px solid var(--c, var(--ink2)); }
+.obs-card h4 { font: 600 15px/1.2 var(--sans); margin: 0 0 6px; color: var(--ink); display: flex; justify-content: space-between; align-items: baseline; }
+.obs-card h4 em { font: 600 13.5px var(--mono); font-style: normal; color: var(--c, var(--ink2)); }
+.obs-card ul { margin: 0; padding: 0; list-style: none; font-size: 13.5px; line-height: 1.45; color: #26292d; }
+.obs-card li { margin-bottom: 2px; }
+.obs-card li b { font-weight: 600; color: var(--ink); }
+.act-row { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; width: 100%; margin-top: 16px; }
+.act-box { border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; background: #fff; }
+.act-box .ah { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+.act-box .ah b { font-size: 17px; }
+.act-box .ah span { font: 500 12.5px var(--mono); color: #26292d; }
+.act-box .toks { gap: 6px; }
+.act-box .tok { font-size: 14px; padding: 5px 9px; }
+.pfsp-box { display: flex; align-items: center; justify-content: center; gap: 32px; margin-top: 12px; width: 100%; }
+.pfsp-demo { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 10px 16px; min-width: 310px; }
+.pfsp-demo .dh { font: 600 11.5px/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin-bottom: 7px; }
+.pfsp-row { display: grid; grid-template-columns: 94px 1fr 48px; align-items: center; gap: 8px; font-size: 13.5px; margin: 4px 0; color: var(--ink); }
+.pfsp-row .bar { height: 9px; background: #e3e5e0; border-radius: 4px; overflow: hidden; }
+.pfsp-row .bar i { display: block; height: 100%; border-radius: 4px; background: var(--blue); }
+.pfsp-row em { font: 600 13px var(--mono); font-style: normal; text-align: right; color: var(--ink); }
+.ab-head { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 14px; font-size: 16px; color: #26292d; }
+.ab-head b { color: var(--ink); font-weight: 600; }
+.ab-head .swatch { display: inline-block; width: 16px; height: 12px; background: rgba(0,0,0,.12); border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+.seq .seq-stats { display: flex; justify-content: center; gap: 18px; margin-top: 12px; }
+.seq .sstat { display: flex; flex-direction: column; align-items: center; min-width: 158px; padding: 7px 16px;
+  border-radius: 10px; background: var(--panel); border: 1px solid var(--rule); }
+.seq .sstat b { font: 600 24px/1.1 var(--sans); font-variant-numeric: tabular-nums; color: var(--ink); }
+.seq .sstat b.r { color: var(--red); } .seq .sstat b.g { color: var(--accent); } .seq .sstat b.o { color: var(--orange); }
+.seq .sstat span { font-size: 12.5px; color: #26292d; margin-top: 2px; font-weight: 500; }
+ul.takeaway-list { list-style: none; padding: 0; margin: 0; max-width: 1080px; width: 100%; }
+ul.takeaway-list li { display: grid; grid-template-columns: 186px 1fr; gap: 24px; align-items: baseline; padding: 24px 0; border-top: 1px solid var(--rule); }
+ul.takeaway-list li:last-child { border-bottom: 1px solid var(--rule); }
+ul.takeaway-list .tbadge { font: 600 13px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase;
+  padding: 7px 12px; border-radius: 999px; justify-self: start; background: #e8f1ea; color: var(--accent); }
+ul.takeaway-list li.o .tbadge { background: #fdeee6; color: #c95214; }
+ul.takeaway-list li.lim .tbadge { background: #fbe9ec; color: var(--red); }
+ul.takeaway-list p { font-size: 23px; line-height: 1.42; color: var(--ink); }
+ul.takeaway-list p b { font-weight: 600; }
 
 /* visual league table beside head-to-head heatmap */
 .ltab { display: flex; flex-direction: column; gap: 11px; width: 100%; }
@@ -478,32 +523,25 @@ table.defs td:first-child { width: 70px; text-align: center; }
       <div class="step" data-label="motor control"><div class="vid" style="width:640px"><video src="../media/slides/motor_500m_vs_possession.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
     </div></div></div>
   </div></div>
-  <div class="cite">Sutton, Precup &amp; Singh (1999); Silver et al. (2018); Liu et al. (2022)</div>
+  <div class="cite">Temporal abstraction: Sutton, Precup &amp; Singh (1999), "Between MDPs and Semi-MDPs" · Humanoid football: Liu et al. (2022), "From Motor Control to Team Play"</div>
   <aside class="notes" data-sec="15">We compare two action spaces: high-level football actions such as pass or shoot, and low-level motor commands. Both are trained with the same algorithm (PPO) and the same budget of 500M steps. Which leads to the stronger team?
     <br><br><i>On the slide:</i> with macro-actions the policy picks an action and a scripted controller executes it; with motor control it outputs the movement and kick commands itself. Clips: each after 500M steps (red) against the possession team.</aside>
 </section>
 
 <section class="slide" id="b-game" data-section="Problem" data-title="Environment" data-part="B">
-  <h2>Four-a-side football, <em>4096 matches at once</em> on one GPU</h2>
-  <div class="body">
-    <div class="vid" style="width:660px"><video src="../media/scripted/possession_vs_press.mp4" muted loop playsinline preload="metadata"></video><button class="zoom" title="enlarge">⤢</button></div>
-    <p class="line">a goalkeeper + 3 field players &nbsp;·&nbsp; tackles, saves, set pieces &nbsp;·&nbsp; physics at 10 Hz</p>
-  </div>
-  <div class="cite">Kurach et al. (2020); Makoviychuk et al. (2021)</div>
-  <aside class="notes" data-sec="15">Four against four with ball control, tackles, a diving goalkeeper, throw-ins and corners. The simulator runs 4096 matches in parallel on one GPU. Four scripted teams serve as opponents and as the baseline.
-    <br><br><i>Details:</i> 73 m × 47 m pitch. The scripted teams (possession, direct, counter, press) choose between shooting, passing and dribbling by expected value. Clip: possession (red) against press (blue).</aside>
-</section>
-
-<section class="slide" id="b-rules" data-section="Problem" data-title="Game rules" data-part="B">
-  <h2>The rules include <em>saves, tackles and set pieces</em></h2>
-  <div class="body">
-    <div class="seq"><div class="stack">
-      <div class="step" data-label="saves"><div class="vid" style="width:660px"><video src="../media/game/saves.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
-      <div class="step" data-label="tackles"><div class="vid" style="width:660px"><video src="../media/game/tackles.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
-      <div class="step" data-label="set pieces"><div class="vid" style="width:660px"><video src="../media/game/set_pieces.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
-    </div></div>
-  </div>
-  <aside class="notes" data-sec="0">Optional. Clips from the game renderer: the 500M motor-control team (red) against scripted teams. Goalkeeper saves on shots on target; tackles and steals; throw-ins, corners and goal kicks.</aside>
+  <h2>Four-a-side continuous football, trained on a <em>single RTX 4070</em></h2>
+  <div class="body"><div class="cols" style="gap:48px;align-items:center">
+    <div class="vid" style="width:600px;flex-shrink:0"><video src="../media/scripted/possession_vs_press.mp4" muted loop playsinline preload="metadata"></video><button class="zoom" title="enlarge">⤢</button></div>
+    <div class="specs col">
+      <div class="spec"><b>Match format</b><p>4 vs 4 (1 goalkeeper + 3 field players) on a 73 m × 47 m pitch with continuous 10 Hz physics.</p></div>
+      <div class="spec"><b>Football rules</b><p>Ball control, tackles, diving keeper saves, throw-ins, corners, and goal kicks.</p></div>
+      <div class="spec"><b>Scripted baselines</b><p>Four distinct opponents: possession, direct, counter, and high press.</p></div>
+      <div class="spec"><b>GPU simulation</b><p>Batched PyTorch simulator reaches 500M training steps in 3.5–6 h on one laptop RTX 4070.</p></div>
+    </div>
+  </div></div>
+  <div class="cite">GPU-parallel physics: Makoviychuk et al. (2021), "Isaac Gym" · Football RL benchmark: Kurach et al. (2020), "Google Research Football"</div>
+  <aside class="notes" data-sec="10">Four against four with ball control, tackles, a diving goalkeeper, throw-ins and corners on a 73 by 47 metre pitch. The vectorized PyTorch simulator runs on a single RTX 4070 laptop GPU, reaching 500 million steps in a few hours. Four scripted teams serve both as training partners and baselines.
+    <br><br><i>Details:</i> 4096 parallel environments in PyTorch; scripted teams (possession, direct, counter, press) choose between shooting, passing and dribbling by expected value. Clip: possession (red) against press (blue).</aside>
 </section>
 
 <section class="slide cover divider" id="b-method" data-section="Method" data-title="Method" data-part="B">
@@ -545,33 +583,87 @@ table.defs td:first-child { width: 70px; text-align: center; }
       <div class="sym"><math><msubsup><mi>r</mi><mi>t</mi><mi>i</mi></msubsup></math><span>player <i>i</i> reward</span></div>
     </div>
   </div>
-  <div class="cite">Littman (1994); Yu et al. (2022)</div>
-  <aside class="notes" data-sec="20">We model the game as a two-team Markov game. One shared policy controls each of our four players from its own observation. The reward is plus or minus ten per goal, plus shaping. The policy maximises the expected discounted return against opponents sampled from a league.
+  <div class="cite">Markov games: Littman (1994), "Markov Games as a Framework for MARL" · Parameter-sharing PPO: Yu et al. (2022), "The Surprising Effectiveness of PPO in Cooperative Multi-Agent Games"</div>
+  <aside class="notes" data-sec="15">We model the game as a two-team Markov game. One shared policy controls each of our four players from its own observation. The reward is plus or minus ten per goal, plus shaping. The policy maximises the expected discounted return against opponents sampled from a league.
     <br><br><i>Details (backup slide "Formulation"):</i> each player acts every 0.1 s; γ = 0.995 (about 20 s horizon); games last 1–5 min; 30% start from random positions.</aside>
 </section>
 
-<section class="slide" id="b-obs" data-section="Method" data-title="Observation and actions" data-part="B">
-  <h2>Each player sees <em>86 features</em> and outputs motor commands or a macro-action</h2>
+<section class="slide" id="b-obs" data-section="Method" data-title="State and action space" data-part="B">
+  <h2>Each player sees an <em>86-feature state</em> and outputs motor or macro actions</h2>
   <div class="body">
-    <svg viewBox="0 0 1150 124" width="1136">
-      <text x="0" y="47" font-size="24" font-weight="600">o<tspan baseline-shift="sub" font-size="16">i</tspan> ∈ ℝ<tspan baseline-shift="super" font-size="15">86</tspan></text>
-      <!-- 12 px per input from x=100 -->
-      <rect x="100" y="18" width="672" height="46" rx="4" fill="#e9f1fb" stroke="#257de0"/>
-      <text x="436" y="47" text-anchor="middle" font-size="18">8 players: position, velocity, heading, spin = 56</text>
-      <rect x="772" y="18" width="204" height="46" fill="#e8f1ea" stroke="#1d6b3a"/><text x="874" y="47" text-anchor="middle" font-size="18">ball &amp; goals 17</text>
-      <rect x="976" y="18" width="36" height="46" fill="#f3f3f0" stroke="#8a8f94"/><text x="994" y="47" text-anchor="middle" font-size="16" font-weight="500">3</text>
-      <rect x="1012" y="18" width="48" height="46" fill="#fbe9ec" stroke="#d7263d"/><text x="1036" y="47" text-anchor="middle" font-size="16" font-weight="500" fill="#d7263d">4</text>
-      <rect x="1060" y="18" width="72" height="46" rx="4" fill="#fdeee6" stroke="#f47230"/><text x="1096" y="47" text-anchor="middle" font-size="16" font-weight="500" fill="#f47230">6</text>
-      <g stroke="#9aa0a6" stroke-width="1.2"><line x1="994" y1="64" x2="994" y2="76"/><line x1="1036" y1="64" x2="1036" y2="100"/><line x1="1096" y1="64" x2="1096" y2="76"/></g>
-      <g font-size="15" font-weight="500" fill="#34383d" text-anchor="middle"><text x="994" y="93">rules</text><text x="1036" y="117">role</text><text x="1096" y="93">geometry</text></g>
+    <svg viewBox="0 0 1136 74" width="1136">
+      <text x="0" y="42" font-size="23" font-weight="600">o<tspan baseline-shift="sub" font-size="15">i</tspan> ∈ ℝ<tspan baseline-shift="super" font-size="14">86</tspan></text>
+      <text x="0" y="64" font-size="12.5" font-weight="500" fill="#34383d">team frame, norm.</text>
+      <!-- 11.8 px per feature from x=116 (total 1014.8 px) -->
+      <rect x="116" y="14" width="661" height="44" rx="4" fill="#e9f1fb" stroke="#257de0" stroke-width="1.4"/>
+      <text x="446" y="42" text-anchor="middle" font-size="17" font-weight="600" fill="#1859a8">8 players · 56</text>
+      <rect x="777" y="14" width="201" height="44" fill="#e8f1ea" stroke="#1d6b3a" stroke-width="1.4"/>
+      <text x="877" y="42" text-anchor="middle" font-size="17" font-weight="600" fill="#1d6b3a">ball &amp; goals · 17</text>
+      <rect x="978" y="14" width="35" height="44" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.4"/>
+      <text x="995" y="42" text-anchor="middle" font-size="15" font-weight="600" fill="#34383d">3</text>
+      <rect x="1013" y="14" width="47" height="44" fill="#fbe9ec" stroke="#d7263d" stroke-width="1.4"/>
+      <text x="1036" y="42" text-anchor="middle" font-size="15" font-weight="600" fill="#d7263d">4</text>
+      <rect x="1060" y="14" width="71" height="44" rx="4" fill="#fdeee6" stroke="#f47230" stroke-width="1.4"/>
+      <text x="1095" y="42" text-anchor="middle" font-size="15" font-weight="600" fill="#c95214">6</text>
     </svg>
-    <div class="cols" style="margin-top:48px;justify-content:center;gap:90px;width:auto">
-      <div class="opt"><b class="o">motor control</b><div class="toks"><span class="tok">5 continuous commands</span></div></div>
-      <div class="opt" style="margin:0"><b class="bl">macro-actions</b><div class="toks"><span class="tok">7 choices + a direction</span></div></div>
+    <div class="obs-grid">
+      <div class="obs-card" style="--c:#257de0">
+        <h4>8 Players <em>56</em></h4>
+        <ul>
+          <li><b>Order:</b> self, 3 mates, 4 opp.</li>
+          <li><b>Position:</b> (x, y) [2]</li>
+          <li><b>Velocity:</b> (v<sub>x</sub>, v<sub>y</sub>) [2]</li>
+          <li><b>Heading:</b> (cos θ, sin θ) [2]</li>
+          <li><b>Spin:</b> angular vel ω [1]</li>
+        </ul>
+      </div>
+      <div class="obs-card" style="--c:#1d6b3a">
+        <h4>Ball &amp; Goals <em>17</em></h4>
+        <ul>
+          <li><b>Global ball:</b> pos &amp; vel [4]</li>
+          <li><b>Ego ball:</b> dir, dist, rel vel [5]</li>
+          <li><b>Ego goals:</b> opp &amp; own dir/dist [6]</li>
+          <li><b>Kick ready:</b> can_kick flag [1]</li>
+          <li><b>Clock:</b> time remaining [1]</li>
+        </ul>
+      </div>
+      <div class="obs-card" style="--c:#6f757c">
+        <h4>Rules <em>3</em></h4>
+        <ul>
+          <li><b>Restart:</b> set-piece side [1]</li>
+          <li><b>Carrier:</b> ball owner flag [1]</li>
+          <li><b>Stamina:</b> remaining [1]</li>
+        </ul>
+      </div>
+      <div class="obs-card" style="--c:#d7263d">
+        <h4>Role <em>4</em></h4>
+        <ul>
+          <li><b>One-hot ID:</b> GK vs 3 field slots [4]</li>
+          <li>Lets shared policy specialise</li>
+        </ul>
+      </div>
+      <div class="obs-card" style="--c:#f47230">
+        <h4>Geometry <em>6</em></h4>
+        <ul>
+          <li><b>Shot prob:</b> own xG [1]</li>
+          <li><b>Pass prob:</b> 3 teammates [3]</li>
+          <li><b>Pressure:</b> nearest opp [1]</li>
+          <li><b>Ball ETA:</b> time to reach [1]</li>
+        </ul>
+      </div>
+    </div>
+    <div class="act-row">
+      <div class="act-box">
+        <div class="ah"><b class="o">Motor control</b><span>continuous ∈ [−1, 1]⁵</span></div>
+        <div class="toks"><span class="tok">forward</span><span class="tok">lateral</span><span class="tok">turn</span><span class="tok">kick power</span><span class="tok">kick angle</span></div>
+      </div>
+      <div class="act-box">
+        <div class="ah"><b class="bl">Macro-actions</b><span>7 discrete choices + 2D direction</span></div>
+        <div class="toks"><span class="tok">move</span><span class="tok">get ball</span><span class="tok">dribble</span><span class="tok">shoot</span><span class="tok">pass 1/2/3</span></div>
+      </div>
     </div>
   </div>
-  <aside class="notes" data-sec="0">Optional. 86 inputs per player. Motor control: five continuous commands (forward, lateral, turn, kick power, kick angle), Gaussian in [−1, 1]; a kick is made when kick power &gt; 0. Macro-actions: seven discrete actions (move, get ball, dribble, shoot, pass to mate 1/2/3) plus a target direction; a scripted controller converts them into motor commands every 0.1 s.
-    <br><br>Ball &amp; goals: ball position and velocity, ball and goals relative to the player, a can-kick flag, time remaining. Geometry: shot and pass success probabilities, nearest opponent, time to reach the ball. Everything is in the team's own frame and normalised with running statistics.</aside>
+  <aside class="notes" data-sec="10">Each player receives an 86-dimensional state vector in its team's attacking-right frame, normalised with running statistics. Fifty-six features describe all eight players (position, velocity, heading and spin); seventeen encode global and egocentric ball and goal geometry plus kick readiness and clock; three capture rules (set-piece restart, ball possession, stamina); four give a one-hot role ID so the shared policy can separate the goalkeeper from outfielders; and six add scripted geometry hints like shot and pass chances. From this state, the policy outputs either five continuous motor commands or one of seven macro-actions with a target direction.</aside>
 </section>
 
 <section class="slide" id="b-reward" data-section="Method" data-title="Reward: goals plus potential-based shaping" data-part="B">
@@ -634,7 +726,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
       <div class="sym"><math><mi>Φ</mi><mo>=</mo><mn>0</mn></math><span>reset at each goal</span></div>
     </div>
   </div>
-  <div class="cite">Ng, Harada &amp; Russell (1999)</div>
+  <div class="cite">Applied technique: Potential-Based Reward Shaping (Ng, Harada &amp; Russell, 1999, "Policy Invariance Under Reward Transformations", ICML)</div>
   <aside class="notes" data-sec="10">The reward is the goal reward plus shaping terms written as differences of potentials, which telescope to a constant and do not change the optimal policy. The shaping weight decays to a quarter.
     <br><br><i>Details:</i> D = √(L² + W²) is the pitch diagonal (L = 73 m, W = 47 m). Ball proximity uses the closest field player; spacing penalises teammates within 0.1 L (7.3 m); keeper target p* sits 2 m out on the goal–ball line; possession is signed (+ ours, − theirs) and rises upfield. Differences of a potential sum to a constant over an episode (Ng et al., 1999). w(n) decays from 1 to ¼ over 80M steps (reaches ¼ at 60M). A bonus of 0.5 rewards each new field player receiving a pass in a possession.</aside>
 </section>
@@ -716,7 +808,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
       <div class="sym"><math><mi>S</mi></math><span>action flip: lateral, turn &amp; kick angle (<math><msup><mi>S</mi><mn>2</mn></msup><mo>=</mo><mi>I</mi></math>)</span></div>
     </div>
   </div>
-  <div class="cite">van der Pol et al. (2020)</div>
+  <div class="cite">Applied technique: Group-equivariant policy symmetrization (van der Pol et al., 2020, "MDP Homomorphic Networks: Group Symmetries in RL", NeurIPS)</div>
   <aside class="notes" data-sec="10">Actor and critic are separate two-layer MLPs. We pass both the observation and its top-to-bottom reflection through the same network and average the outputs. For the actor, we flip the reflected action back first, which guarantees equivariance: flip the pitch and the action flips too. For the critic, we average the two scalars directly, guaranteeing invariance: a mirrored wing attack has the exact same value.
     <br><br><i>Details:</i> M reflects the observation (pitch flipped top to bottom), S reflects the action; both are involutions (M² = I, S² = I), so f(Mo) = ½(g(Mo) + S g(M²o)) = S f(o) holds for any weights of g. Motor head: Gaussian mean μ ∈ ℝ⁵, log σ ≥ −1.6. Macro heads: 4 logits + 3 pass scores from a pointer MLP, plus direction.</aside>
 </section>
@@ -769,7 +861,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
       <text x="520" y="148" text-anchor="middle" font-size="15" font-weight="500" fill="#34383d">next rollout with updated θ</text>
     </svg>
   </div>
-  <div class="cite">Schulman et al. (2017); Schulman et al. (2016); Yu et al. (2022)</div>
+  <div class="cite">Applied techniques: PPO (Schulman et al., 2017, "Proximal Policy Optimization Algorithms") and GAE (Schulman et al., 2016, "High-Dimensional Continuous Control Using GAE")</div>
   <aside class="notes" data-sec="15">Standard PPO with GAE and the clipped objective. Every player-step is a training sample for the shared policy; one update uses 262,000 game steps.
     <br><br><i>Details:</i> ρ_t = π_θ / π_old; ε = 0.2; c_v = 0.5; GAE with γ = 0.995, λ = 0.95; advantages are normalised per minibatch; entropy bonus β = 10⁻³ on the discrete choice (macro-actions only); minibatch 65,536; Adam 3·10⁻⁴; gradient clip 0.5; a snapshot of θ joins the league every ~10M steps.</aside>
 </section>
@@ -777,35 +869,45 @@ table.defs td:first-child { width: 70px; text-align: center; }
 <section class="slide" id="b-league" data-section="Method" data-title="Opponent sampling: league self-play" data-part="B">
   <h2>Opponents: <em>half self-play</em>, a fifth scripted teams, the rest past versions</h2>
   <div class="body">
-    <svg viewBox="0 0 1160 390" width="880">
+    <svg viewBox="0 0 1160 355" width="810">
       <defs>
         <marker id="ah-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d7263d"/></marker>
         <marker id="ah-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#34383d"/></marker>
         <marker id="ah-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#257de0"/></marker>
       </defs>
-      <rect x="460" y="145" width="240" height="100" rx="12" fill="#e8f1ea" stroke="#1d6b3a" stroke-width="2"/>
-      <text x="580" y="204" text-anchor="middle" font-size="27" font-weight="600">learner π<tspan baseline-shift="sub" font-size="18">θ</tspan></text>
-      <rect x="20" y="42" width="300" height="76" rx="12" fill="#fbe9ec" stroke="#d7263d" stroke-width="1.5"/>
-      <text x="170" y="88" text-anchor="middle" font-size="21" font-weight="500">itself</text>
-      <rect x="20" y="272" width="300" height="76" rx="12" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.5"/>
-      <text x="170" y="318" text-anchor="middle" font-size="21" font-weight="500">4 scripted teams</text>
-      <rect x="840" y="157" width="300" height="76" rx="12" fill="#e9f1fb" stroke="#257de0" stroke-width="1.5"/>
-      <text x="990" y="203" text-anchor="middle" font-size="21" font-weight="500">16 past versions</text>
-      <path d="M320,86 L454,172" stroke="#d7263d" stroke-width="3" marker-end="url(#ah-r)"/><text x="398" y="110" font-size="34" font-weight="600" fill="#d7263d">50%</text>
-      <path d="M320,304 L454,218" stroke="#34383d" stroke-width="3" marker-end="url(#ah-g)"/><text x="398" y="308" font-size="34" font-weight="600" fill="#34383d">20%</text>
-      <path d="M840,195 L706,195" stroke="#257de0" stroke-width="3" marker-end="url(#ah-b)"/><text x="773" y="176" text-anchor="middle" font-size="34" font-weight="600" fill="#257de0">30%</text>
+      <rect x="460" y="128" width="240" height="96" rx="12" fill="#e8f1ea" stroke="#1d6b3a" stroke-width="2"/>
+      <text x="580" y="185" text-anchor="middle" font-size="27" font-weight="600">learner π<tspan baseline-shift="sub" font-size="18">θ</tspan></text>
+      <rect x="20" y="28" width="300" height="72" rx="12" fill="#fbe9ec" stroke="#d7263d" stroke-width="1.5"/>
+      <text x="170" y="72" text-anchor="middle" font-size="21" font-weight="500">itself (current θ)</text>
+      <rect x="20" y="252" width="300" height="72" rx="12" fill="#f3f3f0" stroke="#8a8f94" stroke-width="1.5"/>
+      <text x="170" y="296" text-anchor="middle" font-size="21" font-weight="500">4 scripted teams</text>
+      <rect x="840" y="140" width="300" height="72" rx="12" fill="#e9f1fb" stroke="#257de0" stroke-width="1.5"/>
+      <text x="990" y="184" text-anchor="middle" font-size="21" font-weight="500">16 past versions</text>
+      <path d="M320,70 L454,154" stroke="#d7263d" stroke-width="3" marker-end="url(#ah-r)"/><text x="398" y="96" font-size="33" font-weight="600" fill="#d7263d">50%</text>
+      <path d="M320,282 L454,198" stroke="#34383d" stroke-width="3" marker-end="url(#ah-g)"/><text x="398" y="286" font-size="33" font-weight="600" fill="#34383d">20%</text>
+      <path d="M840,176 L706,176" stroke="#257de0" stroke-width="3" marker-end="url(#ah-b)"/><text x="773" y="158" text-anchor="middle" font-size="33" font-weight="600" fill="#257de0">30%</text>
     </svg>
-    <div class="eq-row" style="margin-top:18px;gap:32px;font-size:20px">
-      <span class="eq-item"><span class="eq-tag">Prioritized sampling</span><math><mi>P</mi><mo stretchy="false">(</mo><mtext>opp</mtext><mo>=</mo><mi>j</mi><mo stretchy="false">)</mo><mo>∝</mo><msup><mrow><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><msub><mover accent="true"><mi>s</mi><mo>¯</mo></mover><mi>j</mi></msub><mo stretchy="false">)</mo></mrow><mn>2</mn></msup><mo>+</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>3</mn></mrow></msup></math></span>
-      <span class="eq-item"><span class="eq-tag">Score EMA</span><math><msub><mover accent="true"><mi>s</mi><mo>¯</mo></mover><mi>j</mi></msub><mo>←</mo><mn>0.7</mn><mspace width="0.15em"/><msub><mover accent="true"><mi>s</mi><mo>¯</mo></mover><mi>j</mi></msub><mo>+</mo><mn>0.3</mn><mspace width="0.15em"/><msub><mi>s</mi><mi>j</mi></msub></math></span>
+    <div class="pfsp-box">
+      <div class="eq-grid" style="font-size:19px">
+        <span class="eq-tag">Prioritized sampling</span>
+        <math display="block"><mi>P</mi><mo stretchy="false">(</mo><mtext>opp</mtext><mo>=</mo><mi>j</mi><mo stretchy="false">)</mo><mo>∝</mo><msup><mrow><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><msub><mover accent="true"><mi>s</mi><mo>¯</mo></mover><mi>j</mi></msub><mo stretchy="false">)</mo></mrow><mn>2</mn></msup><mo>+</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>3</mn></mrow></msup></math>
+        <span class="eq-tag">Score EMA</span>
+        <math display="block"><msub><mover accent="true"><mi>s</mi><mo>¯</mo></mover><mi>j</mi></msub><mo>←</mo><mn>0.7</mn><mspace width="0.15em"/><msub><mover accent="true"><mi>s</mi><mo>¯</mo></mover><mi>j</mi></msub><mo>+</mo><mn>0.3</mn><mspace width="0.15em"/><msub><mi>s</mi><mi>j</mi></msub></math>
+      </div>
+      <div class="pfsp-demo">
+        <div class="dh">Focuses compute on harder opponents</div>
+        <div class="pfsp-row"><span>Win rate 90%</span><div class="bar"><i style="width:3%"></i></div><em>0.01</em></div>
+        <div class="pfsp-row"><span>Win rate 50%</span><div class="bar"><i style="width:39%"></i></div><em>0.25</em></div>
+        <div class="pfsp-row"><span>Win rate 20%</span><div class="bar"><i style="width:100%"></i></div><em>0.64</em></div>
+      </div>
     </div>
-    <div class="sym-grid" style="--cols:3">
+    <div class="sym-grid" style="--cols:3;margin-top:10px">
       <div class="sym"><math><mi>j</mi></math><span>scripted or past opponent</span></div>
       <div class="sym"><math><msub><mi>s</mi><mi>j</mi></msub><mo>∈</mo><mo stretchy="false">[</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo stretchy="false">]</mo></math><span>latest game score vs <i>j</i></span></div>
       <div class="sym"><math><msub><mover accent="true"><mi>s</mi><mo>¯</mo></mover><mi>j</mi></msub></math><span>EMA win-rate score</span></div>
     </div>
   </div>
-  <div class="cite">Heinrich, Lanctot &amp; Silver (2015); Vinyals et al. (2019)</div>
+  <div class="cite">Applied techniques: Fictitious Self-Play (Heinrich, Lanctot &amp; Silver, 2015) and Prioritized Fictitious Self-Play (Vinyals et al., 2019, "Grandmaster Level in StarCraft II", Nature)</div>
   <aside class="notes" data-sec="10">Half of the games are against the current policy, a fifth against scripted teams, and the rest against past versions, with stronger ones sampled more often.
     <br><br><i>Details:</i> 4096 matches in 32 groups; each group draws a new opponent when its game ends. The 16 past versions are the 8 most recent and 8 older ones spread over the whole run by reservoir sampling, drawn with weight ∝ (1 − s̄_j)² + 10⁻³, where s̄_j is the learner's EMA score against opponent j.</aside>
 </section>
@@ -834,10 +936,10 @@ table.defs td:first-child { width: 70px; text-align: center; }
     <div class="sym-grid" style="--cols:3">
       <div class="sym"><math><mi>W</mi><mo>,</mo><mi>D</mi></math><span>wins &amp; draws</span></div>
       <div class="sym"><math><mi>N</mi><mo>=</mo><mn>256</mn></math><span>10-min games per pair</span></div>
-      <div class="sym"><b>points</b><span>win 3 · draw 1 · loss 0 (* scripted)</span></div>
+      <div class="sym"><b>points</b><span>3 win / 1 draw / 0 loss (* scripted)</span></div>
     </div>
   </div>
-  <div class="cite">Balduzzi et al. (2018); Czarnecki et al. (2020)</div>
+  <div class="cite">Non-transitive evaluation: Balduzzi et al. (2018), "Re-evaluating Evaluation" · Czarnecki et al. (2020), "Real World Games Look Like Spinning Tops"</div>
   <aside class="notes" data-sec="0">Optional. Teams are ranked in a round-robin league of ten-minute games, alternating sides; score = (W + ½ D) / N. Results depend on the opponent's style, so teams are ranked against a whole league rather than a single opponent. Short games say little: 85% of 1-minute games end in a draw.</aside>
 </section>
 
@@ -849,6 +951,10 @@ table.defs td:first-child { width: 70px; text-align: center; }
 <section class="slide" id="b-ablations" data-section="Challenges" data-title="Ablation study" data-part="B">
   <h2>Each variant removes <em>one component</em>; all play in one league</h2>
   <div class="body">
+    <div class="ab-head">
+      <span><b>100M-step ablation league</b> (mean score across all opponents)</span>
+      <span><i class="swatch"></i>Full-recipe 2-seed range: <b>0.48–0.52</b></span>
+    </div>
     <div class="cards">
       <div class="card"><h3>Mirror symmetry</h3>
         <div class="row"><span>with</span><div class="track"><i></i><b class="" style="width:65.0%"></b></div><em class="count ">0.52</em></div>
@@ -875,9 +981,8 @@ table.defs td:first-child { width: 70px; text-align: center; }
         <div class="row"><span>motor</span><div class="track"><i></i><b class="o" style="width:66.25%"></b></div><em class="count o">0.53</em></div>
         <div class="verdict none">same strength at 100M</div></div>
     </div>
-    <p class="line" style="margin-top:20px">league score after 100M steps; grey band: range of two seeds of the full recipe</p>
   </div>
-  <div class="cite">Henderson et al. (2018); Agarwal et al. (2021)</div>
+  <div class="cite">Evaluation methodology: Henderson et al. (2018), "Deep RL That Matters" · Agarwal et al. (2021), "Deep RL at the Edge of the Statistical Precipice"</div>
   <aside class="notes" data-sec="15">Each run changes one component of the full recipe, and all runs play each other in one league. Three components are needed: symmetry, shaping and scripted opponents. The drills hurt. The geometry features and the action space make no difference to strength at 100M steps. The next slides go through them one at a time.
     <br><br><i>Details:</i> each variant trained from scratch for 100M steps and evaluated in one league with the scripted teams. Full recipe 0.52, second seed 0.48 (grey band): only differences well outside it are meaningful.</aside>
 </section>
@@ -901,7 +1006,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
       <b class="count r">2.4 m</b><span>without symmetry</span>
     </div>
   </div></div>
-  <div class="cite">van der Pol et al. (2020)</div>
+  <div class="cite">Applied technique: Group-equivariant policy verification (van der Pol et al., 2020, "MDP Homomorphic Networks: Group Symmetries in RL", NeurIPS)</div>
   <aside class="notes" data-sec="0">Optional. An open-field game moment (top wing) and its top-to-bottom reflection (bottom wing). Yellow arrows show each red player's actual move over the next 1.5 s; white dashed arrows show the expected mirrored move. With mirror symmetry the moves match to 0.0 cm; without it, players veer in different directions (2.4 m mean deviation). Same random seed and no kick noise.</aside>
 </section>
 
@@ -920,7 +1025,7 @@ table.defs td:first-child { width: 70px; text-align: center; }
   <div class="body">
     <img class="fig" src="figs/reward_trace.svg" alt="reward trace" style="width:1100px">
   </div>
-  <div class="cite">Ng, Harada &amp; Russell (1999)</div>
+  <div class="cite">Applied technique: Potential-Based Reward Shaping (Ng, Harada &amp; Russell, 1999, "Policy Invariance Under Reward Transformations", ICML)</div>
   <aside class="notes" data-sec="0">Optional. The shaping terms give feedback throughout the game. Because they are differences of a potential, they sum to a constant over an episode, and the optimal policy is the same as with the goal reward alone.</aside>
 </section>
 
@@ -936,12 +1041,18 @@ table.defs td:first-child { width: 70px; text-align: center; }
 
 <section class="slide" id="b-abl-drills" data-section="Challenges" data-title="Challenge 4: training drills" data-part="B">
   <h2>Removing the training drills gave the <em>largest improvement</em></h2>
-  <div class="body">
-    <div class="vid" style="width:1000px"><video src="../media/ablations/duel_drills.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div>
-    <div class="kpi"><b class="count">0.52</b><i>→</i><b class="count g">0.76</b><span>league score<br>with drills → without</span></div>
-  </div>
-  <aside class="notes" data-sec="20">This component had the opposite effect. Left: without drills, the team scores. Right: with drills, it concedes. Removing them gave the largest improvement.
-    <br><br><i>Details:</i> to practise rare situations, 15% of episodes started from hand-designed scenarios (1 vs 1 shots, 2 vs 1 counter-attacks). A likely explanation: the drill start states differ from states reached in real games, and drills take 15% of the data away from full games. Goals per game without drills: 1.51 for, 0.43 against (with: 0.76, 0.69).</aside>
+  <div class="body"><div class="cols" style="justify-content:center;gap:48px;align-items:center">
+    <div class="seq" style="flex-shrink:0"><div class="stack" style="align-items:center">
+      <div class="step" data-label="the training drills"><div class="vid" style="width:570px"><video src="../media/ablations/drills_showcase.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="full-game impact"><div class="vid" style="width:650px"><video src="../media/ablations/duel_drills.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+    </div></div>
+    <div class="kpi col-v" style="max-width:340px">
+      <b class="count">0.52</b><span>league score with drills<br>(15% of training episodes)</span>
+      <b class="count g">0.76</b><span>league score without drills<br>(full matches only)</span>
+    </div>
+  </div></div>
+  <aside class="notes" data-sec="20">We initially injected hand-designed drills for 15% of training episodes: 1v1 shots, 2v1 counters, keeper saves and build-up under press, shown here. Surprisingly, removing these drills gave the single largest gain, jumping from 0.52 to 0.76. Hand-crafted drill starts shift the state distribution away from real match play and take data away from full games.
+    <br><br><i>Details:</i> Tab 2 shows the full-game duel (left: without drills scores; right: with drills concedes). Goals per game without drills: 1.51 for, 0.43 against (with drills: 0.76, 0.69).</aside>
 </section>
 
 <section class="slide" id="b-abl-style" data-section="Challenges" data-title="Challenge 5: action space and input features" data-part="B">
@@ -957,10 +1068,10 @@ table.defs td:first-child { width: 70px; text-align: center; }
 <section class="slide" id="b-long" data-section="Challenges" data-title="Challenge 6: performance decline in long training" data-part="B">
   <h2>Longer training made the first policy worse; <em>three fixes</em> stopped the decline</h2>
   <div class="body">
-    <img class="fig" src="figs/fig_long_training.svg" alt="long training" style="width:900px">
-    <div class="tags"><span>games of 1–5 min</span><span>entropy bonus</span><span>keep old versions</span></div>
+    <img class="fig" src="figs/fig_long_training.svg" alt="long training" style="width:920px">
+    <div class="tags"><span>Train on 1–5 min games</span><span>Choice entropy bonus</span><span>Reservoir of old versions</span></div>
   </div>
-  <div class="cite">Pardo et al. (2018); Mnih et al. (2016)</div>
+  <div class="cite">Applied techniques: Time-limit bootstrapping (Pardo et al., 2018, "Time Limits in RL") and entropy regularization (Mnih et al., 2016, "Asynchronous Methods for Deep RL")</div>
   <aside class="notes" data-sec="20">When we first scaled the macro-action recipe to 500M steps, it became weaker with more training: the score fell from 0.62 to 0.51 between 94M and 497M steps. We identified three causes, each a mismatch between training and evaluation, and fixed them. It trained on 1-minute games but was evaluated on 5-minute games: train on games of 1–5 min. The action choice collapsed (get ball dominated): an entropy bonus on the choice. The final policy lost to its earlier self: keep past versions from the whole run. With the fixes the score stays at 0.59 up to 500M steps, and we are ready for the 500M results.</aside>
 </section>
 
@@ -972,25 +1083,25 @@ table.defs td:first-child { width: 70px; text-align: center; }
 <section class="slide" id="b-routes" data-section="Results" data-title="Learning curves: macro-actions vs motor control" data-part="B">
   <h2><em class="bl">Macro-actions</em> learn faster; <em class="o">motor control</em> overtakes at 260M steps</h2>
   <div class="body">
-    <img class="fig" src="figs/fig_learning.svg" alt="learning curves" style="width:1100px">
+    <img class="fig" src="figs/fig_learning.svg" alt="learning curves" style="width:1040px">
   </div>
-  <aside class="notes" data-sec="15">Two runs of 500M steps. Macro-actions outperform the scripted teams by 120M steps and then plateau at 0.57–0.59, limited by the scripted controller. Motor control first improves in defence, then learns to carry the ball, overtakes at 260M steps and reaches 0.96.</aside>
+  <aside class="notes" data-sec="15">Two runs of 500M steps. Macro-actions outperform the scripted teams by 120M steps and then plateau at 0.57–0.59, limited by the scripted controller. Motor control first improves in defence, then learns to dribble, overtakes at 260M steps and reaches 0.96.</aside>
 </section>
 
 <section class="slide" id="b-learn" data-section="Results" data-title="Learning progress: motor control" data-part="B">
   <h2>The team first learns to <em>defend</em>, then to <em>attack</em></h2>
   <div class="body"><div class="seq">
     <div class="stack">
-      <div class="step" data-label="10M steps" data-note="0 scored · 6.6 conceded per game"><div class="vid" style="width:610px"><video src="../media/progression/motor_10m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
-      <div class="step" data-label="250M steps" data-note="0 scored · 0.4 conceded · 2% possession"><div class="vid" style="width:610px"><video src="../media/progression/motor_250m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
-      <div class="step" data-label="500M steps" data-note="3.9 scored · 0.75 conceded · 35% possession"><div class="vid" style="width:610px"><video src="../media/progression/motor_500m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="10M steps" data-stats="0.0~goals scored / game~r|9.8~goals conceded / game~r|25%~possession"><div class="vid" style="width:540px"><video src="../media/progression/motor_10m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="250M steps" data-stats="1.9~goals scored / game~o|0.6~goals conceded / game~g|40%~possession"><div class="vid" style="width:540px"><video src="../media/progression/motor_250m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
+      <div class="step" data-label="500M steps" data-stats="3.5~goals scored / game~g|0.6~goals conceded / game~g|45%~possession"><div class="vid" style="width:540px"><video src="../media/progression/motor_500m.mp4" muted loop playsinline preload="metadata"></video><button class="zoom">⤢</button></div></div>
     </div>
   </div></div>
-  <aside class="notes" data-sec="10">The same run at three checkpoints against the possession team, 8 games each. At 10M steps the players stay near their own goal: 0 scored, 6.6 conceded per game. At 250M it has learned to defend but does not attack: 0 scored, 0.4 conceded, 2% possession. At 500M it carries the ball into the goal: 3.9 scored, 0.75 conceded, 35% possession.</aside>
+  <aside class="notes" data-sec="10">The same motor-control run at three checkpoints against the possession team, measured over 16 five-minute games each. At 10M steps it is chaotic: 0 scored and 9.8 conceded per game. By 250M it locks down defense to 0.6 conceded, reaches 40% possession and scores its first 1.9 goals per game. By 500M it keeps defense tight while nearly doubling attack to 3.5 goals per game.</aside>
 </section>
 
 <section class="slide" id="b-scores" data-section="Results" data-title="Emergent behaviour: how the motor-control team scores" data-part="B">
-  <h2>The motor-control team scores by <em>escorting the ball carrier</em> into the goal</h2>
+  <h2>The motor-control team scores by <em>escorting the dribbler</em> into the goal</h2>
   <div class="body">
     <div class="cols" style="gap:14px">
       <img class="fig shot col" src="../paper/figs/goals/motor_1.png" alt="">
@@ -998,16 +1109,19 @@ table.defs td:first-child { width: 70px; text-align: center; }
       <img class="fig shot col" src="../paper/figs/goals/motor_3.png" alt="">
       <img class="fig shot col" src="../paper/figs/goals/motor_4.png" alt="">
     </div>
-    <div class="kpi" style="margin-top:44px;gap:14px"><b class="count o">4</b><span style="margin:0 40px 0 0">goals from 2 shots<br>motor control</span><b class="count bl">0.5</b><span style="margin:0">goals from 7 shots<br>macro-actions</span></div>
+    <div class="kpi" style="margin-top:40px;gap:14px">
+      <b class="count o">3.9</b><span style="margin:0 42px 0 0">goals / game (27% of box entries)<br>motor control: dribbles past keeper</span>
+      <b class="count bl">0.5</b><span style="margin:0">goals / game (3% of box entries)<br>macro-actions: kicks mostly saved</span>
+    </div>
   </div>
-  <aside class="notes" data-sec="15">Three players surround the ball carrier and carry the ball past the goalkeeper. This behaviour was not scripted. The team takes about two shots and scores four goals per 5-minute game; the macro-action team takes seven shots and scores half a goal.
+  <aside class="notes" data-sec="15">Three players surround the dribbler and walk the ball straight past the goalkeeper. This tactic was never scripted. Against the possession team, motor control converts 27% of its penalty-box entries into 3.9 goals per 5-minute game, whereas macro-actions convert only 3% into 0.5 goals because its kicks are usually saved.
     <br><br><i>Frames:</i> 0 s, 4 s, 6.5 s, 7.4 s; the ball carrier is ringed.</aside>
 </section>
 
 <section class="slide" id="b-styles" data-section="Results" data-title="Playing styles: positions and ball circulation" data-part="B">
   <h2><em class="o">Motor control</em> moves as a group; <em class="bl">macro-actions</em> spread out and pass</h2>
   <div class="body"><div class="cols" style="justify-content:center;gap:56px;width:auto">
-    <div style="width:680px">
+    <div style="width:640px">
       <img class="fig" src="figs/heat_style.svg" alt="where the field players stand">
       <img class="fig" src="figs/net_style.svg" alt="who hands the ball to whom" style="margin-top:10px">
     </div>
@@ -1064,14 +1178,14 @@ table.defs td:first-child { width: 70px; text-align: center; }
         </div>
         <div class="lfoot">
           <span><b class="o">0.98</b> vs Macro (<b>6.3–1.5</b> / game)</span>
-          <span><i class="dot" style="background:var(--accent)"></i>W <i class="dot" style="background:#cfd2cc;margin-left:6px"></i>D <i class="dot" style="background:var(--red);margin-left:6px"></i>L &nbsp;·&nbsp; * scripted</span>
+          <span><i class="dot" style="background:var(--accent)"></i>W <i class="dot" style="background:#cfd2cc;margin-left:6px"></i>D <i class="dot" style="background:var(--red);margin-left:6px"></i>L <span style="margin-left:12px">* scripted</span></span>
         </div>
       </div>
     </div>
     <img class="fig" src="figs/fig_head_to_head.svg" alt="head to head" style="width:435px;flex-shrink:0">
   </div></div>
   <aside class="notes" data-sec="15">256 ten-minute games per pair, 1280 games per team. On the left, league standings as bars: motor control takes 3811 of 3840 possible points, losing only 3 games and scoring 9.1 goals per game while conceding 1.2. On the right, the head-to-head matrix: it scores 0.98 against macro-actions (6.3–1.5 per game), 0.99 against possession, and 1.00 against the other three scripted teams.
-    <br><br><i>Details:</i> full raw counts (11,671 GF, +10,197 GD) are on the backup slide.</aside>
+    <br><br><i>Details:</i> full raw counts over 1,280 ten-minute games: 1,267 W, 10 D, 3 L; 11,671 GF, 1,474 GA (+10,197 GD).</aside>
 </section>
 
 <section class="slide" id="b-watch" data-section="Results" data-title="Final motor-control team against all opponents" data-part="B">
@@ -1091,15 +1205,24 @@ table.defs td:first-child { width: 70px; text-align: center; }
 </section>
 
 <section class="slide" id="b-takeaways" data-section="Conclusions" data-title="Conclusions" data-part="B">
-  <h2>Team play can be learned <em>from scratch on one GPU</em></h2>
+  <h2>Learning team football from scratch: <em>contributions, lessons, and limits</em></h2>
   <div class="body">
-    <ul class="points">
-      <li class="o">Motor control learns more slowly but builds a far stronger team</li>
-      <li>The training setup matters as much as the algorithm</li>
-      <li class="dim">Limits: one seed per run, weak long-range shooting</li>
+    <ul class="takeaway-list">
+      <li class="o">
+        <span class="tbadge">Contribution</span>
+        <p><b>End-to-end 4v4 MARL in 2D football on one RTX 4070:</b> continuous motor control trains slower than macro-actions, yet outperforms scripted primitives (3811 vs. 1557 league points).</p>
+      </li>
+      <li>
+        <span class="tbadge">Training lessons</span>
+        <p><b>The recipe mattered as much as PPO:</b> exact mirror symmetry, potential-based shaping, prioritized league self-play, full 1–5 min games without drills, and reservoir snapshots drove progress.</p>
+      </li>
+      <li class="lim">
+        <span class="tbadge">Limitations</span>
+        <p><b>Winning is not yet realistic football IQ:</b> agents exploit environment and reward loopholes (swarming and dribbling into the net rather than passing or shooting from range), and 500M runs are single-seed.</p>
+      </li>
     </ul>
   </div>
-  <aside class="notes" data-sec="15">Team play can be learned from scratch on one GPU in a few hours. Macro-actions learn faster but plateau at the level of the scripted controller; motor control reaches a much stronger team, with behaviour that was not scripted. The training setup matters as much as the algorithm: mirror symmetry, reward shaping, a mix of opponents, full games without drills, and long games with past versions kept in the league. Limitations: one seed per 500M run; the motor-control team scores mainly by carrying the ball, which the goalkeeper rules allow.</aside>
+  <aside class="notes" data-sec="15">To conclude: our main contribution is an end-to-end 4v4 multi-agent RL study in continuous 2D football on a single RTX 4070, showing that low-level motor control eventually beats high-level scripted macro-actions by a wide margin. Experimentally, the training recipe mattered as much as PPO itself: exact mirror symmetry, potential-based shaping, prioritized league self-play, and keeping training matched to full-game evaluation without artificial drills. Finally, an honest limitation: high league scores do not yet produce human-like football IQ. Agents still exploit physics and reward loopholes, such as swarming and dribbling the ball into the net instead of building passing plays or shooting from distance, and our 500M runs use one seed.</aside>
 </section>
 
 <!-- ============================================================================================
@@ -1118,10 +1241,10 @@ table.defs td:first-child { width: 70px; text-align: center; }
       <tr><td class="t">Choice entropy β</td><td>10⁻³</td><td class="t" style="padding-left:56px">Action std floor</td><td>e<sup>−1.6</sup></td></tr>
       <tr><td class="t">Hidden layers</td><td>2 × 256, tanh</td><td class="t" style="padding-left:56px">Past versions</td><td>16, one per ~10M steps</td></tr>
       <tr><td class="t">Shaping weight</td><td>1 → ¼ by 80M steps</td><td class="t" style="padding-left:56px">Game length</td><td>1–5 min, uniform</td></tr>
-      <tr><td class="t">Opponents</td><td colspan="3" class="t">50% self, 20% scripted, 30% past versions</td></tr>
+      <tr><td class="t">Opponents</td><td colspan="3" class="t">50% self, 20% scripted, 30% past versions (prioritized)</td></tr>
+      <tr><td class="t">Compute (RTX 4070)</td><td colspan="3" class="t">500M steps in ~3.5 h (motor control) and ~6 h (macro-actions)</td></tr>
       </tbody>
     </table>
-    <p class="line">Training: macro-actions ~6 h, motor control ~3.5 h for 500M steps on one laptop GPU (RTX 4070).</p>
   </div>
   <aside class="notes" data-sec="0">Backup.</aside>
 </section>
@@ -1147,31 +1270,12 @@ table.defs td:first-child { width: 70px; text-align: center; }
   <aside class="notes" data-sec="0">Backup.</aside>
 </section>
 
-<section class="slide" id="b-table" data-section="Backup" data-title="Final league table (full counts)" data-part="B">
-  <h2>Final league table</h2>
-  <div class="body">
-    <table class="top" style="width:960px">
-      <thead><tr><th></th><th style="text-align:left">Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>Pts</th></tr></thead>
-      <tbody>
-      <tr class="win"><td>1</td><td class="t">Motor, 500M</td><td>1280</td><td>1267</td><td>10</td><td>3</td><td>11671</td><td>1474</td><td>+10197</td><td>3811</td></tr>
-      <tr><td>2</td><td class="t">Possession*</td><td>1280</td><td>628</td><td>242</td><td>410</td><td>1991</td><td>2737</td><td>−746</td><td>2126</td></tr>
-      <tr><td>3</td><td class="t">Macro, 500M</td><td>1280</td><td>431</td><td>264</td><td>585</td><td>1719</td><td>2730</td><td>−1011</td><td>1557</td></tr>
-      <tr><td>4</td><td class="t">Direct*</td><td>1280</td><td>304</td><td>277</td><td>699</td><td>1143</td><td>4037</td><td>−2894</td><td>1189</td></tr>
-      <tr><td>5</td><td class="t">Press*</td><td>1280</td><td>259</td><td>337</td><td>684</td><td>966</td><td>3652</td><td>−2686</td><td>1114</td></tr>
-      <tr><td>6</td><td class="t">Counter*</td><td>1280</td><td>243</td><td>286</td><td>751</td><td>1003</td><td>3863</td><td>−2860</td><td>1015</td></tr>
-      </tbody>
-    </table>
-    <p class="line">* scripted teams; 256 ten-minute games per pair</p>
-  </div>
-  <aside class="notes" data-sec="0">Backup.</aside>
-</section>
-
 <section class="slide" id="b-diagnostics" data-section="Backup" data-title="Training diagnostics" data-part="B">
-  <h2>Training stays stable over 500M steps</h2>
+  <h2>Optimization stays stable as <em>football skill emerges</em> over 500M steps</h2>
   <div class="body">
-    <img class="fig" src="figs/fig_diagnostics.svg" alt="training diagnostics" style="width:1040px">
+    <img class="fig" src="figs/fig_diagnostics.svg" alt="training diagnostics" style="width:1060px">
   </div>
-  <aside class="notes" data-sec="0">Backup. The KL divergence per update stays small, the value loss is stable, the action noise decays as intended, and both policies keep scoring above 0.5 against their past versions. There is no sign of instability.</aside>
+  <aside class="notes" data-sec="0">Backup. Top row shows RL optimization health: bounded PPO policy loss, value loss converging quickly then tracking the shifting league, and approximate KL staying below 0.01. Bottom row shows football progress: macro plateaus near 0.6 while motor overtakes after 260M, cuts goals conceded first before exploding in attack, and keeps beating past snapshots above 0.5 without forgetting.</aside>
 </section>
 
 <section class="slide" id="b-refs" data-section="References" data-title="References" data-part="B">
@@ -1254,6 +1358,14 @@ function setStep(slide, k) {
   seq.querySelectorAll('.playlist button').forEach((b, j) => b.classList.toggle('on', j === k));
   const noteEl = seq.querySelector('.seq-note');
   if (noteEl) noteEl.textContent = steps[k]?.dataset.note || '';
+  const statsEl = seq.querySelector('.seq-stats');
+  if (statsEl) {
+    const raw = steps[k]?.dataset.stats || '';
+    statsEl.innerHTML = raw ? raw.split('|').map(item => {
+      const [val, lbl, cls = ''] = item.split('~');
+      return `<div class="sstat"><b class="${cls}">${val}</b><span>${lbl}</span></div>`;
+    }).join('') : '';
+  }
   if (slide === slides[cur]) playVideos(slide, true);
 }
 function step(dir) {  // next/previous clip in the slide, else next/previous slide
@@ -1266,14 +1378,16 @@ function step(dir) {  // next/previous clip in the slide, else next/previous sli
 }
 document.querySelectorAll('.seq').forEach(seq => {
   const bar = document.createElement('div'); bar.className = 'playlist';
-  let hasNote = false;
+  let hasNote = false, hasStats = false;
   seq.querySelectorAll('.step').forEach((st, j) => {
     if (st.dataset.note) hasNote = true;
+    if (st.dataset.stats) hasStats = true;
     const b = document.createElement('button'); b.innerHTML = `<i>${j + 1}</i>${st.dataset.label}`;
     b.onclick = () => setStep(seq.closest('.slide'), j); bar.appendChild(b);
   });
   seq.appendChild(bar);
-  if (hasNote) { const p = document.createElement('p'); p.className = 'seq-note'; seq.appendChild(p); }
+  if (hasStats) { const d = document.createElement('div'); d.className = 'seq-stats'; seq.appendChild(d); }
+  else if (hasNote) { const p = document.createElement('p'); p.className = 'seq-note'; seq.appendChild(p); }
 });
 
 // cumulative Part B speaker-note target seconds up to each slide
