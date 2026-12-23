@@ -25,6 +25,14 @@ docs/paper/*.fls
 docs/paper/*.log
 docs/paper/*.out
 docs/paper/*.synctex.gz
+docs/paper_single_agent/*.aux
+docs/paper_single_agent/*.bbl
+docs/paper_single_agent/*.blg
+docs/paper_single_agent/*.fdb_latexmk
+docs/paper_single_agent/*.fls
+docs/paper_single_agent/*.log
+docs/paper_single_agent/*.out
+docs/paper_single_agent/*.synctex.gz
 
 # coding agent
 .claude/

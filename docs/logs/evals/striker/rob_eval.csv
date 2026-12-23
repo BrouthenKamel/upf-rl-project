@@ -1,0 +1,2 @@
+run,algo,env_id,seed,return,return_std,length,success_rate,goal_length
+runs/sac/rob_s1,sac,defender,1,-0.6522240269084636,1.5006327538069486,298.23,0.0033333333333333335,224.0

@@ -1,0 +1,12 @@
+\begin{tabular}{lcccc}
+\toprule
+Start & \emph{keeper} success & steps & per seed & mean$\pm$std \\
+\midrule
+From scratch & -- & 1.5M & 64 / 0 / 7 & 24$\pm$35 \\
+Curriculum: defender speed 0 $\to$ 0.85 & -- & 1.5M & 0 / 0 / 0 & 0$\pm$0 \\
+Curriculum: defender presence 0 $\to$ 1 & -- & 1.5M & 0 / 0 / 0 & 0$\pm$0 \\
+\emph{keeper} 0.5M, then \emph{defender} 1M & 36--48 & 1.5M & 10 / 10 / 53 & 24$\pm$25 \\
+\emph{keeper} 1M, then \emph{defender} 1M & 80--92 & 2M & 32 / 53 / 19 & 35$\pm$17 \\
+Warm start: first-report policy, then 1.5M & 93--99 & 4.5M & 66 / 78 / 78 & \textbf{74$\pm$7} \\
+\bottomrule
+\end{tabular}
