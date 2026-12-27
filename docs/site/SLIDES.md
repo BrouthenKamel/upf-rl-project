@@ -7,7 +7,7 @@ This file documents the slides website `docs/site/index.html` slide by slide: wh
 - One self-contained HTML file, `docs/site/index.html`: CSS in `<style>`, slides as `<section class="slide">`, the engine as one `<script>` at the end. No build step and no external dependencies; fonts are bundled in `docs/site/fonts/`.
 - 1280×720 stage, scaled to the window by `fit()`. **Part A (single-agent RL, Diego) is about 6 minutes** (speaker-note budgets add up to 360 s; the clock counts Part B only); **Part B (multi-agent self-play) is 5 minutes** (300 s).
 - Published by GitHub Pages from `main:/docs` at `https://brouthenkamel.github.io/upf-rl-project/site/`.
-- Open locally: `docs/site/index.html` in Chrome, Firefox or Edge; keep the repo layout (clips load from `../media/`, goal frames from `../paper/figs/goals/`).
+- Open locally: `docs/site/index.html` in Chrome, Firefox or Edge; keep the repo layout (clips load from `../media/`, goal frames from `../report/figs/goals/`).
 
 ### Keys
 → / space: next clip of a clip sequence, else next slide · ← previous · P / K pause or resume active clip · O contents · N speaker notes with a 5:00 clock, cumulative pace target and next-slide preview (R restarts it) · F fullscreen · ? shortcuts help · Esc closes overlays. Every slide has a deep link `index.html#<id>`.
@@ -50,11 +50,11 @@ Building blocks (CSS classes): `img.fig` (plot), `.vid` (clip), `.seq` (clip seq
 
 | Output | Command | Source |
 |---|---|---|
-| `figs/fig_learning.svg`, `fig_long_training.svg`, `fig_head_to_head.svg`, `fig_ablations.svg` | `python docs/paper/figures.py --slides` | the paper's plot functions, data in `docs/paper/data/*.csv`; `--slides` switches to `style.mpl(sizes=False)`, larger fonts (`FS = 1.15`), slide-consistent palettes (red–green head-to-head with `*` scripted markers, green fixed-recipe curves, 260M reference line), and SVG output to `docs/site/figs/` |
+| `figs/fig_learning.svg`, `fig_long_training.svg`, `fig_head_to_head.svg`, `fig_ablations.svg` | `python docs/report/figures.py --slides` | the report's plot functions, data in `docs/report/data/*.csv`; `--slides` switches to `style.mpl(sizes=False)`, larger fonts (`FS = 1.15`), slide-consistent palettes (red–green head-to-head with `*` scripted markers, green fixed-recipe curves, 260M reference line), and SVG output to `docs/site/figs/` |
 | `figs/fig_diagnostics.svg` | `python docs/site/figures.py` | `docs/logs/teams/{motor,macro}*/progress.csv` (the published 500M runs) |
 | clips and the custom figures below | `CUDA_VISIBLE_DEVICES="" VIZ_CACHE=<dir> python docs/site/viz.py [job ...]` | games recorded on CPU with the env from the checkpoints in `docs/logs/{ablations,teams}/*/model.pt` (and two snapshots of `runs/marl/hmotor500_*`, local only); recordings cached in `VIZ_CACHE` |
 | all of the above | `bash docs/site/build.sh` (`--no-games` skips `viz.py`) | |
-| `../paper/figs/goals/motor_{1..4}.png` | `python docs/paper/figures.py` (`goal_frames`) | four frames cut with ffmpeg from `docs/media/league/motor_500m_vs_possession_goals.mp4` at 10, 14, 16.5, 17.4 s |
+| `../report/figs/goals/motor_{1..4}.png` | `docs/report/figs/goals/` | four frames cut with ffmpeg from `docs/media/league/motor_500m_vs_possession_goals.mp4` at 10, 14, 16.5, 17.4 s |
 | other clips (`game/`, `scripted/`, `history/`) | `python -m env.simulation --out docs/media/<topic>/x.mp4 [--highlights N --events goal,save,tackle,set_piece]` | made in earlier sessions; see `docs/media/README.md` |
 
 `viz.py` jobs: `duels` (`docs/media/ablations/duel_*.mp4`), `progression` (`docs/media/progression/motor_{10m,250m,500m}.mp4`), `reels` (`docs/media/slides/*.mp4`), `heatmaps` (`figs/heat_style.svg`), `networks` (`figs/net_style.svg`), `reward` (`figs/reward_trace.svg`), `mirror` (`figs/mirror_test.svg`).
@@ -129,7 +129,7 @@ Title claims, derived from goals per game in `ablation_league_matches.csv`: full
 | 33 | `b-results` | 04 Results (divider) | hero `media/slides/motor_500m_vs_press.mp4` | | 0 |
 | 34 | `b-routes` | *Macro-actions* learn faster; *motor control* overtakes at 260M steps | `figs/fig_learning.svg` (paper `fig_learning`, panel (b) labeled dribbling) | | 15 |
 | 35 | `b-learn` | The team first learns to *defend*, then to *attack* | sequence `media/progression/motor_{10m,250m,500m}.mp4` (true `motor_500m` checkpoints) | `.seq-stats` cards via `data-stats` (0.0/9.8/25%; 1.9/0.6/40%; 3.5/0.6/45%) | 10 |
-| 36 | `b-scores` | The motor-control team scores by *escorting the dribbler* into the goal | 4 frames `../paper/figs/goals/motor_{1..4}.png` | 3.9 goals/game (27% of box entries) vs 0.5 (3% of box entries) | 15 |
+| 36 | `b-scores` | The motor-control team scores by *escorting the dribbler* into the goal | 4 frames `../report/figs/goals/motor_{1..4}.png` | 3.9 goals/game (27% of box entries) vs 0.5 (3% of box entries) | 15 |
 | 37 | `b-styles` | *Motor control* moves as a group; *macro-actions* spread out and pass | `figs/heat_style.svg` over `figs/net_style.svg`, viz `heatmaps`/`networks`, 32 games each against possession | 2 vs 10 ball transfers per game | 0 |
 | 38 | `b-final` | The motor-control team loses *3 of 1280* league games | left: `.ltab` visual league standings (Points bar / 3840, W/D/L stacked bar, GF/GA per-game bars); right: `figs/fig_head_to_head.svg` | 3811 pts · 0.98 vs macro-actions (6.3–1.5 / game) | 15 |
 | 39 | `b-watch` | The final team *beats every opponent* in the league | sequence of the 6 reels `media/slides/motor_500m_vs_{macro_500m,possession,direct,counter,press,itself}.mp4` | (per game in notes) | 10 |
@@ -147,17 +147,17 @@ Title claims, derived from goals per game in `ablation_league_matches.csv`: full
 
 | Numbers | Source |
 |---|---|
-| League scores 0.52, 0.48, 0.34, 0.27, 0.42, 0.76, 0.49, 0.53 and goals per game of the ablations | `docs/paper/data/ablation_league_matches.csv` (mean score against the rest of the ablation league; goals weighted by games), as in `fig_ablations` |
-| 3 losses of 1280, 0.98, 6.3–1.5, the table | `docs/paper/data/final_league_{table,matches}.csv` |
-| Learning curves, 120M / 260M / 0.57–0.59 / 0.96 | `docs/paper/data/learning_curves_500m.csv` |
-| 0.62 → 0.51 (94M → 497M), 0.59 with the fixes | `docs/paper/data/long_training_diagnosis.csv` |
-| 85 % of 1-min games are draws (notes) | `docs/paper/data/game_length.csv` |
+| League scores 0.52, 0.48, 0.34, 0.27, 0.42, 0.76, 0.49, 0.53 and goals per game of the ablations | `docs/report/data/ablation_league_matches.csv` (mean score against the rest of the ablation league; goals weighted by games), as in `fig_ablations` |
+| 3 losses of 1280, 0.98, 6.3–1.5, the table | `docs/report/data/final_league_{table,matches}.csv` |
+| Learning curves, 120M / 260M / 0.57–0.59 / 0.96 | `docs/report/data/learning_curves_500m.csv` |
+| 0.62 → 0.51 (94M → 497M), 0.59 with the fixes | `docs/report/data/long_training_diagnosis.csv` |
+| 85 % of 1-min games are draws (notes) | `docs/report/data/game_length.csv` |
 | 3.9 goals/game (27% box conversion) vs 0.5 (3%) | `docs/logs/teams/{motor,macro}_500m/progress.csv` (`eval/possession_goals_for`, `eval/possession_box_in`) |
 | 3.5–0.6 and 0.6–0.4 goals, 2 vs 10 transfers | printed by `viz.py heatmaps` / `networks` (32 recorded games each) |
 | 0.0 cm / 2.4 m mirror deviation | printed by `viz.py mirror` on open-field frame `t=410` (0.000 m / 2.412 m) |
 | Progression per-game stats | `viz.py progression` recordings (16 five-minute games per checkpoint from the `motor_500m` run) |
 | 1 non-zero goal-reward step of 3000 | `viz.py reward` |
-| Training time ~6 h / ~3.5 h (backup slide) | `docs/paper/main.tex` ("six hours ... and three and a half"), `README.md` (3.5 h), `docs/kb/results.md` ("about 6 h ..., 3.4 h", RTX 4070 laptop) |
+| Training time ~6 h / ~3.5 h (backup slide) | `docs/report/main.tex` ("6.0 h ... 3.4 h"), `README.md` (3.5 h), `docs/kb/results.md` ("about 6 h ..., 3.4 h", RTX 4070 laptop) |
 
 ## 7. How to check a change
 

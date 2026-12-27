@@ -1,0 +1,203 @@
+\begin{thebibliography}{39}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Agarwal et~al.(2021)Agarwal, Schwarzer, Castro, Courville, and Bellemare]{agarwal2021precipice}
+Rishabh Agarwal, Max Schwarzer, Pablo~Samuel Castro, Aaron Courville, and Marc~G. Bellemare.
+\newblock Deep reinforcement learning at the edge of the statistical precipice.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2021.
+
+\bibitem[Amodei et~al.(2016)Amodei, Olah, Steinhardt, Christiano, Schulman, and Man{\'e}]{amodei2016concrete}
+Dario Amodei, Chris Olah, Jacob Steinhardt, Paul Christiano, John Schulman, and Dan Man{\'e}.
+\newblock Concrete problems in {AI} safety.
+\newblock \emph{arXiv preprint arXiv:1606.06565}, 2016.
+
+\bibitem[Balduzzi et~al.(2018)Balduzzi, Tuyls, Perolat, and Graepel]{balduzzi2018reevaluating}
+David Balduzzi, Karl Tuyls, Julien Perolat, and Thore Graepel.
+\newblock Re-evaluating evaluation.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2018.
+
+\bibitem[Bansal et~al.(2018)Bansal, Pachocki, Sidor, Sutskever, and Mordatch]{bansal2018emergent}
+Trapit Bansal, Jakub Pachocki, Szymon Sidor, Ilya Sutskever, and Igor Mordatch.
+\newblock Emergent complexity via multi-agent competition.
+\newblock In \emph{International Conference on Learning Representations (ICLR)}, 2018.
+
+\bibitem[Bengio et~al.(2009)Bengio, Louradour, Collobert, and Weston]{bengio2009curriculum}
+Yoshua Bengio, J{\'e}r{\^o}me Louradour, Ronan Collobert, and Jason Weston.
+\newblock Curriculum learning.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, 2009.
+
+\bibitem[Berner et~al.(2019)Berner, Brockman, Chan, Cheung, et~al.]{berner2019dota}
+Christopher Berner, Greg Brockman, Brooke Chan, Vicki Cheung, et~al.
+\newblock Dota 2 with large scale deep reinforcement learning.
+\newblock \emph{arXiv preprint arXiv:1912.06680}, 2019.
+
+\bibitem[Czarnecki et~al.(2020)Czarnecki, Gidel, Tracey, Tuyls, Omidshafiei, Balduzzi, and Jaderberg]{czarnecki2020spinning}
+Wojciech~M. Czarnecki, Gauthier Gidel, Brendan Tracey, Karl Tuyls, Shayegan Omidshafiei, David Balduzzi, and Max Jaderberg.
+\newblock Real world games look like spinning tops.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2020.
+
+\bibitem[Gleave et~al.(2020)Gleave, Dennis, Wild, Kant, Levine, and Russell]{gleave2020adversarial}
+Adam Gleave, Michael Dennis, Cody Wild, Neel Kant, Sergey Levine, and Stuart Russell.
+\newblock Adversarial policies: Attacking deep reinforcement learning.
+\newblock In \emph{International Conference on Learning Representations (ICLR)}, 2020.
+
+\bibitem[Haarnoja et~al.(2018)Haarnoja, Zhou, Abbeel, and Levine]{haarnoja2018sac}
+Tuomas Haarnoja, Aurick Zhou, Pieter Abbeel, and Sergey Levine.
+\newblock Soft actor-critic: Off-policy maximum entropy deep reinforcement learning with a stochastic actor.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, 2018.
+
+\bibitem[Haarnoja et~al.(2024)Haarnoja, Moran, Lever, Huang, Tirumala, et~al.]{haarnoja2024soccer}
+Tuomas Haarnoja, Ben Moran, Guy Lever, Sandy~H. Huang, Dhruva Tirumala, et~al.
+\newblock Learning agile soccer skills for a bipedal robot with deep reinforcement learning.
+\newblock \emph{Science Robotics}, 9\penalty0 (89), 2024.
+
+\bibitem[Hausknecht and Stone(2016)]{hausknecht2016param}
+Matthew Hausknecht and Peter Stone.
+\newblock Deep reinforcement learning in parameterized action space.
+\newblock In \emph{International Conference on Learning Representations (ICLR)}, 2016.
+
+\bibitem[Hausknecht et~al.(2016)Hausknecht, Mupparaju, Subramanian, Kalyanakrishnan, and Stone]{hausknecht2016hfo}
+Matthew Hausknecht, Prannoy Mupparaju, Sandeep Subramanian, Shivaram Kalyanakrishnan, and Peter Stone.
+\newblock Half field offense: An environment for multiagent learning and ad hoc teamwork.
+\newblock In \emph{AAMAS Adaptive Learning Agents Workshop}, 2016.
+
+\bibitem[Heinrich et~al.(2015)Heinrich, Lanctot, and Silver]{heinrich2015fsp}
+Johannes Heinrich, Marc Lanctot, and David Silver.
+\newblock Fictitious self-play in extensive-form games.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, 2015.
+
+\bibitem[Henderson et~al.(2018)Henderson, Islam, Bachman, Pineau, Precup, and Meger]{henderson2018matters}
+Peter Henderson, Riashat Islam, Philip Bachman, Joelle Pineau, Doina Precup, and David Meger.
+\newblock Deep reinforcement learning that matters.
+\newblock In \emph{AAAI Conference on Artificial Intelligence}, 2018.
+
+\bibitem[Kitano et~al.(1997)Kitano, Asada, Kuniyoshi, Noda, and Osawa]{kitano1997robocup}
+Hiroaki Kitano, Minoru Asada, Yasuo Kuniyoshi, Itsuki Noda, and Eiichi Osawa.
+\newblock {RoboCup}: The robot world cup initiative.
+\newblock In \emph{International Conference on Autonomous Agents}, 1997.
+
+\bibitem[Kurach et~al.(2020)Kurach, Raichuk, Sta{\'n}czyk, Zaj{\k{a}}c, Bachem, Espeholt, Riquelme, Vincent, Michalski, Bousquet, and Gelly]{kurach2020grf}
+Karol Kurach, Anton Raichuk, Piotr Sta{\'n}czyk, Micha{\l} Zaj{\k{a}}c, Olivier Bachem, Lasse Espeholt, Carlos Riquelme, Damien Vincent, Marcin Michalski, Olivier Bousquet, and Sylvain Gelly.
+\newblock Google research football: A novel reinforcement learning environment.
+\newblock In \emph{AAAI Conference on Artificial Intelligence}, 2020.
+
+\bibitem[Lanctot et~al.(2017)Lanctot, Zambaldi, Gruslys, Lazaridou, Tuyls, P{\'e}rolat, Silver, and Graepel]{lanctot2017psro}
+Marc Lanctot, Vinicius Zambaldi, Audrunas Gruslys, Angeliki Lazaridou, Karl Tuyls, Julien P{\'e}rolat, David Silver, and Thore Graepel.
+\newblock A unified game-theoretic approach to multiagent reinforcement learning.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2017.
+
+\bibitem[Lillicrap et~al.(2016)Lillicrap, Hunt, Pritzel, Heess, Erez, Tassa, Silver, and Wierstra]{lillicrap2016ddpg}
+Timothy~P. Lillicrap, Jonathan~J. Hunt, Alexander Pritzel, Nicolas Heess, Tom Erez, Yuval Tassa, David Silver, and Daan Wierstra.
+\newblock Continuous control with deep reinforcement learning.
+\newblock In \emph{International Conference on Learning Representations (ICLR)}, 2016.
+
+\bibitem[Lin et~al.(2023)Lin, Huang, Pearce, Chen, and Tu]{lin2023tizero}
+Fanqi Lin, Shiyu Huang, Tim Pearce, Wenze Chen, and Wei-Wei Tu.
+\newblock {TiZero}: Mastering multi-agent football with curriculum learning and self-play.
+\newblock In \emph{International Conference on Autonomous Agents and Multiagent Systems (AAMAS)}, 2023.
+
+\bibitem[Littman(1994)]{littman1994markov}
+Michael~L. Littman.
+\newblock Markov games as a framework for multi-agent reinforcement learning.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, pages 157--163, 1994.
+
+\bibitem[Liu et~al.(2019)Liu, Lever, Merel, Tunyasuvunakool, Heess, and Graepel]{liu2019emergent}
+Siqi Liu, Guy Lever, Josh Merel, Saran Tunyasuvunakool, Nicolas Heess, and Thore Graepel.
+\newblock Emergent coordination through competition.
+\newblock In \emph{International Conference on Learning Representations (ICLR)}, 2019.
+
+\bibitem[Liu et~al.(2022)Liu, Lever, Wang, Merel, Eslami, Hennes, Czarnecki, Tassa, Omidshafiei, Abdolmaleki, Siegel, Hasenclever, Marris, Tunyasuvunakool, Song, Wulfmeier, Muller, Haarnoja, Tracey, Tuyls, Graepel, and Heess]{liu2022motor}
+Siqi Liu, Guy Lever, Zhe Wang, Josh Merel, S.~M.~Ali Eslami, Daniel Hennes, Wojciech~M. Czarnecki, Yuval Tassa, Shayegan Omidshafiei, Abbas Abdolmaleki, Noah~Y. Siegel, Leonard Hasenclever, Luke Marris, Saran Tunyasuvunakool, H.~Francis Song, Markus Wulfmeier, Paul Muller, Tuomas Haarnoja, Brendan~D. Tracey, Karl Tuyls, Thore Graepel, and Nicolas Heess.
+\newblock From motor control to team play in simulated humanoid football.
+\newblock \emph{Science Robotics}, 7\penalty0 (69), 2022.
+
+\bibitem[Makoviychuk et~al.(2021)Makoviychuk, Wawrzyniak, Guo, Lu, Storey, Macklin, Hoeller, Rudin, Allshire, Handa, and State]{makoviychuk2021isaac}
+Viktor Makoviychuk, Lukasz Wawrzyniak, Yunrong Guo, Michelle Lu, Kier Storey, Miles Macklin, David Hoeller, Nikita Rudin, Arthur Allshire, Ankur Handa, and Gavriel State.
+\newblock Isaac gym: High performance {GPU}-based physics simulation for robot learning.
+\newblock In \emph{NeurIPS Datasets and Benchmarks Track}, 2021.
+
+\bibitem[Mnih et~al.(2016)Mnih, Badia, Mirza, Graves, Lillicrap, Harley, Silver, and Kavukcuoglu]{mnih2016a3c}
+Volodymyr Mnih, Adri{\`a}~Puigdom{\`e}nech Badia, Mehdi Mirza, Alex Graves, Timothy Lillicrap, Tim Harley, David Silver, and Koray Kavukcuoglu.
+\newblock Asynchronous methods for deep reinforcement learning.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, 2016.
+
+\bibitem[Narvekar et~al.(2020)Narvekar, Peng, Leonetti, Sinapov, Taylor, and Stone]{narvekar2020curriculum}
+Sanmit Narvekar, Bei Peng, Matteo Leonetti, Jivko Sinapov, Matthew~E. Taylor, and Peter Stone.
+\newblock Curriculum learning for reinforcement learning domains: A framework and survey.
+\newblock \emph{Journal of Machine Learning Research}, 21\penalty0 (181), 2020.
+
+\bibitem[Ng et~al.(1999)Ng, Harada, and Russell]{ng1999shaping}
+Andrew~Y. Ng, Daishi Harada, and Stuart Russell.
+\newblock Policy invariance under reward transformations: Theory and application to reward shaping.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, 1999.
+
+\bibitem[Pardo et~al.(2018)Pardo, Tavakoli, Levdik, and Kormushev]{pardo2018time}
+Fabio Pardo, Arash Tavakoli, Vitaly Levdik, and Petar Kormushev.
+\newblock Time limits in reinforcement learning.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, 2018.
+
+\bibitem[Pinto et~al.(2017)Pinto, Davidson, Sukthankar, and Gupta]{pinto2017rarl}
+Lerrel Pinto, James Davidson, Rahul Sukthankar, and Abhinav Gupta.
+\newblock Robust adversarial reinforcement learning.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, 2017.
+
+\bibitem[Schulman et~al.(2016)Schulman, Moritz, Levine, Jordan, and Abbeel]{schulman2016gae}
+John Schulman, Philipp Moritz, Sergey Levine, Michael Jordan, and Pieter Abbeel.
+\newblock High-dimensional continuous control using generalized advantage estimation.
+\newblock In \emph{International Conference on Learning Representations (ICLR)}, 2016.
+
+\bibitem[Schulman et~al.(2017)Schulman, Wolski, Dhariwal, Radford, and Klimov]{schulman2017ppo}
+John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford, and Oleg Klimov.
+\newblock Proximal policy optimization algorithms.
+\newblock \emph{arXiv preprint arXiv:1707.06347}, 2017.
+
+\bibitem[Silver et~al.(2018)Silver, Allen, Tenenbaum, and Kaelbling]{silver2018residual}
+Tom Silver, Kelsey Allen, Josh Tenenbaum, and Leslie Kaelbling.
+\newblock Residual policy learning.
+\newblock \emph{arXiv preprint arXiv:1812.06298}, 2018.
+
+\bibitem[Sutton et~al.(1999)Sutton, Precup, and Singh]{sutton1999options}
+Richard~S. Sutton, Doina Precup, and Satinder Singh.
+\newblock Between {MDPs} and semi-{MDPs}: A framework for temporal abstraction in reinforcement learning.
+\newblock \emph{Artificial Intelligence}, 112\penalty0 (1--2):\penalty0 181--211, 1999.
+
+\bibitem[Taylor and Stone(2009)]{taylor2009transfer}
+Matthew~E. Taylor and Peter Stone.
+\newblock Transfer learning for reinforcement learning domains: A survey.
+\newblock \emph{Journal of Machine Learning Research}, 10:\penalty0 1633--1685, 2009.
+
+\bibitem[Tobin et~al.(2017)Tobin, Fong, Ray, Schneider, Zaremba, and Abbeel]{tobin2017domain}
+Josh Tobin, Rachel Fong, Alex Ray, Jonas Schneider, Wojciech Zaremba, and Pieter Abbeel.
+\newblock Domain randomization for transferring deep neural networks from simulation to the real world.
+\newblock In \emph{IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)}, 2017.
+
+\bibitem[van~der Pol et~al.(2020)van~der Pol, Worrall, van Hoof, Oliehoek, and Welling]{vanderpol2020homomorphic}
+Elise van~der Pol, Daniel~E. Worrall, Herke van Hoof, Frans~A. Oliehoek, and Max Welling.
+\newblock {MDP} homomorphic networks: Group symmetries in reinforcement learning.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2020.
+
+\bibitem[Vinyals et~al.(2019)Vinyals, Babuschkin, Czarnecki, Mathieu, Dudzik, et~al.]{vinyals2019alphastar}
+Oriol Vinyals, Igor Babuschkin, Wojciech~M. Czarnecki, Micha{\"e}l Mathieu, Andrew Dudzik, et~al.
+\newblock Grandmaster level in {StarCraft II} using multi-agent reinforcement learning.
+\newblock \emph{Nature}, 575:\penalty0 350--354, 2019.
+
+\bibitem[Wang et~al.(2023)Wang, Gleave, Tseng, Pelrine, Belrose, Miller, Dennis, Duan, Pogrebniak, Levine, and Russell]{wang2023go}
+Tony~T. Wang, Adam Gleave, Tom Tseng, Kellin Pelrine, Nora Belrose, Joseph Miller, Michael~D. Dennis, Yawen Duan, Viktor Pogrebniak, Sergey Levine, and Stuart Russell.
+\newblock Adversarial policies beat superhuman {Go} {AIs}.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, 2023.
+
+\bibitem[Yu et~al.(2022)Yu, Velu, Vinitsky, Gao, Wang, Bayen, and Wu]{yu2022mappo}
+Chao Yu, Akash Velu, Eugene Vinitsky, Jiaxuan Gao, Yu~Wang, Alexandre Bayen, and Yi~Wu.
+\newblock The surprising effectiveness of {PPO} in cooperative multi-agent games.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2022.
+
+\bibitem[Zhang et~al.(2020)Zhang, Chen, Xiao, Li, Liu, Boning, and Hsieh]{zhang2020sadqn}
+Huan Zhang, Hongge Chen, Chaowei Xiao, Bo~Li, Mingyan Liu, Duane Boning, and Cho-Jui Hsieh.
+\newblock Robust deep reinforcement learning against adversarial perturbations on state observations.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2020.
+
+\end{thebibliography}

@@ -1,0 +1,4 @@
+run,algo,env_id,seed,return,return_std,length,success_rate,goal_length
+runs/sac/eq_curr_s0,sac,defender,0,-0.5506383303029765,1.3082593045770852,298.47333333333336,0.0,nan
+runs/sac/eq_curr_s1,sac,defender,1,-0.7957446372715566,1.6702191499150845,294.39,0.0,nan
+runs/sac/eq_curr_s2,sac,defender,2,-0.8735582872523814,1.2775573778196307,296.73,0.0,nan

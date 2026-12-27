@@ -3,7 +3,7 @@
 Every comparison is a football league: every pair of teams plays many games with sides alternating, a win is worth
 3 points and a draw 1, and ties are broken by goal difference. Unless stated otherwise the games are played under the
 standard rules, with each learned team playing its most likely action (mode play). The data behind every table is in
-[docs/paper/data/](../paper/data/), and the trained teams are in [docs/logs/](../logs/README.md).
+[docs/report/data/](../report/data/), and the trained teams are in [docs/logs/](../logs/README.md).
 
 ## The final league
 The two 500M-step teams and the four scripted teams; each pair plays 256 ten-minute games.
@@ -23,13 +23,13 @@ The two 500M-step teams and the four scripted teams; each pair plays 256 ten-min
 - **Macro-actions finish third:** they beat the direct, counter and press teams (0.50–0.63) and lose to the
   possession team (0.46).
 
-Teams: `docs/logs/teams/{motor_500m,macro_500m}`. Matches: [final_league_matches.csv](../paper/data/final_league_matches.csv).
+Teams: `docs/logs/teams/{motor_500m,macro_500m}`. Matches: [final_league_matches.csv](../report/data/final_league_matches.csv).
 
 ## Macro-actions learn fast, motor control learns further
 Both 500M-step runs use the long-training recipe (games of 1–5 minutes, a league sampled over the whole run); only the
 action space differs, plus an entropy bonus on the macro choice. Scores are in 5-minute games against the four
 scripted teams, measured during training
-([learning_curves_500m.csv](../paper/data/learning_curves_500m.csv)).
+([learning_curves_500m.csv](../report/data/learning_curves_500m.csv)).
 
 - **Macro-actions** pass 0.5 by about 120M steps, reach 0.59 at 183M and then hold 0.57–0.60 to 500M steps (0.595
   at the end). The controller bounds what the team can do with the ball, and it plateaus there.
@@ -42,7 +42,7 @@ scripted teams, measured during training
 ## Training for long horizons
 The first 500M-step runs ([teams/first_recipe](../logs/teams/first_recipe/)) were trained on 1-minute games with a
 league of the 8 most recent snapshots. The macro-action team got weaker as it trained when judged in 5-minute games,
-although not in 1-minute ones ([long_training_diagnosis.csv](../paper/data/long_training_diagnosis.csv), 256 games
+although not in 1-minute ones ([long_training_diagnosis.csv](../report/data/long_training_diagnosis.csv), 256 games
 per opponent and length):
 
 | Checkpoint | 94M | 181M | 265M | 348M | 432M | 497M |
@@ -93,7 +93,7 @@ the full recipe measures run-to-run variation. 128 five-minute games per pair.
 
 ## Shaping schedule
 Four from-scratch runs of the macro-action recipe that differ only in how the shaping weight evolves
-([annealing_league_table.csv](../paper/data/annealing_league_table.csv)).
+([annealing_league_table.csv](../report/data/annealing_league_table.csv)).
 
 | Pos | Schedule | Pts |
 |---|---|---|
@@ -106,10 +106,10 @@ The two runs of the same schedule are 405 points apart, so the ranking between s
 shaping finishes last, and the default stays decay to a quarter.
 
 ## Evaluation effects
-- **Game length** ([game_length.csv](../paper/data/game_length.csv)): 85% of one-minute games between the staged team
+- **Game length** ([game_length.csv](../report/data/game_length.csv)): 85% of one-minute games between the staged team
   and the possession team are draws, against 27% of ten-minute games. Short games push every score toward a half.
 - **Mode against sampled play:** a sampled policy redraws its choice every 0.1 s and scores 0.01–0.07 lower than mode play (the gap grows with game length).
-- **Set pieces** ([set_piece_goals.csv](../paper/data/set_piece_goals.csv)): before the set-piece wait, 29% of the
+- **Set pieces** ([set_piece_goals.csv](../report/data/set_piece_goals.csv)): before the set-piece wait, 29% of the
   staged team's goals against the possession team came within 10 s of its own set piece, where it spent 18% of game
   time. A 1.5 s wait removed the excess (11% of goals in 15% of the time) and lowered its score against that team from
   0.61 to 0.42.

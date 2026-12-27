@@ -151,7 +151,7 @@ How the project got from "PPO and SAC don't learn" to a 4v4 team that wins a lea
   - **macro-actions** peaked at 100M steps and declined slowly, passing more while its players drew closer together;
   - **motor control** stayed behind for 300M steps, then learned to carry the ball past opponents and won that league,
     ahead of the 100M macro-action team, the staged team and all four scripted teams.
-- **Paper:** [docs/paper/main.pdf](../paper/main.pdf). **Results:** [results.md](results.md).
+- **Report:** [docs/report/report.pdf](../report/report.pdf). **Results:** [results.md](results.md).
 
 ## 16. Why long training degraded, and the fix (Dec 12–13)
 - **The question:** why did the 500M macro-action team end weaker than its own 100M checkpoint? No bug: resumes were

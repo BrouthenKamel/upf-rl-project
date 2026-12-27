@@ -1,0 +1,11 @@
+\begin{tabular}{lccc}
+\toprule
+Reward formulation (PPO on \emph{keeper}, 2 seeds) & per seed (\%) & mean return & mean length \\
+\midrule
+Difference shaping $\Phi(s') - \Phi(s)$ & 85 / 63 & 9.05 & 163 \\
+\rowrule
+Discounted shaping $\gamma\Phi(s') - \Phi(s)$ & 0 / 0 & 6.77 & 300 \\
+\rowrule
+Goals-only (sparse reward) & 43 / 0 & 1.98 & 264 \\
+\bottomrule
+\end{tabular}

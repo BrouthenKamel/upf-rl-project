@@ -12,7 +12,8 @@ trainer that runs thousands of matches at once on the GPU. From scratch it learn
 finish their chances and defend their goal. The project started from an environment on which PPO and SAC could not
 learn; it ended with a team that wins a league against every scripted style, and a paper on what made the difference.
 
-- **Paper:** [Macro-Actions Learn Fast, Motor Control Learns Further](docs/paper/main.pdf), a 5-page workshop paper.
+- **Project Website (GitHub Pages):** [brouthenkamel.github.io/upf-rl-project/](https://brouthenkamel.github.io/upf-rl-project/) (Landing page, Web Report, and Interactive Slides).
+- **Technical Report (PDF):** [Learning 2D Football from Scratch](docs/report/report.pdf), unified UPF EMAI Reinforcement Learning course report covering both Part A (single-agent) and Part B (4v4 multi-agent).
 - **Journey:** [how we got here, in 15 stages](docs/kb/journey.md), including the negative results.
 - **Docs:** the knowledge base, [docs/kb/](docs/kb/README.md): environment, training, evaluation, results.
 
@@ -83,7 +84,7 @@ python -m pytest tests/           # physics, rules, scripted teams, training, an
 | [marl/](marl/) | League trainer (`train/`), networks (`nets.py`), checkpoints as teams (`policy.py`), batched games (`play.py`), football metrics, drill teacher; `eval/`: league and evaluation tools; `cloud/`: optional Modal launcher |
 | [rl/](rl/) | Single-agent PPO, SAC and DDPG with analysis tools |
 | [tests/](tests/) | pytest suite, including a check that every published checkpoint loads and plays |
-| [docs/](docs/) | The paper ([`paper/`](docs/paper/), data and figures included), published runs ([`logs/`](docs/logs/README.md)), videos ([`media/`](docs/media/README.md)), knowledge base ([`kb/`](docs/kb/README.md)) |
+| [docs/](docs/) | Landing page ([`index.html`](docs/index.html)), unified report ([`report/`](docs/report/), LaTeX + PDF + web edition + data + figures), slides ([`site/`](docs/site/)), published runs ([`logs/`](docs/logs/README.md)), videos ([`media/`](docs/media/README.md)), knowledge base ([`kb/`](docs/kb/README.md)) |
 | [playground/](playground/) | Notebooks: manual play, physics tuning, pitch scaling |
 | `runs/` | Training outputs (git-ignored) |
 
