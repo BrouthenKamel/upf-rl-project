@@ -70,3 +70,13 @@ Each slide is one `<section class="slide">` block in `index.html`, in presentati
   - the report's plots in the slides' style (`python docs/report/figures.py --slides`, SVG);
   - `figures.py`: training diagnostics from `docs/logs/teams/*/progress.csv`;
   - `viz.py` (CPU, a few minutes per team): games recorded with the game's renderer, then turned into the side-by-side challenge clips (`docs/media/ablations/duel_*.mp4`), the learning-progress clips (`docs/media/progression/motor_*.mp4`), the short goal reels (`docs/media/slides/`), heatmaps, pass networks, the reward trace and the mirror test. `bash docs/site/build.sh --no-games` skips it.
+
+## Bundled Fonts (`docs/site/fonts/`)
+Open fonts (SIL OFL 1.1) subsetted for offline slides, plots, and clip overlays:
+
+| File | Font | Use |
+|---|---|---|
+| `Inter-*.otf` | Inter 4 | body text, plot labels, video captions |
+| `SourceSerif4-Semibold.ttf` | Source Serif 4 | slide titles |
+| `JetBrainsMono-*.ttf` | JetBrains Mono | small labels, action tokens |
+| `STIXMath-Regular.otf` | STIX Math | equations (MathML) |
