@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learning 2D Football from Scratch: UPF EMAI RL Project</title>
+<meta name="description" content="Reinforcement Learning course project at Universitat Pompeu Fabra (EMAI): single-agent striker control (Part A) and 4v4 multi-agent self-play (Part B).">
+<style>
+@font-face { font-family: "Inter"; src: url(site/fonts/Inter-Regular.otf); font-weight: 400; }
+@font-face { font-family: "Inter"; src: url(site/fonts/Inter-Medium.otf); font-weight: 500; }
+@font-face { font-family: "Inter"; src: url(site/fonts/Inter-SemiBold.otf); font-weight: 600 700; }
+@font-face { font-family: "Source Serif 4"; src: url(site/fonts/SourceSerif4-Semibold.ttf); font-weight: 600 700; }
+@font-face { font-family: "JetBrains Mono"; src: url(site/fonts/JetBrainsMono-Regular.ttf); font-weight: 400; }
+
+:root {
+  --sans: "Inter", system-ui, -apple-system, sans-serif;
+  --serif: "Source Serif 4", Georgia, serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --bg: #ffffff;
+  --panel: #f7f8f6;
+  --rule: #e4e6e1;
+  --ink: #1a1a1a;
+  --ink2: #4a5056;
+  --green: #1d6b3a;
+  --green-bg: #eef6f0;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: var(--sans); font-size: 15.5px; line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--green); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+header.topbar {
+  border-bottom: 1px solid var(--rule);
+  background: #fff;
+}
+.topbar-in {
+  max-width: 920px; margin: 0 auto; padding: 13px 22px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+.brand {
+  display: flex; align-items: center; gap: 9px;
+  font: 600 15px/1 var(--sans); color: var(--ink);
+}
+.brand-dot {
+  width: 9px; height: 9px; border-radius: 50%; background: var(--green);
+}
+nav.topnav { display: flex; align-items: center; gap: 18px; font-size: 14px; font-weight: 500; }
+nav.topnav a { color: var(--ink2); }
+nav.topnav a:hover { color: var(--ink); text-decoration: none; }
+
+main { max-width: 920px; margin: 0 auto; padding: 0 22px 64px; }
+
+.hero {
+  padding: 52px 0 36px; text-align: center;
+  border-bottom: 1px solid var(--rule);
+}
+.kicker {
+  font: 500 12.5px/1.3 var(--mono); letter-spacing: .04em; text-transform: uppercase;
+  color: var(--green); margin-bottom: 14px;
+}
+.hero h1 {
+  font: 700 clamp(30px, 4.6vw, 44px)/1.14 var(--serif); letter-spacing: -.018em;
+  margin: 0 auto 12px; max-width: 760px; color: var(--ink);
+}
+.hero .sub {
+  font-size: 17px; line-height: 1.55; color: var(--ink2);
+  max-width: 660px; margin: 0 auto 22px;
+}
+.meta {
+  font-size: 14px; color: var(--ink2); margin-bottom: 26px;
+  line-height: 1.7;
+}
+.meta b { color: var(--ink); font-weight: 600; }
+.meta .sep { color: #c0c4be; margin: 0 8px; }
+
+.cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 10px 18px; border-radius: 8px; font: 600 14.5px/1 var(--sans);
+  border: 1px solid var(--rule); background: #fff; color: var(--ink);
+  transition: background .15s, border-color .15s;
+}
+.btn:hover { text-decoration: none; background: var(--panel); border-color: #c7cbc4; }
+.btn.primary { background: var(--green); border-color: var(--green); color: #fff; }
+.btn.primary:hover { background: #15532c; border-color: #15532c; }
+
+section.block { padding: 38px 0 6px; }
+section.block h2 {
+  font: 700 22px/1.25 var(--serif); margin: 0 0 14px; letter-spacing: -.01em;
+}
+
+.showcase {
+  background: var(--panel); border: 1px solid var(--rule); border-radius: 12px;
+  padding: 14px;
+}
+.tabs { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+.tab {
+  border: 1px solid var(--rule); background: #fff; color: var(--ink2);
+  border-radius: 999px; padding: 6px 13px; font: 500 13px var(--sans);
+  cursor: pointer; transition: all .15s;
+}
+.tab:hover { color: var(--ink); border-color: #b8bcb6; }
+.tab.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.vid-frame {
+  background: #0d1610; border-radius: 8px; overflow: hidden; line-height: 0;
+}
+.vid-frame video { width: 100%; max-height: 460px; object-fit: contain; display: block; }
+.vid-cap {
+  margin-top: 10px; font-size: 13.5px; color: var(--ink2); line-height: 1.5;
+}
+.vid-cap b { color: var(--ink); }
+
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.part-card {
+  background: #fff; border: 1px solid var(--rule); border-radius: 10px;
+  padding: 20px 22px; display: flex; flex-direction: column;
+}
+.part-card .tag {
+  font: 600 11.5px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--green); margin-bottom: 7px;
+}
+.part-card h3 { font: 700 18.5px/1.3 var(--serif); margin: 0 0 8px; }
+.part-card p { font-size: 14.5px; color: var(--ink2); margin: 0 0 16px; }
+.card-links {
+  margin-top: auto; display: flex; gap: 16px; font-size: 13.5px; font-weight: 600;
+  padding-top: 10px; border-top: 1px solid var(--rule);
+}
+
+footer {
+  max-width: 920px; margin: 0 auto; padding: 24px 22px 42px;
+  border-top: 1px solid var(--rule);
+  display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap;
+  font-size: 13px; color: var(--ink2);
+}
+
+@media (max-width: 720px) {
+  .grid-2 { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="./"><span class="brand-dot"></span><span>2D Football RL</span></a>
+    <nav class="topnav">
+      <a href="./report/">Web Report</a>
+      <a href="./report/report.pdf">PDF</a>
+      <a href="./site/">Slides</a>
+      <a href="https://github.com/BrouthenKamel/upf-rl-project" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="kicker">Universitat Pompeu Fabra &middot; EMAI &middot; Reinforcement Learning</div>
+    <h1>Learning 2D Football from Scratch</h1>
+    <p class="sub">Single-agent striker control, adversarial robustness, and four-a-side continuous football trained through GPU-batched self-play.</p>
+
+    <div class="meta">
+      <b>Kamel Brouthen</b> &amp; <b>Diego Garc&iacute;a Reaza</b>
+      <span class="sep">&middot;</span>
+      <a href="https://www.upf.edu/web/emai" target="_blank" rel="noopener">Erasmus Mundus Joint Master in AI (EMAI)</a>, UPF
+      <span class="sep">&middot;</span>
+      Prof. Gergely Neu (2026&ndash;2027)
+    </div>
+
+    <div class="cta-row">
+      <a class="btn primary" href="./report/">Read Web Report</a>
+      <a class="btn" href="./report/report.pdf">Download PDF Report</a>
+      <a class="btn" href="./site/">Presentation Slides</a>
+      <a class="btn" href="https://github.com/BrouthenKamel/upf-rl-project" target="_blank" rel="noopener">Source Code</a>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Gameplay Highlights</h2>
+    <div class="showcase">
+      <div class="tabs" role="tablist">
+        <button class="tab on" data-src="media/slides/motor_500m_vs_possession.mp4" data-cap="<b>Part B: 500M Motor Control (red) vs. Possession (blue).</b> Raw motor control learns a screened-dribble formation and wins 99% of matches against the strongest scripted baseline.">4v4 Motor vs. Possession</button>
+        <button class="tab" data-src="media/slides/motor_500m_vs_macro_500m.mp4" data-cap="<b>Part B: Motor Control (red) vs. Macro-Actions (blue), both 500M steps.</b> Direct motor control wins 98% head-to-head (6.3 to 1.5 goals per 10-minute match).">4v4 Motor vs. Macro</button>
+        <button class="tab" data-src="media/striker/before_after_d2.mp4" data-cap="<b>Part A: Striker vs. Adversarial Defender D2.</b> Left: unmodified striker freezes far from the ball (0/5 goals). Right: training with defender observation noise breaks the freeze (4/5 goals).">1v2 Adversarial D2</button>
+      </div>
+      <div class="vid-frame">
+        <video id="heroVid" src="media/slides/motor_500m_vs_possession.mp4" autoplay muted loop playsinline controls></video>
+      </div>
+      <div class="vid-cap" id="heroCap"><b>Part B: 500M Motor Control (red) vs. Possession (blue).</b> Raw motor control learns a screened-dribble formation and wins 99% of matches against the strongest scripted baseline.</div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Project Parts</h2>
+    <div class="grid-2">
+      <article class="part-card">
+        <div class="tag">Part A &middot; Single-Agent RL</div>
+        <h3>Striker Control &amp; Adversarial Robustness</h3>
+        <p>Off-policy SAC on a continuous 1v2 scoring task. Covers environment auditing, warm-start transfer from goalkeeper-only training, speed randomization, self-play collapse against defender D<sub>2</sub>, and zero-shot recovery via observation noise.</p>
+        <div class="card-links">
+          <a href="./report/#sec-partA">Read Part A &rarr;</a>
+          <a href="./site/#a">Part A Slides &rarr;</a>
+        </div>
+      </article>
+
+      <article class="part-card">
+        <div class="tag">Part B &middot; Multi-Agent RL</div>
+        <h3>Four-a-Side League Self-Play</h3>
+        <p>Shared-parameter mirror-equivariant PPO across 4096 parallel GPU matches on one laptop RTX 4070. Compares high-level macro-actions against raw motor control, equal-budget ablations, and long-horizon self-play stabilization.</p>
+        <div class="card-links">
+          <a href="./report/#sec-partB">Read Part B &rarr;</a>
+          <a href="./site/#b">Part B Slides &rarr;</a>
+        </div>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>Kamel Brouthen &amp; Diego Garc&iacute;a Reaza &middot; UPF EMAI &middot; Reinforcement Learning</span>
+  <span><a href="./report/">Web Report</a> &middot; <a href="./report/report.pdf">PDF</a> &middot; <a href="./site/">Slides</a> &middot; <a href="https://github.com/BrouthenKamel/upf-rl-project">GitHub</a></span>
+</footer>
+
+<script>
+const vid = document.getElementById("heroVid");
+const cap = document.getElementById("heroCap");
+document.querySelectorAll(".tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(b => b.classList.remove("on"));
+    btn.classList.add("on");
+    vid.src = btn.dataset.src;
+    cap.innerHTML = btn.dataset.cap;
+    vid.play().catch(() => {});
+  });
+});
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p figs
-python ../paper/figures.py --slides
+python ../report/figures.py --slides
 python figures.py
 if [[ "${1:-}" != "--no-games" ]]; then
   CUDA_VISIBLE_DEVICES="" python viz.py

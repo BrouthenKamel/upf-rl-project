@@ -43,8 +43,8 @@ CK = {"full": ABL / "full/model.pt", "no_mirror": ABL / "no_mirror/model.pt", "g
       "no_scripted": ABL / "no_scripted_opponents/model.pt", "no_drills": ABL / "no_drills/model.pt",
       "motor_100m": ABL / "motor_actions/model.pt", "motor_500m": TEAMS / "motor_500m/model.pt",
       "macro_500m": TEAMS / "macro_500m/model.pt",
-      "motor_10m": ROOT / "runs/marl/hmotor500_l1/snapshots/snap_00010485760.pt",
-      "motor_250m": ROOT / "runs/marl/hmotor500_l3/snapshots/snap_00251658240.pt"}
+      "motor_10m": ROOT / "runs/marl/motor500_l1/snapshots/snap_00010485760.pt",
+      "motor_250m": ROOT / "runs/marl/motor500_l3/snapshots/snap_00250609664.pt"}
 ORANGE, BLUE, RED, INK = style.ORANGE, style.BLUE, style.RED, style.INK
 style.mpl()
 
@@ -218,15 +218,74 @@ def duels(seconds=20):
              MEDIA / "ablations" / name, n)
 
 
+def drills(rounds=3, per_round=40):
+    """2x2 pygame showcase of the actual training drills from env/scenarios.py (docs/media/ablations/drills_showcase.mp4)."""
+    from env.scenarios import generate
+
+    spec = [
+        ("shot_1v1", "1v1 shot drill", 0),
+        ("counter_2v1", "2v1 counter drill", 0),
+        ("keeper_shot", "keeper save drill", 1),
+        ("build_up", "build-up drill", 0),
+    ]
+    torch.manual_seed(7)
+    torch.set_num_threads(4)
+    ck = load(str(CK["full"]))
+    rules = ck["rules"]
+    match = BatchedMatch(4, 1, "cpu", max_game_time=60, terminate_on_goal=False, p_random=0.0, rules=rules)
+    red = make_team(str(CK["full"]), ck, match, 0.1, True)
+    blue = make_team("possession", None, match, 0.1, True)
+    keys = ("pos", "ori", "ball", "score", "owner", "toucher", "restart")
+    recs = []
+    for name, title, want_att in spec:
+        g = torch.Generator().manual_seed(42 + len(recs))
+        pos, ori, ball, vel, att = generate(match, name, 64, g)
+        picks = torch.nonzero(att == want_att).squeeze(-1)[:rounds]
+        rec = {k: [] for k in keys}
+        for idx in picks:
+            match.reset()
+            match.set_state(torch.tensor([0]), pos[idx:idx + 1], ori[idx:idx + 1], ball[idx:idx + 1], vel[idx:idx + 1])
+            obs = match.observe()
+            for _ in range(per_round):
+                act = torch.cat([red(obs[:, :4]), blue(obs[:, 4:])], 1)
+                obs, *_ = match.step(act.clamp(-1, 1))
+                for k in keys:
+                    rec[k].append(getattr(match, k).clone().numpy())
+        rec = {k: np.stack(v) for k, v in rec.items()}
+        rec["L"], rec["W"], rec["goal_width"], rec["reach"] = match.L, match.W, match.goal_width, match.rules["keeper_reach"]
+        recs.append((rec, title))
+    paints = [Painter(r) for r, _ in recs]
+    write = None
+    total = rounds * per_round
+    for t in range(total):
+        tiles = []
+        for paint, (rec, title) in zip(paints, recs):
+            img = paint(rec, t, 0, flash=flash(rec, 0, t))
+            top = banner(img.shape[1], title, GREEN_BG)
+            tiles.append(np.concatenate([top, img], 0))
+        h, w = tiles[0].shape[:2]
+        vgap = np.full((h, 12, 3), 255, np.uint8)
+        row0 = np.concatenate([tiles[0], vgap, tiles[1]], 1)
+        row1 = np.concatenate([tiles[2], vgap, tiles[3]], 1)
+        hgap = np.full((12, row0.shape[1], 3), 255, np.uint8)
+        frame = np.concatenate([row0, hgap, row1], 0)
+        write = write or _writer(frame, str(MEDIA / "ablations" / "drills_showcase.mp4"), 10)
+        write(frame)
+    write(None)
+    print(f"wrote {MEDIA / 'ablations' / 'drills_showcase.mp4'} ({total} frames, 2x2 drills)")
+
+
 def progression(seconds=15):
     """The 500M motor run at three points of training against the possession team, one clip each."""
     n = seconds * 10
-    for key, event, text in [("motor_10m", "concedes", "after 10M steps"), ("motor_250m", "holds", "after 250M steps"),
+    for key, event, text in [("motor_10m", "concedes", "after 10M steps"), ("motor_250m", "scores", "after 250M steps"),
                              ("motor_500m", "scores", "after 500M steps")]:
-        rec = record(key, games=8)
+        rec = record(key, games=16, seed=1)
         g, t0, _ = pick(rec, event, n)
-        print(f"{key}: goals per 5-min game {per_game(rec).round(2).tolist()}, possession "
-              f"{((rec['owner'] >= 0) & (rec['owner'] < 4)).mean():.0%} red, {(rec['owner'] >= 4).mean():.0%} blue")
+        gf, ga = per_game(rec)
+        t_poss = ((rec["toucher"] >= 0) & (rec["toucher"] < 4)).mean()
+        o_ctrl = ((rec["owner"] >= 0) & (rec["owner"] < 4)).mean()
+        print(f"{key}: GF={gf:.2f} GA={ga:.2f} per 5-min game, possession={t_poss:.1%}, control={o_ctrl:.1%}")
         clip([(rec, g, t0, f"motor control {text} (red)  vs  possession", GREEN_BG)],
              MEDIA / "progression" / f"{key}.mp4", n)
 
@@ -445,7 +504,7 @@ def mirror():
 
 if __name__ == "__main__":
     FIGS.mkdir(exist_ok=True)
-    jobs = {"duels": duels, "progression": progression, "reels": reels, "heatmaps": heatmaps, "networks": networks, "reward": reward,
-            "mirror": mirror}
+    jobs = {"duels": duels, "drills": drills, "progression": progression, "reels": reels, "heatmaps": heatmaps, "networks": networks,
+            "reward": reward, "mirror": mirror}
     for name in sys.argv[1:] or jobs:
         jobs[name]()

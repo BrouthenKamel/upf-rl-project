@@ -1,0 +1,906 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[a4paper,margin=2.4cm,headheight=14pt]{geometry}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{colortbl}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[nobottomtitles*]{titlesec}
+\renewcommand{\bottomtitlespace}{2.2cm}
+\usepackage{fancyhdr}
+\usepackage[round,authoryear]{natbib}
+\usepackage{tikz}
+\usepackage{hyperref}
+
+\usetikzlibrary{positioning,arrows.meta,calc,shapes.geometric,decorations.pathreplacing}
+
+% Restrained scientific color palette used strictly inside figures
+\definecolor{turf}{HTML}{2E7D47}
+\definecolor{turflight}{HTML}{3B9156}
+\definecolor{turfpale}{HTML}{EAF4EC}
+\definecolor{redteam}{HTML}{C93848}
+\definecolor{redpale}{HTML}{FBECEF}
+\definecolor{blueteam}{HTML}{2668B2}
+\definecolor{bluepale}{HTML}{EAF2FB}
+\definecolor{ballgold}{HTML}{F0B429}
+\definecolor{motororg}{HTML}{D96B27}
+\definecolor{orgpale}{HTML}{FDF1E7}
+\definecolor{slate}{HTML}{2C343C}
+\definecolor{slatepale}{HTML}{F3F5F6}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!45!black,
+  citecolor=blue!45!black,
+  urlcolor=blue!45!black,
+  pdftitle={Learning 2D Football from Scratch: Single-Agent Control and Four-a-Side League Self-Play},
+  pdfauthor={Kamel Brouthen, Diego Garcia Reaza}
+}
+
+% Conventional academic typography and comfortable spacing
+\linespread{1.08}
+\setlength{\parindent}{1.3em}
+\setlength{\parskip}{3pt plus 1pt}
+\setlength{\textfloatsep}{13pt plus 2pt minus 2pt}
+\setlength{\intextsep}{12pt plus 2pt minus 2pt}
+\setlength{\floatsep}{10pt plus 2pt minus 2pt}
+\captionsetup{font=small,labelfont=bf,skip=5pt}
+\renewcommand{\arraystretch}{1.18}
+\newcommand{\rowrule}{\arrayrulecolor{black!22}\hline\arrayrulecolor{black}}
+\setlist[itemize]{leftmargin=1.6em,itemsep=2pt,topsep=4pt}
+\setlist[enumerate]{leftmargin=1.8em,itemsep=2.5pt,topsep=4pt}
+
+% Clean running headers
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\itshape Learning 2D Football from Scratch}
+\fancyhead[R]{\footnotesize\itshape Reinforcement Learning, UPF (EMAI)}
+\fancyfoot[C]{\footnotesize\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\task}[1]{\emph{#1}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\1}{\mathbb{I}}
+\newcommand{\clip}{\operatorname{clip}}
+
+\begin{document}
+\thispagestyle{plain}
+
+% ==============================================================================
+% CONVENTIONAL ACADEMIC TITLE BLOCK
+% ==============================================================================
+\begin{center}
+  {\LARGE\bfseries Learning 2D Football from Scratch:\\[4pt]
+  \large Single-Agent Control, Adversarial Robustness, and Four-a-Side Self-Play\par}
+  \vspace{12pt}
+  {\large Kamel Brouthen \qquad Diego Garc\'ia Reaza\par}
+  \vspace{6pt}
+  {\small
+    Erasmus Mundus Joint Master in Artificial Intelligence (EMAI)\\
+    Universitat Pompeu Fabra, Barcelona\\
+    Reinforcement Learning (Prof.\ Gergely Neu), Academic Year 2026--2027\\[4pt]
+    \href{https://brouthenkamel.github.io/upf-rl-project/}{\texttt{brouthenkamel.github.io/upf-rl-project}} \quad$\cdot$\quad
+    \href{https://github.com/BrouthenKamel/upf-rl-project}{\texttt{github.com/BrouthenKamel/upf-rl-project}}
+  \par}
+\end{center}
+\vspace{4pt}
+
+\begin{abstract}
+\noindent
+Continuous football combines several central challenges of reinforcement learning (RL): sparse delayed rewards, continuous control, adaptive opponents, and multi-agent coordination. Built around a single continuous 2D football physics engine, this report presents two empirical studies conducted entirely on consumer laptop GPUs. In \textbf{Part~A (single-agent RL)}, we first audit why initial PPO and SAC runs failed (identifying reward-hacking and action-bound bugs in the simulator) and then train a continuous-control striker with Soft Actor-Critic (SAC) against a scripted goalkeeper and defender. Across three seeds, warm-starting from a goalkeeper-only policy (initializing the new defender weights to zero) scores $74{\pm}7\%$ goals, whereas training from scratch achieves $24{\pm}35\%$ and staged curricula fail ($0\%$). Yet the warm-started striker overfits to defender speed, dropping to $2\%$ against a stationary defender; randomizing defender speeds during training fixes this ($85\%$ normal speed, $42\%$ stationary). Alternating self-play then uncovers a learned defender $D_2$ that holds every striker to at most $6\%$ by luring it into states where it freezes roughly $9\,\text{m}$ from the ball. Direct fine-tuning, higher entropy, and defender pools all fail ($0$--$2\%$), whereas adding Gaussian noise to the defender's observation features during training restores scoring to $35{\pm}9\%$ (with $D_2$ in training) and $24{\pm}4\%$ zero-shot when trained only against the scripted defender. In \textbf{Part~B (multi-agent RL)}, we scale the simulator into a GPU-batched PyTorch engine (4096 parallel 4v4 matches on one laptop RTX~4070) to compare high-level \emph{macro-actions} executed by a scripted controller against direct \emph{motor control} under shared-parameter PPO and Prioritized Fictitious Self-Play (PFSP). Macro-actions become competitive within 120M steps and plateau around score $0.57$--$0.60$. Motor control learns slowly for 200M steps, then discovers a close-dribbling formation shielded by teammates that the scripted controller cannot express, winning a 6-team final league with only 3 losses in 1280 ten-minute games. Equal-budget ablations show that exact mirror symmetry, potential-based shaping, and scripted league partners are necessary, while practice drills hurt ($0.52 \to 0.76$ without drills). Finally, we trace long-horizon self-play decline to three mismatches between training and evaluation and show that variable game lengths, choice entropy regularization, and reservoir opponent memory eliminate it.
+\end{abstract}
+
+% ==============================================================================
+% SECTION 1: INTRODUCTION
+% ==============================================================================
+\section{Introduction}\label{sec:intro}
+
+Football has long been a standard testbed for reinforcement learning, spanning RoboCup~\citep{kitano1997robocup} and Half Field Offense~\citep{hausknecht2016hfo}, discrete-action full-pitch benchmarks such as Google Research Football~\citep{kurach2020grf,lin2023tizero}, and simulated or physical humanoid control~\citep{liu2019emergent,liu2022motor,haarnoja2024soccer}. Its appeal as a research domain comes from how tightly fundamental RL problems interact: goals are rare and delayed, player movement is continuous, and opponents actively adapt to any flaw in a fixed policy.
+
+Rather than treating an external benchmark as a black box, we built and audited our own continuous 2D football simulator and used it to carry out two related empirical studies on consumer laptop GPUs (compute details in Appendix~\ref{app:compute}). In \textbf{Part~A (\S\ref{sec:partA})}, we study a single striker learning to score past a goalkeeper and defender. After diagnosing why baseline PPO, SAC, and DDPG initially failed to learn, we investigate three questions: (RQ1) which training initialization succeeds reliably across random seeds? (RQ2) does high accuracy against a fixed scripted opponent translate to robustness against different defender speeds and learned defenders? (RQ3) why does a learned self-play defender stop every striker, and what restores performance?
+
+In \textbf{Part~B (\S\ref{sec:partB})}, we scale the same physics engine to full 4v4 matches simulated thousands at a time on a single GPU. Here we examine a core design choice in continuous-control RL: should a shared team policy choose \emph{what to do} (high-level football macro-actions executed by a scripted controller) or \emph{how to move} (direct continuous motor commands)? We then test which algorithmic components are truly necessary through equal-budget ablations and diagnose why long self-play runs can lose strength over time.
+
+Following empirical RL best practices~\citep{henderson2018matters,agarwal2021precipice}, we report not only what worked, but also the simulator bugs, failed curricula, adversarial collapses, harmful drills, and evaluation loopholes uncovered along the way. We also explain clearly how neural network outputs map onto physical player motion and macro-controllers, and we examine qualitatively what behaviors our agents actually learned.
+
+% ==============================================================================
+% SECTION 2: ENVIRONMENT AND SIMULATION
+% ==============================================================================
+\section{Continuous 2D Football Environment}\label{sec:env}
+
+\subsection{The Game, Player Physics, and Action Mapping}
+
+Our simulator models football as rigid player discs ($1\,\text{m}$ diameter) moving on a bounded 2D pitch updated ten times per second ($\Delta t = 0.1\,\text{s}$; Figure~\ref{fig:env_visual}, left). Players possess inertia, turning limits, and stamina; a slow ball within reach is trapped and carried, an opponent can tackle it away, and goalkeepers dive at shots on target. Full 4v4 matches follow football's natural flow, including kickoffs after goals, throw-ins, corners, and goal kicks.
+
+\begin{figure}[tb]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  every node/.style={font=\scriptsize},
+  ar/.style={-{Stealth[length=1.8mm]}, thick}
+]
+  % --- LEFT PANEL: 2D Pitch Schematic ---
+  \node[font=\footnotesize\bfseries, anchor=west] at (0, 4.15) {(a) Continuous 2D football pitch (4v4)};
+
+  % Pitch turf & alternating stripes
+  \fill[turf, rounded corners=3pt] (0, 0) rectangle (7.4, 3.8);
+  \foreach \x in {0.74, 2.22, 3.70, 5.18, 6.66} {
+    \fill[turflight, opacity=0.35] (\x, 0) rectangle (\x+0.74, 3.8);
+  }
+  % Pitch white markings
+  \draw[white, line width=1.1pt] (0.12, 0.12) rectangle (7.28, 3.68);
+  \draw[white, line width=0.9pt] (3.70, 0.12) -- (3.70, 3.68);
+  \draw[white, line width=0.9pt] (3.70, 1.90) circle (0.58);
+  \fill[white] (3.70, 1.90) circle (0.04);
+  % Penalty boxes
+  \draw[white, line width=0.9pt] (0.12, 0.92) rectangle (1.15, 2.88);
+  \draw[white, line width=0.9pt] (6.25, 0.92) rectangle (7.28, 2.88);
+  % Goals
+  \draw[white, line width=2.4pt] (0.12, 1.42) -- (0.12, 2.38);
+  \draw[white, line width=2.4pt] (7.28, 1.42) -- (7.28, 2.38);
+
+  % Red team (attacking right)
+  \foreach \x/\y/\ang/\lbl in {0.52/1.92/0/GK, 2.55/2.72/-12/, 3.85/1.22/22/, 5.10/2.05/-10/} {
+    \fill[redteam] (\x,\y) circle (0.18);
+    \draw[white, line width=0.9pt] (\x,\y) circle (0.18);
+    \draw[white, line width=1pt] (\x,\y) -- ++(\ang:0.24);
+  }
+  % Blue team (defending right)
+  \foreach \x/\y/\ang in {6.88/1.88/180, 5.85/2.32/165, 5.45/1.38/145, 3.30/2.40/195} {
+    \fill[blueteam] (\x,\y) circle (0.18);
+    \draw[white, line width=0.9pt] (\x,\y) circle (0.18);
+    \draw[white, line width=1pt] (\x,\y) -- ++(\ang:0.24);
+  }
+  % Ball + trajectory
+  \draw[ballgold, dashed, line width=1.1pt, -{Stealth[length=1.6mm]}] (5.38, 1.98) -- (6.35, 1.72);
+  \fill[ballgold] (5.34, 1.99) circle (0.095);
+  \draw[slate, line width=0.5pt] (5.34, 1.99) circle (0.095);
+
+  % Subtle labels on pitch
+  \node[white, font=\tiny\bfseries, anchor=south west] at (0.22, 0.18) {Red team (attacking $\rightarrow$)};
+  \node[white, font=\tiny\bfseries, anchor=south east] at (7.18, 0.18) {Blue team};
+  \node[white, font=\tiny] at (0.52, 1.56) {GK};
+  \node[white, font=\tiny] at (6.88, 1.52) {GK};
+
+  % --- RIGHT PANEL: Enlarged Single-Player Action Interface ---
+  \node[font=\footnotesize\bfseries, anchor=west] at (8.2, 4.15) {(b) Body-frame motor interface $c_t \in [-1,1]^5$};
+
+  \fill[slatepale, rounded corners=4pt] (8.2, 0) rectangle (14.4, 3.8);
+  \draw[slate!25, rounded corners=4pt] (8.2, 0) rectangle (14.4, 3.8);
+
+  % Kick cone sector
+  \coordinate (P) at (10.35, 2.05);
+  \fill[ballgold, opacity=0.20] (P) -- ++(30:2.1) arc (30:-30:2.1) -- cycle;
+  \draw[ballgold!80!black, dashed, line width=0.8pt] (P) -- ++(30:2.1);
+  \draw[ballgold!80!black, dashed, line width=0.8pt] (P) -- ++(-30:2.1);
+
+  % Player disc
+  \fill[redteam] (P) circle (0.42);
+  \draw[white, line width=1.4pt] (P) circle (0.42);
+  \node[white, font=\scriptsize\bfseries] at (P) {Agent};
+
+  % Forward thrust arrow
+  \draw[ar, redteam] ($(P)+(0.42,0)$) -- ++(1.05, 0) node[above, pos=0.62, font=\scriptsize\bfseries, color=redteam] {$c_{\text{fwd}}$};
+  % Lateral thrust arrow
+  \draw[ar, blueteam] ($(P)+(0,0.42)$) -- ++(0, 0.82) node[right, pos=0.65, font=\scriptsize\bfseries, color=blueteam] {$c_{\text{lat}}$};
+  % Rotation arc cleanly positioned on left side
+  \draw[ar, slate] ($(P)+(140:0.65)$) arc (140:220:0.65);
+  \node[slate, font=\scriptsize\bfseries, anchor=east] at ($(P)+(180:0.74)$) {$c_{\text{turn}}$};
+
+  % Ball + Kick vector
+  \coordinate (B) at (12.05, 2.30);
+  \fill[ballgold] (B) circle (0.15);
+  \draw[slate, line width=0.6pt] (B) circle (0.15);
+  \draw[ar, motororg, line width=1.3pt] (B) -- ++(12:1.30) node[above, pos=0.62, font=\scriptsize\bfseries, color=motororg] {kick};
+  \node[slate, font=\tiny, align=left, anchor=north west] at (11.75, 1.25) {Kick iff $c_{\text{pow}} > 0$\\Aim offset $c_{\text{ang}}$\\Else: carry / dribble};
+
+  % Bottom caption bar inside panel
+  \node[slate, font=\tiny, anchor=south] at (11.3, 0.14) {Unified 5D vector: $c_t = (c_{\text{fwd}}, c_{\text{lat}}, c_{\text{turn}}, c_{\text{pow}}, c_{\text{ang}})$};
+\end{tikzpicture}%
+}
+\caption{\textbf{The continuous 2D football environment and motor interface.} (a) Stylized 4v4 pitch showing red and blue player discs with heading markers, diving goalkeepers, and ball play. (b) Every player, whether controlled directly or via a macro-action controller, interacts with the physics engine through five bounded body-frame commands: forward and lateral acceleration, angular thrust, kick power, and kick angle.}
+\label{fig:env_visual}
+\end{figure}
+
+Regardless of whether an agent uses raw motor control or high-level macro-actions, every player acts through the same five-dimensional continuous command vector (Figure~\ref{fig:env_visual}, right):
+\begin{equation}\label{eq:motor_vec}
+  c_t = \big(c_{\text{fwd}},\, c_{\text{lat}},\, c_{\text{turn}},\, c_{\text{pow}},\, c_{\text{ang}}\big) \in [-1, 1]^5.
+\end{equation}
+Physically, these five numbers control motion in the player's own body frame:
+\begin{enumerate}
+  \item \emph{Propulsion ($c_{\text{fwd}}, c_{\text{lat}}$).} Players sprint fastest forward, slower when backpedaling or sidestepping, and slower while carrying the ball; low stamina reduces top speed, whereas goalkeepers receive a short diving boost inside their box when a shot is on target. Formally, body-frame accelerations
+  \begin{equation}\label{eq:accel}
+    a_{\text{fwd}} = c_{\text{fwd}}\,\big(\1[c_{\text{fwd}} > 0] + r_{\text{back}}\1[c_{\text{fwd}} \le 0]\big)\,a_{\max} f,
+    \qquad
+    a_{\text{lat}} = c_{\text{lat}}\,r_{\text{side}}\,a_{\max} f
+  \end{equation}
+  rotate into world coordinates by the player's heading $\theta_t$, update velocity subject to an elliptical speed cap, and decay through friction (exact physical constants are listed in Appendix~\ref{app:hparams}).
+  \item \emph{Rotation ($c_{\text{turn}}$).} Angular thrust adjusts spin rate $\omega_t$ within symmetric angular-speed limits, smoothly rotating heading $\theta_t$.
+  \item \emph{Kicking vs.\ dribbling ($c_{\text{pow}}, c_{\text{ang}}$).} Effective kick power is clipped to $p = \clip(c_{\text{pow}}, 0, 1)$. Any output $c_{\text{pow}} \le 0$ therefore suppresses kicking, allowing the agent to trap and dribble a ball smoothly. When $p > 0$ and the ball is within kick reach (and cooldown and restart waits are satisfied), the ball receives an impulse proportional to $p$ along heading $\theta_t + c_{\text{ang}}\Delta\phi_{\max}$, perturbed by quadratic power-scaled angular noise ($\propto p^2$) so soft passes stay accurate while full-power blasts are harder to aim.
+\end{enumerate}
+
+In early 3v3 prototypes, narrow goals and oversized goalkeeper reach prevented even scripted teams from scoring, which stalled RL completely. We therefore calibrated all match rules (goal width, keeper reach, kick noise, carry speed) strictly against policy-free scripted measurements rather than against a learner. Replay audits later uncovered a set-piece loophole: early learned teams scored $29\%$ of their goals within $10\,\text{s}$ of their own set piece (versus an $18\%$ time share) by striking immediately while defenders walked back to position. Adding a $1.5\,\text{s}$ restart wait eliminated this excess ($11\%$ of goals in $15\%$ of time; Appendix Figure~\ref{fig:eval_protocol}b).
+
+\subsection{Initial Environment Audit}\label{sec:audit}
+
+At the start of the project, standard PPO and SAC runs failed to learn even 1v1 scoring against a goalkeeper. Auditing the codebase uncovered seven simulator defects (now covered by 45 unit tests), two of which explained the complete failure. First, any physical player--ball contact counted as a kick and paid $+0.1$: tapping the ball repeatedly yielded $12\times$ more return than scoring a $+10$ goal, creating a textbook reward-hacking optimum~\citep{amodei2016concrete}. Second, actions were bounded in $[0, 1]$ rather than symmetric $[-1, 1]$, allowing Gaussian policies to inflate variance asymmetrically without centered steering. Fixing these two bugs immediately lifted 1v1 \task{keeper} success from near-zero to $96\%$ (SAC) and $88\%$ (PPO).
+
+\subsection{From CPU Gymnasium to GPU-Batched Simulation and Scripted Teams}
+
+Part~A uses a standard CPU Gymnasium environment running 4 parallel games on a half-scale pitch ($36\,\text{m}\times 23\,\text{m}$) against a scripted goalkeeper and defender. Full 4v4 self-play, however, requires hundreds of millions of steps that would take weeks on CPU. We therefore re-implemented the physics engine and rule set as batched PyTorch tensor operations captured as CUDA graphs, matching the CPU reference to $10^{-6}$ while running $400\times$ faster: 4096 parallel 4v4 matches at $40$--$60\text{k}$ game steps per second on a single laptop RTX~4070, following GPU-batched simulation practice~\citep{makoviychuk2021isaac}.
+
+For 4v4 training partners and fixed evaluation baselines, we built four scripted teams around a shared expected-value decision rule: the player closest to the ball compares shots, passes, clearances, and dribbles using an analytical shot and interception model while teammates support, mark, and press. Four parameter settings produce distinct tactical styles: \emph{possession} (the strongest), \emph{direct}, \emph{counter}, and \emph{press}. Table~\ref{tab:env_compare} contrasts the Part~A and Part~B setups.
+
+\begin{table}[tb]
+\centering\small
+\caption{Comparison of the Part~A (single-agent) and Part~B (multi-agent) environments.}
+\label{tab:env_compare}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+Property & Part~A: Single-Agent (\S\ref{sec:partA}) & Part~B: Multi-Agent 4v4 (\S\ref{sec:partB}) \\
+\midrule
+Format \& pitch & 1 striker vs.\ GK + defender; $36\,\text{m}\times 23\,\text{m}$ & 4v4 (1 GK + 3 field/side); $73\,\text{m}\times 47\,\text{m}$ \\
+\rowrule
+Observation space & $o_t \in [-1,1]^{38}$ ($31$ on \task{keeper}; clipped) & $o_i \in \R^{86}$ (team-canonical, running-norm) \\
+\rowrule
+Action space & Continuous motor $a_t \in [-1,1]^5$ & Motor $[-1,1]^5$ or Macro (7 choices + 2D dir) \\
+\rowrule
+Episode horizon & 30\,s (300 steps), ends on goal & 1--5\,min (600--3000 steps), continuous play \\
+\rowrule
+Simulation engine & CPU Gymnasium (4 parallel envs) & Batched PyTorch + CUDA graphs (4096 envs, 40--60k steps/s) \\
+\rowrule
+Learner \& compute & Off-policy SAC (RTX 3050 Laptop, 0.5--2\,h) & Shared PPO + PFSP (RTX 4070 Laptop, 3.4--6\,h/500M) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ==============================================================================
+% SECTION 3: PART A — SINGLE-AGENT RL
+% ==============================================================================
+\section{Part A: Single-Agent Striker Control and Adversarial Robustness}\label{sec:partA}
+
+We begin in a controlled single-agent setting with two tasks: \task{keeper} (one striker attacking against a scripted goalkeeper that tracks the ball and clears shots within $6\,\text{m}$) and \task{defender} (adding a scripted defender that guards goal-side of the ball and tackles within reach at $0.85\times$ striker speed). Episodes start with the striker placed randomly in its own half and the ball at rest in midfield, ending on a goal or after $30\,\text{s}$ ($T = 300$ steps). Every result reports the scoring rate (``\% goals'') of the \emph{final} checkpoint on held-out test episodes (300 against the scripted defender, 100 per pair in cross-evaluations).
+
+\subsection{MDP Formulation, Reward Shaping, and Warm-Start SAC}\label{sec:partA_mdp}
+
+The striker receives a normalized 38-dimensional observation vector $o_t \in [-1,1]^{38}$ encoding the position, velocity, heading, and spin of the striker, goalkeeper, and defender, together with global and egocentric ball and goal geometry, a kick-ready flag, and the remaining clock. On \task{keeper}, the defender's seven features are omitted ($31\text{D}$). The policy outputs continuous motor commands $a_t \in [-1,1]^5$ mapped to physics through Equations~\eqref{eq:motor_vec}--\eqref{eq:accel}.
+
+Because a random striker almost never scores by chance, we add distance-based reward shaping~\citep{ng1999shaping,hausknecht2016param} to the $\pm 10$ goal reward over pitch diagonal $D = 42.7\,\text{m}$:
+\begin{equation}\label{eq:partA_reward}
+  r_t = 10\,\big(\1[\text{goal for}] - \1[\text{goal against}]\big) + \Phi(s_{t+1}) - \Phi(s_t),
+  \qquad
+  \Phi(s) = -\frac{d_{\text{me,ball}} + 5\,d_{\text{ball,goal}}}{D},
+\end{equation}
+resetting $\Phi = 0$ after a goal. Weighting ball-to-goal distance five times higher ensures that kicking toward goal yields positive shaping even as the ball moves away from the striker. An important subtlety arises in the sign of $\Phi$: because $\Phi(s) \le 0$ everywhere, using the discounted form $\gamma\Phi(s_{t+1}) - \Phi(s_t)$ adds a small positive bonus $(1-\gamma)|\Phi(s)| > 0$ at every step. Over 300 steps, a striker that simply stands still collects roughly $+7.2$ return (almost as much as a goal) and scores $0\%$ (verified in Appendix Table~\ref{tab:shaping_abl}). Using the undiscounted difference $\Phi(s_{t+1}) - \Phi(s_t)$ eliminates this standing-still exploit, while time-limit truncations at $T=300$ are bootstrapped via the critic~\citep{pardo2018time}.
+
+Our primary learner is Soft Actor-Critic (SAC)~\citep{haarnoja2018sac}, which maximizes discounted return plus an automatically tuned entropy bonus:
+\begin{equation}\label{eq:sac_obj}
+  J(\pi) = \E_{\tau \sim \pi}\!\left[\sum_{t=0}^{T-1} \gamma^t \Big(r_t + \alpha\,\mathcal{H}\big(\pi(\cdot \mid s_t)\big)\Big)\right],
+  \qquad \gamma = 0.99.
+\end{equation}
+Twin Q-networks ($256{\times}256$ ReLU MLPs) learn from 3-step TD targets while the actor outputs a Gaussian mean and log-standard-deviation, sampling pre-actions $x \sim \mathcal{N}(\mu,\sigma^2)$ that are squashed smoothly into bounded commands $a = \tanh(x) \in (-1,1)^5$ with the exact tanh change-of-variables log-density (full hyperparameters in Appendix~\ref{app:hparams}).
+
+To transfer a pretrained 31D \task{keeper} actor onto the 38D \task{defender} task without disrupting its existing shooting skill~\citep{taylor2009transfer}, we copy all input weights for the original 31 features and initialize the 7 new defender columns strictly to zero (Figure~\ref{fig:partA_visual}a). At step~0, the warm-started actor behaves identically to the \task{keeper} policy. Because the twin Q-critics must be learned from scratch for the new task, we freeze the actor for the first $50\text{k}$ steps so initial critic errors do not destabilize the transferred policy.
+
+\begin{figure}[tb]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  every node/.style={font=\scriptsize},
+  ar/.style={-{Stealth[length=1.7mm]}, semithick, draw=slate}
+]
+  % --- PANEL (a): Zero-padded warm start ---
+  \node[font=\footnotesize\bfseries, anchor=west] at (0, 3.35) {(a) Zero-padded warm start ($31\text{D} \to 38\text{D}$ SAC actor)};
+
+  % Input vector bars
+  \node[draw=redteam, fill=redpale, rounded corners=1.5pt, minimum width=2.25cm, minimum height=5.2mm, align=center] (i1) at (1.15, 2.55) {striker (7)};
+  \node[draw=blueteam, fill=bluepale, rounded corners=1.5pt, minimum width=2.25cm, minimum height=5.2mm, align=center] (i2) at (1.15, 1.90) {keeper (7)};
+  \node[draw=motororg, dashed, line width=0.9pt, fill=orgpale, rounded corners=1.5pt, minimum width=2.25cm, minimum height=5.2mm, align=center] (i3) at (1.15, 1.25) {\color{motororg!85!black}\textbf{defender (7, new)}};
+  \node[draw=turf, fill=turfpale, rounded corners=1.5pt, minimum width=2.25cm, minimum height=5.2mm, align=center] (i4) at (1.15, 0.60) {ball \& goals (17)};
+
+  % MLP block
+  \node[draw=turf, fill=turfpale, rounded corners=3pt, minimum width=2.55cm, minimum height=2.25cm, align=center] (mlp) at (4.85, 1.58) {\textbf{Actor MLP}\\[2pt]$256 \times 256$\\[-1pt]ReLU\\[3pt]\tiny frozen 50k steps\\[-1pt]\tiny while critics adapt};
+
+  % Tanh head
+  \node[draw=blueteam, fill=bluepale, rounded corners=3pt, minimum width=2.15cm, minimum height=1.35cm, align=center] (hd) at (7.75, 1.58) {\textbf{Squashed}\\[-1pt]\textbf{Gaussian}\\[2pt]$a = \tanh(x)$\\[-1pt]\tiny $\in (-1,1)^5$};
+
+  \draw[ar] (i1.east) -- ++(0.32,0) |- ($(mlp.west)+(0,0.75)$);
+  \draw[ar] (i2.east) -- ++(0.24,0) |- ($(mlp.west)+(0,0.28)$);
+  \draw[ar, dashed, draw=motororg, line width=1pt] (i3.east) -- node[above, font=\tiny\bfseries, color=motororg] {$W = \mathbf{0}$} ($(mlp.west)+(0,-0.32)$);
+  \draw[ar] (i4.east) -- ++(0.32,0) |- ($(mlp.west)+(0,-0.78)$);
+  \draw[ar] (mlp.east) -- (hd.west);
+
+  % --- PANEL (b): Observation Noise Intuition ---
+  \node[font=\footnotesize\bfseries, anchor=west] at (9.4, 3.35) {(b) Blurring adversarial defender states};
+
+  % Mini pitch
+  \fill[turf, rounded corners=3pt] (9.4, 0.25) rectangle (14.4, 2.95);
+  \draw[white, line width=0.9pt] (9.52, 0.37) rectangle (14.28, 2.83);
+  \draw[white, line width=0.8pt] (13.45, 0.90) rectangle (14.28, 2.30);
+  \draw[white, line width=2.2pt] (14.28, 1.22) -- (14.28, 1.98);
+
+  % Gaussian noise cloud around D2
+  \fill[motororg, opacity=0.14] (12.15, 2.18) circle (0.72);
+  \fill[motororg, opacity=0.22] (12.15, 2.18) circle (0.45);
+  \draw[motororg!90!black, dashed, line width=0.85pt] (12.15, 2.18) circle (0.72);
+
+  % Players & ball
+  \fill[redteam] (10.35, 1.48) circle (0.17); \draw[white, line width=0.8pt] (10.35, 1.48) circle (0.17);
+  \fill[ballgold] (11.15, 1.52) circle (0.09); \draw[slate, line width=0.4pt] (11.15, 1.52) circle (0.09);
+  \fill[blueteam] (12.15, 2.18) circle (0.17); \draw[white, line width=0.8pt] (12.15, 2.18) circle (0.17);
+  \fill[blueteam] (13.95, 1.60) circle (0.17); \draw[white, line width=0.8pt] (13.95, 1.60) circle (0.17);
+
+  % Trajectory arrows
+  \draw[white, line width=1.2pt, -{Stealth[length=1.7mm]}] (10.54, 1.48) -- (11.02, 1.51);
+  \draw[ballgold, line width=1.1pt, dashed, -{Stealth[length=1.6mm]}] (11.27, 1.52) .. controls (12.3, 1.38) .. (13.65, 1.42);
+
+  % Labels
+  \node[white, font=\tiny\bfseries] at (10.35, 1.12) {Striker};
+  \node[white, font=\tiny\bfseries] at (12.15, 2.58) {$D_2 + \mathcal{N}(0,\sigma^2)$};
+  \node[white, font=\tiny] at (13.95, 1.24) {GK};
+  \node[white, font=\tiny, anchor=south west] at (9.62, 0.42) {Noise blurs brittle exact coordinates};
+\end{tikzpicture}%
+}
+\caption{\textbf{Key mechanisms in Part~A.} (a) Zero-padded transfer expands a 31D \task{keeper} policy to 38D with zero initial defender weights so early behavior is preserved while new twin critics warm up. (b) During training, adding Gaussian noise to the defender's observation features surrounds $D_2$ with an uncertainty cloud, preventing the striker from latching onto brittle coordinates that induce freezing.}
+\label{fig:partA_visual}
+\end{figure}
+
+\subsection{Baselines and Initialization Reliability (RQ1)}\label{sec:partA_rq1}
+
+Figure~\ref{fig:a_baselines} compares SAC, PPO~\citep{schulman2017ppo}, and DDPG~\citep{lillicrap2016ddpg} after the environment audit. On \task{keeper}, SAC solves the task reliably at $96\%$ goals and PPO reaches $88\%$, both well ahead of a privileged scripted striker ($50\%$), while DDPG remains highly seed-dependent (mean $36\%$). On \task{defender}, however, training from scratch leaves every algorithm below the $28\%$ scripted striker; only warm-started SAC clears the benchmark ($69\%$ across two initial seeds).
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=0.88\textwidth]{figs/fig_a_baselines.pdf}
+\caption{Single-agent baselines after the environment audit. (a) On \task{keeper} (500 held-out episodes), SAC ($96\%$) and PPO ($88\%$) outperform the scripted striker ($50\%$), whereas DDPG varies widely across seeds. (b) On \task{defender} (300 episodes), from-scratch learners fall short of the scripted striker ($28\%$); only warm-started SAC succeeds.}
+\label{fig:a_baselines}
+\end{figure}
+
+To verify whether warm starting is genuinely reliable rather than a lucky seed (RQ1), we tested six starting strategies for SAC on \task{defender} across three seeds each (Figure~\ref{fig:a_seeds_speed}a; full table in Appendix Table~\ref{tab:start}). Training from scratch produces high variance ($24{\pm}35\%$): because touching the ball invites an immediate tackle and clearance that lowers $\Phi(s)$, avoiding the ball forms a local optimum, and failing seeds suffer early entropy collapse ($\alpha \to 4{\cdot}10^{-4}$). Both a speed curriculum and a presence curriculum score $0\%$ on all three seeds~\citep{bengio2009curriculum,narvekar2020curriculum}: a stationary defender on the goal-side line acts as a wall that no seed bypasses, while benching the defender fails to transfer once it returns. Staged pretraining on \task{keeper} helps strictly in proportion to how strong the \task{keeper} policy becomes, and only the full $3\text{M}$-step warm start succeeds on every seed at $74{\pm}7\%$.
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=0.88\textwidth]{figs/fig_a_seeds_speed.pdf}
+\caption{Initialization reliability (RQ1) and defender-speed generalization (RQ2). (a) Three-seed \task{defender} success across \task{keeper} pretraining budgets (300 held-out episodes); only the full warm start succeeds on every seed ($74{\pm}7\%$). (b) Success across scripted defender speeds (100 episodes/point): a striker trained at fixed speed $0.85$ collapses to $2\%$ against a stationary defender, whereas random training speeds stay $\ge 87\%$ down to speed $0.1$ and reach $42\%$ stationary.}
+\label{fig:a_seeds_speed}
+\end{figure}
+
+\subsection{Speed Overfitting, Adversarial Self-Play, and Observation Noise (RQ2--RQ3)}\label{sec:partA_rq23}
+
+Evaluating the warm-started striker against \emph{slower} scripted defenders exposes severe overfitting (RQ2; Figure~\ref{fig:a_seeds_speed}b). Trained at normal speed ($0.85$), it scores $78$--$84\%$ down to speed $0.4$ but collapses to $2\%$ against a stationary defender (speed $0$, which still tackles within reach). It learned timing tailored to a chasing opponent rather than general ball control. A descending speed curriculum learns to beat the stationary defender ($95\%$) at the cost of forgetting normal speed ($0\%$). Domain randomization~\citep{tobin2017domain} (drawing defender speed randomly from a widening interval up to $0.85$ every episode) keeps the full range active, achieving $85\%$ at normal speed, at least $87\%$ for speeds $\ge 0.1$, and $42\%$ stationary. We denote this striker $S_0$.
+
+Next, we train learned SAC defenders through alternating self-play: in each round $k$, a defender $D_k$ trains against frozen $S_{k-1}$ with the negated striker reward, after which $S_k$ trains against a 50/50 mix of the random-speed scripted defender and past learned defenders $\{D_1,\dots,D_k\}$ (Figure~\ref{fig:a_selfplay_noise}a; all six self-play variants in Appendix Table~\ref{tab:selfplay}). Although $S_1$ and $S_2$ learn to beat $D_1$ ($70\%$ and $83\%$), round-2 defender $D_2$ holds \emph{every} striker to at most $6\%$, even after $2\text{M}$ steps of direct training against it, while scripted performance falls from $77\%$ to $49\%$.
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=0.88\textwidth]{figs/fig_a_selfplay_noise.pdf}
+\caption{Self-play collapse and zero-shot recovery via observation noise. (a) Self-play cross-evaluation (\% goals, 100 episodes/cell): $D_2$ (boxed) holds every striker to $\le 6\%$. (b) Fine-tuning $S_2$ against the \emph{scripted defender only}: adding $\mathcal{N}(0, 0.2^2)$ noise to the defender's observation features raises zero-shot success against unseen $D_2$ from $1\%$ to $24{\pm}4\%$ (3 seeds) at no cost against the scripted defender ($82\%$).}
+\label{fig:a_selfplay_noise}
+\end{figure}
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=0.31\textwidth]{figs/striker/task.png}\hfill
+\includegraphics[width=0.31\textwidth]{figs/striker/before.png}\hfill
+\includegraphics[width=0.31\textwidth]{figs/striker/after.png}
+\caption{Qualitative striker behavior against adversarial defender $D_2$. Left: initial \task{defender} layout (red striker attacks right against blue keeper and defender). Center: $9\,\text{s}$ into the episode against $D_2$ (blue, top), the warm-started striker freezes far from the ball. Right: in the identical episode, the striker trained with defender observation noise ignores $D_2$'s positioning and drives toward goal ($2 \to 9$ goals across episodes 0--29).}
+\label{fig:a_frames}
+\end{figure}
+
+Watching match replays reveals the cause qualitatively (RQ3). Defender $D_2$ is not winning duels; instead, it moves into unusual positions that push the striker's observation vector into an out-of-distribution region where the striker halts roughly $9\,\text{m}$ from the ball and waits while $D_2$ claims it (Figure~\ref{fig:a_frames}, center). This is an \emph{adversarial policy}~\citep{gleave2020adversarial,wang2023go}: because a frozen striker never touches the ball, training longer against $D_2$ produces no scoring signal to escape the trap.
+
+Table~\ref{tab:cross} compares remedies starting from $S_2$. Direct fine-tuning against $D_2$ fails ($1\%$) and forgets $D_1$ ($83\% \to 5\%$); raising target entropy to $0$ yields $0\%$; and a pool of six learned defenders reaches only $2\%$. By contrast, adding Gaussian noise $\varepsilon \sim \mathcal{N}(0, 0.2^2)$ strictly to the defender's observation features during training (illustrated in Figure~\ref{fig:partA_visual}b, and turned off at test time) prevents the policy from conditioning on brittle defender coordinates~\citep{pinto2017rarl,gleave2020adversarial,zhang2020sadqn}. With $D_2$ in the training mix, success jumps from $1\%$ to $35{\pm}9\%$ over three seeds. Even when fine-tuned \emph{strictly against the scripted defender} (never seeing any learned defender; Figure~\ref{fig:a_selfplay_noise}b), observation noise lifts success against $D_2$ from $1\%$ to $24{\pm}4\%$, against unseen self-play defenders $D_2', D_3'$ from $8\%/4\%$ to $45\%/40\%$, and against standing defenders from $31\%$ to $63\%$, with zero loss against the scripted defender ($82\%$).
+
+\begin{table}[tb]
+\centering\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\caption{Cross-evaluation of remedies against $D_2$ (\% goals from $S_2$, 2M steps, 100 held-out episodes/cell; mean$\pm$std over 3 seeds where noted). $D_2', D_3'$ come from an independent self-play run never seen during training.}
+\label{tab:cross}
+\input{tables/cross_eval.tex}
+\end{table}
+
+% ==============================================================================
+% SECTION 4: PART B — MULTI-AGENT 4V4 SELF-PLAY
+% ==============================================================================
+\section{Part B: Four-a-Side League Self-Play: Macro-Actions vs.\ Motor Control}\label{sec:partB}
+
+Part~A demonstrated how strongly training distribution and observation structure govern even a single agent. We now scale to full 4-a-side football on the $73\,\text{m}\times 47\,\text{m}$ pitch, where four teammates must coordinate concurrently against an adapting team. Holding the simulator, observation vector, network capacity, reward shaping, PPO optimizer, and league identical, we ask a central question of continuous-control MARL: should the policy choose \emph{high-level macro-actions}~\citep{sutton1999options} or output \emph{raw motor commands}~\citep{liu2022motor}?
+
+\subsection{Markov Game, Canonical State, Action Spaces, and Shaping}\label{sec:partB_mdp}
+
+We formulate 4v4 football as a zero-sum two-team Markov game~\citep{littman1994markov}. Following MAPPO-style parameter sharing~\citep{yu2022mappo}, one shared policy $\pi_\theta(a_i \mid o_i)$ controls all four players on our team in decentralized execution, maximizing expected discounted return against opponents sampled from a league $\mathcal{L}$:
+\begin{equation}\label{eq:marl_obj}
+  J(\theta) = \E_{\text{opp}\sim\mathcal{L},\;\tau\sim(\pi_\theta,\text{opp})}\!\left[\sum_{t=0}^{T-1}\gamma^t r_t^i\right],
+  \qquad \gamma = 0.995,\quad T \in [600, 3000]\text{ steps (1--5\,min)}.
+\end{equation}
+
+Each player observes an 86-dimensional state vector $o_i \in \R^{86}$ expressed in its team's attacking-right coordinate frame (so one network plays both sides seamlessly) and normalized with running statistics. As shown in Figure~\ref{fig:pbrs_state}b, the vector combines kinematics of all eight players (56 features: position, velocity, heading, and spin), global and egocentric ball and goal geometry plus kick readiness and clock (17), match rules such as set-piece side, carrier flag, and stamina (3), a one-hot role indicator distinguishing the goalkeeper from outfield slots (4; without it, early 3v3 teams collapsed into a ball-chasing blob), and six analytical geometry hints (own shot probability, pass completion probability to each teammate, nearest opponent distance, and ball arrival time).
+
+The two action spaces differ only in how network outputs map to the 5D motor interface~\eqref{eq:motor_vec}:
+\begin{itemize}
+  \item \emph{Motor control ($a_i \in [-1,1]^5$).} The actor outputs a diagonal Gaussian mean over the five continuous commands with a learnable state-independent standard deviation floored at $\sigma \ge e^{-1.6} \approx 0.20$. Sampled commands are clipped into $[-1,1]^5$ and sent directly to the physics engine.
+  \item \emph{Macro-actions.} The policy chooses one of seven football actions (\textsc{move}, \textsc{get\_ball}, \textsc{dribble}, \textsc{shoot}, or \textsc{pass} to one of three teammates) paired with a 2D Gaussian direction (masked out of the likelihood for undirected choices). Every $0.1\,\text{s}$, a deterministic scripted controller translates this decision into the same 5D motor vector: driving toward targets, steering dribbles, kicking passes at trappable speeds, and tackling nearby opponent carriers. For \textsc{shoot}, the controller aims at the highest-probability point of the goal mouth, and the policy learns a bounded \emph{residual correction} to aim and power~\citep{silver2018residual} (a freely learned shot aim lost to scripted aim at every budget; exact controller specs in Appendix~\ref{app:hparams}).
+\end{itemize}
+
+\begin{figure}[tb]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  every node/.style={font=\scriptsize},
+  ar/.style={-{Stealth[length=1.7mm]}, thick}
+]
+  % --- PANEL (a): Visual Potential-Based Shaping on the Pitch ---
+  \node[font=\footnotesize\bfseries, anchor=west] at (0, 3.85) {(a) Potential-based shaping on the pitch};
+
+  % Pitch
+  \fill[turf, rounded corners=3pt] (0, 0) rectangle (7.2, 3.55);
+  % Attacking half subtle possession tint
+  \fill[ballgold, opacity=0.14] (3.6, 0.1) rectangle (7.1, 3.45);
+  \draw[white, line width=1pt] (0.12, 0.12) rectangle (7.08, 3.43);
+  \draw[white, line width=0.8pt] (3.60, 0.12) -- (3.60, 3.43);
+  \draw[white, line width=0.8pt] (3.60, 1.775) circle (0.50);
+  \draw[white, line width=0.8pt] (0.12, 0.88) rectangle (1.12, 2.67);
+  \draw[white, line width=0.8pt] (6.08, 0.88) rectangle (7.08, 2.67);
+  \draw[white, line width=2.2pt] (0.12, 1.35) -- (0.12, 2.20);
+  \draw[white, line width=2.2pt] (7.08, 1.35) -- (7.08, 2.20);
+
+  % Goal-ball ray for GK potential
+  \draw[white, dashed, line width=0.9pt] (0.12, 1.775) -- (4.75, 2.02);
+  \fill[white] (0.62, 1.80) circle (0.06);
+  \node[white, font=\tiny\bfseries, above] at (0.62, 1.86) {$p^*$};
+
+  % Spacing triangle between 3 outfield teammates
+  \draw[white, dotted, line width=1.2pt] (4.05, 2.55) -- (5.25, 1.05) -- (2.90, 0.95) -- cycle;
+
+  % Red team players
+  \fill[redteam] (0.88, 2.25) circle (0.17); \draw[white, line width=0.8pt] (0.88, 2.25) circle (0.17);
+  \fill[redteam] (4.05, 2.55) circle (0.17); \draw[white, line width=0.8pt] (4.05, 2.55) circle (0.17);
+  \fill[redteam] (5.25, 1.05) circle (0.17); \draw[white, line width=0.8pt] (5.25, 1.05) circle (0.17);
+  \fill[redteam] (2.90, 0.95) circle (0.17); \draw[white, line width=0.8pt] (2.90, 0.95) circle (0.17);
+
+  % Ball
+  \fill[ballgold] (4.75, 2.02) circle (0.10); \draw[slate, line width=0.5pt] (4.75, 2.02) circle (0.10);
+
+  % Arrows for GK and ball proximity
+  \draw[ar, white] (0.80, 2.10) -- (0.65, 1.86);
+  \draw[ar, white] (4.18, 2.43) -- (4.63, 2.11);
+
+  % Clean annotations
+  \node[white, font=\tiny\bfseries, anchor=west] at (0.24, 2.98) {$\Phi_{\text{gk}}$: guard goal--ball line};
+  \node[white, font=\tiny\bfseries, anchor=west] at (4.22, 2.86) {$\Phi_{\text{ball}}$: close to ball};
+  \node[white, font=\tiny\bfseries, anchor=west] at (0.26, 0.36) {$\Phi_{\text{space}}$: spread out};
+  \node[white, font=\tiny\bfseries, anchor=south east] at (6.95, 0.22) {$\Phi_{\text{poss}}$: upfield possession};
+
+  % --- PANEL (b): 86D Canonical Observation Breakdown ---
+  \node[font=\footnotesize\bfseries, anchor=west] at (7.85, 3.85) {(b) 86-feature observation $o_i \in \R^{86}$};
+
+  \fill[slatepale, rounded corners=4pt] (7.85, 0) rectangle (14.4, 3.55);
+  \draw[slate!25, rounded corners=4pt] (7.85, 0) rectangle (14.4, 3.55);
+
+  % Proportional bar: total width = 6.0cm for 86 features (0.06977 cm/feat)
+  \fill[bluepale] (8.15, 2.38) rectangle (12.06, 3.05);
+  \draw[blueteam, line width=0.9pt] (8.15, 2.38) rectangle (12.06, 3.05);
+  \node[blueteam!85!black, font=\scriptsize\bfseries] at (10.10, 2.71) {8 Players $\cdot$ 56};
+
+  \fill[turfpale] (12.06, 2.38) rectangle (13.24, 3.05);
+  \draw[turf, line width=0.9pt] (12.06, 2.38) rectangle (13.24, 3.05);
+  \node[turf!90!black, font=\tiny\bfseries] at (12.65, 2.71) {Ball 17};
+
+  \fill[slate!15] (13.24, 2.38) rectangle (13.45, 3.05);
+  \draw[slate, line width=0.9pt] (13.24, 2.38) rectangle (13.45, 3.05);
+  \node[slate, font=\tiny\bfseries] at (13.345, 2.71) {3};
+
+  \fill[redpale] (13.45, 2.38) rectangle (13.73, 3.05);
+  \draw[redteam, line width=0.9pt] (13.45, 2.38) rectangle (13.73, 3.05);
+  \node[redteam, font=\tiny\bfseries] at (13.59, 2.71) {4};
+
+  \fill[orgpale] (13.73, 2.38) rectangle (14.15, 3.05);
+  \draw[motororg, line width=0.9pt] (13.73, 2.38) rectangle (14.15, 3.05);
+  \node[motororg!90!black, font=\tiny\bfseries] at (13.94, 2.71) {6};
+
+  % Clean structured legend underneath
+  \node[anchor=north west, align=left, font=\tiny] at (8.12, 2.15) {%
+    \textcolor{blueteam}{\rule{5pt}{5pt}}\; \textbf{Players (56):} self, 3 mates, 4 opp.\ ($\times 7$: pos, vel, heading, spin)\\[3pt]
+    \textcolor{turf}{\rule{5pt}{5pt}}\; \textbf{Ball \& Goals (17):} global \& ego ball/goals, kick flag, clock\\[3pt]
+    \textcolor{slate}{\rule{5pt}{5pt}}\; \textbf{Rules (3):} set-piece side, carrier flag, remaining stamina\\[3pt]
+    \textcolor{redteam}{\rule{5pt}{5pt}}\; \textbf{Role ID (4):} one-hot slot separating goalkeeper from outfield\\[3pt]
+    \textcolor{motororg}{\rule{5pt}{5pt}}\; \textbf{Geometry (6):} own xG, 3 pass probs, pressure, ball ETA
+  };
+\end{tikzpicture}%
+}
+\caption{\textbf{Part~B shaping potentials and state representation.} (a) Four potential-based shaping terms organize early team structure on the pitch before goals become frequent. (b) Proportional breakdown of the 86-feature observation vector seen by each player in its team's attacking-right frame.}
+\label{fig:pbrs_state}
+\end{figure}
+
+To guide early team play when goals are scarce, we add four potential-based shaping terms~\citep{ng1999shaping} (visualized in Figure~\ref{fig:pbrs_state}a) plus a $+0.5$ bonus whenever a new outfield teammate receives a pass in a possession:
+\begin{equation}\label{eq:pbrs}
+  r_t^i = 10\big(g_t^{\text{for}} - g_t^{\text{against}}\big) + w(n)\sum_{k=1}^{4} c_k\big[\gamma \Phi_k(s_{t+1}) - \Phi_k(s_t)\big] + 0.5\,w(n)\,\1[\text{new receiver}],
+\end{equation}
+where $c_k = 1$, $L = 73\,\text{m}$, diagonal $D = 87\,\text{m}$, $i$ indexes the observing player for spacing, and the potentials (reset to $0$ on goals) are
+\begin{align}
+  \Phi_{\text{ball}}(s) &= -\frac{\min_{j \in \text{field}}\|p_j - b\|}{D},
+  & \Phi_{\text{space}}(s) &= -\sum_{j \neq i}\max\!\left(0,\; 1 - \frac{\|p_i - p_j\|}{0.1\,L}\right), \label{eq:pots1}\\
+  \Phi_{\text{gk}}(s) &= -\min\!\left(2,\; \frac{\|p_{\text{gk}} - p^*\|}{10}\right),
+  & \Phi_{\text{poss}}(s) &= \pm\left(0.5 + \frac{x_{\text{ball}}}{L}\right), \label{eq:pots2}
+\end{align}
+with $p^*$ lying $2\,\text{m}$ off the own goal line along the ball--goal ray. Because discounted potential differences telescope across a segment, $\sum_{t=0}^{T-1}\gamma^t[\gamma\Phi(s_{t+1}) - \Phi(s_t)] = \gamma^T\Phi(s_T) - \Phi(s_0)$, shaping leaves optimal policies invariant while giving dense positional gradients. The shaping multiplier decays linearly to a quarter over 80M steps, $w(n) = \max(\tfrac{1}{4}, 1 - n/80\text{M})$, so goals dominate later training (annealing study in Appendix Table~\ref{tab:annealing}).
+
+\subsection{Mirror-Equivariant Networks, PPO, and PFSP League}\label{sec:partB_method}
+
+Actor and critic networks are two-layer $256{\times}256$ Tanh MLPs with orthogonal initialization. For motor control, a single linear head outputs the five continuous action means. For macro-actions, the policy network pairs the shared trunk with a fixed-action head, a pointer-network scorer over each teammate's observation slice for passing, and three separate 2D direction heads (for moving, dribbling, and residual shooting) so directed actions do not interfere.
+
+Football is physically symmetric under reflection across the pitch's long axis: an attack down the top wing, mirrored vertically, is an identical attack down the bottom wing (Figure~\ref{fig:sym_league}a). Letting $M$ denote the reflection on normalized observations and $S$ the corresponding sign flip on actions (flipping lateral motion, turning, kick angle, and macro $t_y$), we wrap every network $g$ in an exact MDP homomorphic layer~\citep{vanderpol2020homomorphic}:
+\begin{align}\label{eq:mirror}
+  f_{\text{actor}}(o) &= \tfrac{1}{2}\big(g(o) + S\,g(Mo)\big) \;\Longrightarrow\; f_{\text{actor}}(Mo) = S\,f_{\text{actor}}(o), \\
+  V_{\text{critic}}(o) &= \tfrac{1}{2}\big(v(o) + v(Mo)\big) \;\Longrightarrow\; V_{\text{critic}}(Mo) = V_{\text{critic}}(o). \nonumber
+\end{align}
+By construction, the actor is strictly equivariant and the critic strictly invariant, so every move learned on one flank transfers automatically to the other with zero extra experience.
+
+\begin{figure}[tb]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  every node/.style={font=\scriptsize},
+  ar/.style={-{Stealth[length=1.7mm]}, semithick, draw=slate}
+]
+  % --- PANEL (a): Real Pitch Reflection + Mirror Equivariance ---
+  \node[font=\footnotesize\bfseries, anchor=west] at (0, 3.85) {(a) Exact vertical mirror symmetry ($f(Mo) = S f(o)$)};
+
+  % Top mini-pitch (o: top wing)
+  \fill[turf, rounded corners=2.5pt] (0, 2.25) rectangle (2.35, 3.52);
+  \draw[white, line width=0.7pt] (0.08, 2.33) rectangle (2.27, 3.44);
+  \draw[white, line width=0.5pt] (1.175, 2.33) -- (1.175, 3.44);
+  \draw[white, dashed, line width=0.5pt, opacity=0.65] (0.08, 2.885) -- (2.27, 2.885);
+  \fill[redteam] (1.52, 3.20) circle (0.11); \draw[white, line width=0.6pt] (1.52, 3.20) circle (0.11);
+  \fill[ballgold] (1.74, 3.24) circle (0.06);
+  \draw[white, line width=0.9pt, -{Stealth[length=1.2mm]}] (1.62, 3.20) -- (2.02, 3.05);
+  \node[white, font=\tiny\bfseries, anchor=south west] at (0.12, 2.35) {$o$ (top wing)};
+
+  % Mirror arrow M
+  \draw[ar, blueteam, dashed] (1.175, 2.22) -- node[right, font=\tiny\bfseries, color=blueteam] {reflect $M$} (1.175, 1.48);
+
+  % Bottom mini-pitch (Mo: bottom wing)
+  \fill[turf, rounded corners=2.5pt] (0, 0.18) rectangle (2.35, 1.45);
+  \draw[white, line width=0.7pt] (0.08, 0.26) rectangle (2.27, 1.37);
+  \draw[white, line width=0.5pt] (1.175, 0.26) -- (1.175, 1.37);
+  \draw[white, dashed, line width=0.5pt, opacity=0.65] (0.08, 0.815) -- (2.27, 0.815);
+  \fill[redteam] (1.52, 0.50) circle (0.11); \draw[white, line width=0.6pt] (1.52, 0.50) circle (0.11);
+  \fill[ballgold] (1.74, 0.46) circle (0.06);
+  \draw[white, line width=0.9pt, -{Stealth[length=1.2mm]}] (1.62, 0.50) -- (2.02, 0.65);
+  \node[white, font=\tiny\bfseries, anchor=north west] at (0.12, 1.35) {$Mo$ (bottom wing)};
+
+  % Shared network + flip + average
+  \node[draw=turf, fill=turfpale, rounded corners=3pt, minimum width=1.85cm, minimum height=2.25cm, align=center] (net) at (3.85, 1.85) {\textbf{Shared Net}\\[2pt]$g(o),\; g(Mo)$\\[2pt]\tiny Motor \emph{or}\\ \tiny Macro};
+  \node[draw=motororg, fill=orgpale, rounded corners=2.5pt, minimum width=1.15cm, minimum height=0.62cm, align=center] (flip) at (5.75, 0.95) {\textbf{Flip $S$}};
+  \node[draw=turf, fill=turfpale, rounded corners=3pt, minimum width=1.65cm, minimum height=1.2cm, align=center] (avg) at (7.35, 1.85) {\textbf{Average}\\[1pt]$\frac{1}{2}(g(o){+}Sg(Mo))$};
+
+  \draw[ar] (2.35, 2.88) -- ++(0.25,0) |- ($(net.west)+(0,0.55)$);
+  \draw[ar] (2.35, 0.82) -- ++(0.25,0) |- ($(net.west)+(0,-0.55)$);
+  \draw[ar] ($(net.east)+(0,0.55)$) -| (avg.north);
+  \draw[ar] ($(net.east)+(0,-0.55)$) -- ++(0.2,0) |- (flip.west);
+  \draw[ar] (flip.east) -| (avg.south);
+
+  % --- PANEL (b): GPU PFSP League & Reservoir Memory ---
+  \node[font=\footnotesize\bfseries, anchor=west] at (8.95, 3.85) {(b) 4096-match GPU PFSP league \& pool};
+
+  \fill[slatepale, rounded corners=4pt] (8.95, 0.08) rectangle (14.4, 3.55);
+  \draw[slate!25, rounded corners=4pt] (8.95, 0.08) rectangle (14.4, 3.55);
+
+  % Opponent mix bar
+  \node[font=\tiny\bfseries, slate, anchor=west] at (9.12, 3.30) {Opponent mix (32 match blocks, 1--5\,min games):};
+  \fill[turfpale] (9.12, 2.65) rectangle (11.67, 3.10); \draw[turf] (9.12, 2.65) rectangle (11.67, 3.10);
+  \node[turf!90!black, font=\tiny\bfseries] at (10.395, 2.875) {50\% Self-Play};
+  \fill[bluepale] (11.67, 2.65) rectangle (13.20, 3.10); \draw[blueteam] (11.67, 2.65) rectangle (13.20, 3.10);
+  \node[blueteam!90!black, font=\tiny\bfseries] at (12.435, 2.875) {30\% Past};
+  \fill[orgpale] (13.20, 2.65) rectangle (14.22, 3.10); \draw[motororg] (13.20, 2.65) rectangle (14.22, 3.10);
+  \node[motororg!90!black, font=\tiny\bfseries] at (13.71, 2.875) {20\% Bot};
+
+  % Reservoir timeline strip
+  \node[font=\tiny\bfseries, slate, anchor=west] at (9.12, 2.34) {16-slot snapshot pool (added every 10M steps):};
+  \foreach \i in {0,...,7} {
+    \fill[blueteam!25] (9.12 + \i*0.30, 1.85) rectangle (9.37 + \i*0.30, 2.16);
+    \draw[blueteam!80] (9.12 + \i*0.30, 1.85) rectangle (9.37 + \i*0.30, 2.16);
+  }
+  \foreach \i in {0,...,7} {
+    \fill[blueteam!75] (11.82 + \i*0.30, 1.85) rectangle (12.07 + \i*0.30, 2.16);
+    \draw[blueteam] (11.82 + \i*0.30, 1.85) rectangle (12.07 + \i*0.30, 2.16);
+  }
+  \node[blueteam!85!black, font=\tiny] at (10.30, 1.65) {8 reservoir (early)};
+  \node[blueteam!95!black, font=\tiny\bfseries] at (13.00, 1.65) {8 newest};
+
+  % PFSP quadratic weight bars
+  \node[font=\tiny\bfseries, slate, anchor=west] at (9.12, 1.32) {PFSP weight $w_j \propto (1 - p_j)^2$ (harder rivals):};
+  % Row 1: 90% -> 0.01
+  \node[font=\tiny, slate, anchor=west] at (9.12, 1.02) {Easy ($p=0.9$)};
+  \fill[slate!15] (10.75, 0.94) rectangle (13.45, 1.10);
+  \fill[blueteam] (10.75, 0.94) rectangle (10.83, 1.10);
+  \node[font=\tiny\bfseries, slate, anchor=west] at (13.55, 1.02) {$0.01$};
+  % Row 2: 50% -> 0.25
+  \node[font=\tiny, slate, anchor=west] at (9.12, 0.68) {Even ($p=0.5$)};
+  \fill[slate!15] (10.75, 0.60) rectangle (13.45, 0.76);
+  \fill[blueteam] (10.75, 0.60) rectangle (11.43, 0.76);
+  \node[font=\tiny\bfseries, slate, anchor=west] at (13.55, 0.68) {$0.25$};
+  % Row 3: 20% -> 0.64
+  \node[font=\tiny, slate, anchor=west] at (9.12, 0.34) {Hard ($p=0.2$)};
+  \fill[slate!15] (10.75, 0.26) rectangle (13.45, 0.42);
+  \fill[motororg] (10.75, 0.26) rectangle (12.48, 0.42);
+  \node[font=\tiny\bfseries, motororg!90!black, anchor=west] at (13.55, 0.34) {$0.64$};
+\end{tikzpicture}%
+}
+\caption{\textbf{Exact mirror symmetry and GPU league training in Part~B.} (a) Reflecting a top-wing attack vertically across the center line yields an equivalent bottom-wing state; averaging $g(o)$ with the flipped output $S g(Mo)$ enforces exact equivariance. (b) Across 4096 parallel matches, opponents are drawn from self-play, scripted baselines, and a 16-slot recent+reservoir pool prioritized quadratically toward harder rivals.}
+\label{fig:sym_league}
+\end{figure}
+
+Every rollout collects 64 steps across 4096 parallel matches and updates $\theta$ with clipped PPO~\citep{schulman2017ppo} and GAE($\gamma = 0.995, \lambda = 0.95$)~\citep{schulman2016gae}:
+\begin{equation}\label{eq:ppo_loss}
+  \mathcal{L}_{\text{PPO}}(\theta) = \hat{\E}_t\!\Big[\min\!\big(\rho_t(\theta)\hat{A}_t,\;\clip(\rho_t(\theta), 1{-}\epsilon, 1{+}\epsilon)\hat{A}_t\big) - c_v\big(V_\theta(o_t) - \hat{R}_t\big)^2 + \beta\,\mathcal{H}_{\text{choice}}\big(\pi_\theta(\cdot\mid o_t)\big)\Big],
+\end{equation}
+where $\rho_t(\theta) = \pi_\theta(a_t|o_t)/\pi_{\theta_{\text{old}}}(a_t|o_t)$, $\epsilon = 0.2$, $c_v = 0.5$, and time limits are bootstrapped~\citep{pardo2018time}. For macro-actions, $\beta = 10^{-3}$ regularizes solely the discrete choice entropy to prevent action collapse~\citep{mnih2016a3c}; motor control sets $\beta = 0$ and maintains exploration via its standard deviation floor.
+
+Na\"ive self-play against only the latest policy can cycle through rock-paper-scissors strategies and forget how to beat earlier styles. We therefore train inside a league~\citep{heinrich2015fsp,lanctot2017psro,bansal2018emergent,berner2019dota} (Figure~\ref{fig:sym_league}b): half of all matches are pure self-play (both sides generate training data), $20\%$ face scripted teams, and $30\%$ face frozen past snapshots. Scripted opponents and past snapshots are sampled via Prioritized Fictitious Self-Play (PFSP)~\citep{vinyals2019alphastar} with quadratic weights $w_j \propto (1 - p_j)^2$, acting as an adaptive sparring partner that concentrates play on rivals that still beat the learner. Half of the 16 snapshot slots hold the most recent checkpoints while the other half maintain a uniform reservoir sample of the entire run, keeping early strategies present throughout training.
+
+\subsection{Main Experiment: Macro-Actions Learn Fast, Motor Control Learns Further}\label{sec:partB_main}
+
+Because strength in multi-agent games can be non-transitive~\citep{balduzzi2018reevaluating,czarnecki2020spinning}, evaluating against a single opponent is unreliable. We evaluate all teams in a round-robin league (3 points for a win, 1 for a draw, goal difference tiebreaker; \emph{score} $= P(\text{win}) + \tfrac{1}{2}P(\text{draw})$) over 256 ten-minute matches per pair with alternating sides and deterministic mode play. One-minute games are unsuitable for evaluation because $85\%$ of matches between strong teams end level, compressing every score toward $0.5$ (Appendix Figure~\ref{fig:eval_protocol}a). We trained each action space from scratch for 500M steps on one laptop RTX~4070: $6.0\,\text{h}$ for macro-actions (controller overhead dominates step cost) and $3.4\,\text{h}$ for motor control.
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=0.92\textwidth]{figs/fig_b_learning.pdf}
+\caption{Learning curves over 500M steps. (a) Mean score against the four scripted teams in 5-min games (128 games/opponent; band spans weakest to strongest opponent). (b) Dribbles and (c) completed passes per 5-min game against \emph{possession}. Macro-actions cross $0.5$ by 120M steps then plateau; motor control defends first, overtakes around 260M, and ends at $0.96$.}
+\label{fig:b_learning}
+\end{figure}
+
+Macro-actions learn rapidly because the scripted controller provides competent dribbling, passing, and aiming from step~0 (Figure~\ref{fig:b_learning}b,c). Focusing purely on tactical timing, the macro-action team beats the scripted average within 120M steps, but from 180M to 500M steps its score plateaus in $0.57$--$0.60$, capped by its controller's repertoire. Motor control must discover every physical skill from scratch and progresses through clear qualitative stages: chaotic ball-chasing early on (10M steps), compact defense before it can score at all (60--150M), solitary dribbling goals around 250M, overtaking macro-actions near 260M, and winning $96\%$ of matches against the scripted baselines by 500M.
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=0.238\textwidth]{figs/goals/motor_1.png}\hfill
+\includegraphics[width=0.238\textwidth]{figs/goals/motor_2.png}\hfill
+\includegraphics[width=0.238\textwidth]{figs/goals/motor_3.png}\hfill
+\includegraphics[width=0.238\textwidth]{figs/goals/motor_4.png}
+\caption{Qualitative emergent behavior of 500M motor control against \emph{possession} (red attacks right, frames at $0, 4.0, 6.5$, and $7.4\,\text{s}$). Three players advance tightly around the ball carrier (ringed), screening defenders away from tackle radius, and escort the ball past the keeper into the net.}
+\label{fig:b_goal}
+\end{figure}
+
+Qualitatively, the two teams score in completely different ways. Macro-actions play recognizable pass-and-shoot football, ending attacks with kicked shots ($\sim 7$ per game against \emph{possession}, converting only $3\%$ of box entries into $0.5$ goals/game). Motor control rarely passes (Figure~\ref{fig:b_learning}c) and takes only $\sim 2$ kicked shots per game, yet scores $3.9$ goals/game ($27\%$ of box entries) by escorting the ball across the goal line inside a tight 2--3 player screen (Figure~\ref{fig:b_goal}). This maneuver is legal under the simulator's physics (where the keeper dives at shots rather than smothering a carried ball) yet impossible to express inside the macro-action controller.
+
+In the 6-team final league (Table~\ref{tab:final} and Figure~\ref{fig:b_h2h}), 500M motor control wins decisively with 3811 points, losing only 3 of 1280 ten-minute games: it beats \emph{possession} $0.99$, sweeps \emph{direct}, \emph{counter}, and \emph{press} ($1.00$), and defeats 500M macro-actions $0.98$ ($6.3$ to $1.5$ goals/game). Macro-actions finish third (1557 pts), beating three scripted styles ($0.50$--$0.63$) while narrowly losing to \emph{possession} ($0.46$).
+
+\begin{figure}[tb]
+\centering
+\begin{minipage}[c]{0.58\textwidth}
+\centering\scriptsize\setlength{\tabcolsep}{3.0pt}
+\captionof{table}{Final 6-team league (256 ten-minute games per pair, 1280 games/team). $^*$Scripted baselines.}
+\label{tab:final}
+\input{tables/final_league.tex}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.38\textwidth}
+\centering
+\includegraphics[width=0.88\linewidth]{figs/fig_b_h2h.pdf}
+\captionof{figure}{Head-to-head score matrix (row score vs.\ column team).}
+\label{fig:b_h2h}
+\end{minipage}
+\end{figure}
+
+\subsection{Equal-Budget Ablations and Fixing Long-Horizon Degradation}\label{sec:partB_abl}
+
+To isolate what drives 4v4 learning, we trained eight variants from scratch for 100M steps ($\sim 50\,\text{min}$ each), removing one component at a time from the macro-action baseline (which originally spent $15\%$ of games on situational drills), plus a second baseline seed to measure run-to-run noise. All variants played one 13-team league against the four scripted teams and an earlier 2.15B-step staged team (128 five-minute games/pair; Figure~\ref{fig:b_ablations}, full table in Appendix Table~\ref{tab:ablation}).
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=0.90\textwidth]{figs/fig_b_ablations.pdf}
+\caption{Equal-budget ablations at 100M steps (13-team league, 128 five-minute games/pair). (a) Mean score against the league; grey band spans two baseline seeds ($0.48$--$0.52$). Mirror symmetry, potential shaping, and scripted partners are necessary; removing practice drills jumps to $0.76$ (\#1 overall). (b) Mean goals scored and conceded per game.}
+\label{fig:b_ablations}
+\end{figure}
+
+The two baseline seeds score $0.48$ and $0.52$, so we interpret only differences well beyond this band. Three ingredients are essential: removing mirror symmetry drops the score to $0.34$ (the policy must learn both wings separately and develops wing bias); training on goals alone collapses worst of all to $0.27$, conceding over $2$ goals/game without early defensive shaping; and removing scripted partners drops the score to $0.42$, as pure self-play drifts into an exploitable style. Conversely, practice drills (1v1 shots, 2v1 counters, keeper saves, and build-ups scheduled on $15\%$ of episodes) were actively harmful: removing them produces the strongest team in the entire 13-team league ($0.76$), ahead of every scripted team and the 2.15B-step staged team while conceding the fewest goals ($0.43$/game). Short, high-scoring drill episodes distort the shared critic's value estimates away from full-match dynamics, so we removed drills permanently. At 100M steps, geometry features ($0.49$) stay within seed noise, and motor control ($0.53$) matches macro strength while playing twice as open a game; additional negative results are summarized in Appendix Table~\ref{tab:negatives}.
+
+Our first 500M-step macro-action run (without drills, trained on 1-minute games with only the 8 newest snapshots) degraded over time: its 5-minute score against the scripted teams fell from $0.62$ at 94M steps to $0.51$ at 497M (Figure~\ref{fig:b_long}a, blue). Replaying intermediate checkpoints traced this decline to three mismatches between training and evaluation:
+\begin{enumerate}
+  \item \emph{Game-length mismatch.} On 1-minute games (what it trained on), the policy never declined ($0.55$ throughout; Figure~\ref{fig:b_long}a, grey). Because remaining time is observed, 1-minute training over-specializes in short-clock urgency that hurts 5-minute play. Sampling game length uniformly in $[1, 5]\,\text{min}$ removes this mismatch.
+  \item \emph{Discrete choice collapse.} Without choice entropy regularization, categorical entropy dropped from $0.34$ to $0.15\,\text{nats}$ (out of $\ln 7 = 1.95$), collapsing $60\%$ of decisions onto \textsc{get\_ball} at the expense of dribbling and passing (Figure~\ref{fig:b_long}b,c). Adding a small choice entropy bonus ($\beta = 10^{-3}$) preserves diversity without slowing learning.
+  \item \emph{Cyclic forgetting.} With only the 8 newest snapshots in the league, the 497M team lost $0.47$ to its own 94M checkpoint. Splitting the 16-slot pool into 8 newest snapshots plus 8 uniform reservoir samples keeps early strategies present throughout training.
+\end{enumerate}
+Applying all three fixes eliminates macro-action decline (holding $0.57$--$0.60$ through 500M; Figure~\ref{fig:b_long}a, green) and accelerates motor control to reach the unfixed run's final level roughly 200M steps earlier, beating it $0.63$ head-to-head. Full 500M PPO diagnostics appear in Appendix Figure~\ref{fig:b_diagnostics}.
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=0.90\textwidth]{figs/fig_b_long_training.pdf}
+\caption{Diagnosing long-horizon self-play degradation. (a) The original 1-min macro run stays flat on 1-min games (grey) but degrades on 5-min games (blue); the fixed recipe holds steady (green). (b) Action share collapses onto \textsc{get\_ball} ($33\% \to 60\%$). (c) Choice entropy falls to $0.15\,\text{nats}$ without $\beta = 10^{-3}$ regularization.}
+\label{fig:b_long}
+\end{figure}
+
+% ==============================================================================
+% SECTION 5: DISCUSSION, LIMITATIONS, AND CONCLUSION
+% ==============================================================================
+\section{Discussion, Limitations, and Conclusion}\label{sec:conclusion}
+
+\subsection{Main Lessons Across Both Studies}
+
+Running both single-agent and multi-agent studies on the same continuous physics engine highlights three recurring findings.
+
+\paragraph{What the agent trains against matters as much as the algorithm.}
+Across both parts, the largest gains came from shaping the training distribution and opponents rather than tuning optimizer hyperparameters. In Part~A, randomizing defender speeds fixed collapse against stationary defenders ($2\% \to 42\%$), and adding noise to defender observations broke the $D_2$ freezing trap ($1\% \to 24\%$ zero-shot) where direct fine-tuning and higher entropy failed. In Part~B, keeping scripted opponents in the league, storing early snapshots in a reservoir, varying match durations, and removing value-distorting drills ($0.52 \to 0.76$) made the decisive difference.
+
+\paragraph{Built-in priors speed up early learning, but limit final performance.}
+Injecting prior skill accelerates early progress substantially, whether through a warm start from \task{keeper} in Part~A ($24\% \to 74\%$ across seeds) or scripted macro-actions in Part~B (beating scripted teams in 120M steps versus 260M for motor control). However, strong priors carry clear trade-offs: training on a narrow opponent distribution led to brittle freezing in Part~A, while scripted movement routines placed a hard performance ceiling on macro-actions in Part~B ($0.59$ plateau versus motor control's $0.96$ and 3811-point league sweep).
+
+\paragraph{Broad evaluation exposes reward hacking and simulator loopholes.}
+Testing against a single opponent or short horizon repeatedly hid serious failures. Single-opponent scores concealed stationary-defender collapse and adversarial freezing in Part~A; 1-minute matches hid 5-minute decline and produced $85\%$ draws in Part~B; and watching replays exposed touch-as-kick reward hacking ($12\times$ goal value), instant set-piece strikes ($29\%$ of goals), and unsmotherable screened dribbles. Round-robin leagues, unseen opponents, and qualitative replay checks are essential alongside training curves.
+
+\paragraph{What behaviors the policies actually learn.}
+Across both studies, RL masters local physical control (ball interception, defensive positioning, tight dribbling screens) much more easily than long-range tactical play. Part~A's noise-trained SAC striker drives directly at goal and finishes past the keeper while ignoring adversarial decoys. In Part~B, macro-actions play recognizable pass-and-shoot football bounded by the scripted controller, whereas motor control invents a tight escort formation that dominates the simulator without resembling human passing football.
+
+\subsection{Limitations and Future Work}
+
+Several limitations qualify these conclusions. First, while Part~A's initialization and observation-noise studies use three seeds, Part~A's self-play chains and Part~B's 500M runs use single seeds due to laptop GPU compute, and our 100M ablations show noticeable seed spread ($0.48$ vs.\ $0.52$). Second, despite dominating the 4v4 league, our learned teams do not yet exhibit human-like football tactics (coordinated off-ball runs, switching play, pressing traps) and exploit simulator loopholes, notably screened dribbling against a goalkeeper that cannot smother a carried ball. Preliminary runs enabling keeper smothering shift motor control toward shooting on target, but reliable chance creation against a smothering keeper remains open. Finally, our findings point to hybrid action spaces that combine motor control for carrying and close duels with macro-actions for passing and shooting, population-based methods such as PSRO~\citep{lanctot2017psro} and adversarial observation training~\citep{zhang2020sadqn} in Part~A, and scaling our prototype entity-attention architecture to larger team sizes.
+
+\subsection{Conclusion}
+
+We presented a two-part empirical RL study spanning single-agent continuous control and 4v4 multi-agent self-play inside a custom 2D football simulator runnable on consumer laptop GPUs. In Part~A, environment auditing, warm-start transfer, speed randomization, and defender observation noise turned fragile single-agent RL into a reliable striker resilient even to unseen adversarial defenders. In Part~B, we trained 4v4 team play from scratch in $3.4$--$6\,\text{h}$ on one RTX~4070, quantified the trade-off between fast early learning with macro-actions and stronger final play with motor control, showed that mirror symmetry, potential shaping, and scripted partners are essential while drills hurt, and fixed long-horizon self-play decline. All code, simulators, checkpoints, evaluation logs, and replays are openly released in our repository.
+
+% ==============================================================================
+% REFERENCES
+% ==============================================================================
+\clearpage
+\bibliographystyle{plainnat}
+{\small\setlength{\bibsep}{3.5pt plus 1pt}\bibliography{refs}}
+
+% ==============================================================================
+% APPENDICES (A–D)
+% ==============================================================================
+\clearpage
+\appendix
+
+\section{Hyperparameters, Physics, and Network Details}\label{app:hparams}
+
+Tables~\ref{tab:hparams_a} and~\ref{tab:hparams_b} list all hyperparameters, physics constants, and architectural specifications for Part~A (single-agent SAC) and Part~B (4v4 multi-agent PPO and PFSP league).
+
+\begin{table}[H]
+\centering\scriptsize\setlength{\tabcolsep}{4pt}
+\caption{Part~A hyperparameters, shared by every SAC striker and learned self-play defender.}
+\label{tab:hparams_a}
+\begin{tabular}{ll@{\hspace{1.2em}}ll}
+\toprule
+Parameter & Value & Parameter & Value \\
+\midrule
+Actor \& twin critics & MLP $256{\times}256$, ReLU & Replay buffer; batch size & $10^6$ transitions; 512 \\
+\rowrule
+Actor distribution & Tanh-squashed Gaussian & Parallel environments & 4 CPU Gymnasium envs \\
+\rowrule
+Optimizer \& LR & Adam, $3\cdot 10^{-4}$ & Gradient updates / env step & 0.5 \\
+\rowrule
+Discount $\gamma$; Polyak $\tau$ & $0.99$; $0.005$ & Warmup random steps & 10k \\
+\rowrule
+Multi-step returns & 3-step TD targets & Warm-start actor freeze & 50k steps, initial $\alpha = 0.01$ \\
+\rowrule
+Entropy temperature $\alpha$ & Auto-tuned, target $-5$ (0 in ent.\ test) & Observation noise (robustness) & $\mathcal{N}(0, 0.2^2)$ on indices 14--20 \\
+\rowrule
+Steps (\task{keeper} / \task{defender}) & 3M / 1.5M & Self-play steps ($D_k$ / $S_k$) & 150k / 2M per round \\
+\rowrule
+Validation cadence & Every 50k steps (50 eps) & Held-out test seed & 123456 (300 / 100 eps) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering\scriptsize\setlength{\tabcolsep}{2.4pt}
+\caption{Part~B hyperparameters, physics constants, and macro-controller parameters.}
+\label{tab:hparams_b}
+\begin{tabular}{ll@{\hspace{0.55em}}ll}
+\toprule
+Parameter & Value & Parameter & Value \\
+\midrule
+Discount $\gamma$; GAE $\lambda$ & $0.995$; $0.95$ & Parallel matches & 4096 (32 blocks, CUDA graphs) \\
+\rowrule
+PPO clip $\epsilon$; epochs & $0.2$; 4 epochs/update & Rollout length & 64 steps ($262\text{k}$ env steps/update) \\
+\rowrule
+Optimizer \& LR & Adam, $3\cdot 10^{-4}$ & Minibatch size & $65\,536$ player-steps \\
+\rowrule
+Value loss $c_v$; grad clip & $0.5$; $0.5$ & Choice entropy $\beta$ & $10^{-3}$ (macro), $0$ (motor) \\
+\rowrule
+Action std floor (motor) & $\sigma \ge e^{-1.6} \approx 0.20$ & Networks & $2{\times}256$ Tanh MLP, orthogonal init \\
+\rowrule
+Pass pointer head (macro) & $\text{Linear}(263,64)\to\tanh\to 1$ & Residual shot (macro) & aim $\pm W_g/4$, pow $0.85{\pm}0.15$ \\
+\rowrule
+Physics multipliers & carry $0.8$, dive $1.3$, noise $0.2\,p^2$\,rad & Mirror wrapper & $\tfrac{1}{2}(g(o)+Sg(Mo))$ \\
+\rowrule
+Shaping weights ($c_1..c_4$, touch) & $(1, 1, 1, 1)$ + $0.5$ new receiver & Shaping decay $w(n)$ & Linear $1 \to \tfrac{1}{4}$ over 80M steps \\
+\rowrule
+Snapshot pool & 16 slots (8 recent + 8 reservoir), /10M & Game length & Uniform $1$--$5\,\text{min}$ \\
+\rowrule
+League opponent mix & \multicolumn{3}{l}{50\% self-play, 30\% snapshots (PFSP $(1-p)^2$), 20\% scripted (PFSP $(1-p)^2$)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Computational Resources and Runtime Breakdown}\label{app:compute}
+
+All main training runs and evaluations ran locally on two consumer laptops. Part~A used an Intel Core i5-11400H laptop with 16\,GB RAM and an NVIDIA GeForce RTX~3050 Laptop GPU (Python 3.12, PyTorch 2.12, Gymnasium 1.2): a $1.5\text{M}$-step striker run took roughly $35\,\text{min}$, a $2\text{M}$-step fine-tuning run $1$--$2\,\text{h}$, and a $150\text{k}$-step learned defender $\sim 4\,\text{min}$. Part~B used an NVIDIA GeForce RTX~4070 Laptop GPU (8\,GB VRAM) running CUDA-graph captured batched PyTorch at $40$--$60\text{k}$ game steps/s (after $\sim 3\,\text{min}$ of initial graph compilation): each 100M-step ablation took $50$--$70\,\text{min}$, and full 500M-step runs took $3.4\,\text{h}$ (motor control) and $6.0\,\text{h}$ (macro-actions, including periodic evaluations), resumed cleanly every $45\,\text{min}$ with full optimizer, normalizer, and league state to avoid VRAM fragmentation. Optional exploratory cloud sweeps during earlier rule calibration totaled approximately $\$30$ of credit.
+
+\section{Additional Part A Experimental Tables}\label{app:parta_extra}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Six initialization strategies on \task{defender} (SAC, 3 seeds each, \% goals over 300 held-out episodes).}
+\label{tab:start}
+\input{tables/defender_start.tex}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{All six alternating self-play variants (100 held-out episodes/cell, 1 seed). Every configuration produces round-2/3 defenders holding the final striker $S_3$ to $\le 4\%$. Main text analyzes \emph{spm5}.}
+\label{tab:selfplay}
+\input{tables/selfplay_variants.tex}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Part~A reward-shaping formulation ablation (PPO on \task{keeper}, 2 seeds, 500 held-out episodes). Because $\Phi(s) \le 0$, discounted $\gamma\Phi(s')-\Phi(s)$ leaks positive return per step, causing both seeds to stall for all 300 steps at $0\%$ goals.}
+\label{tab:shaping_abl}
+\input{tables/shaping_ablation.tex}
+\end{table}
+
+\section{Additional Part B Tables, Diagnostics, and Negative Results}\label{app:partb_extra}
+
+\begin{table}[H]
+\centering\scriptsize\setlength{\tabcolsep}{3.5pt}
+\caption{Full 13-team 100M ablation league (Figure~\ref{fig:b_ablations}; 128 five-minute games/pair). Includes the earlier 2.15B-step staged team as a reference. $^*$Scripted baselines.}
+\label{tab:ablation}
+\input{tables/ablation_league.tex}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Shaping annealing schedule study (4 macro-action runs, 100M steps, 768 five-minute games each). Constant shaping finishes last; seed variance between the two $\tfrac{1}{4}$-decay runs ($405$ pts) keeps $\tfrac{1}{4}$ decay as default.}
+\label{tab:annealing}
+\input{tables/annealing_league.tex}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{figs/fig_b_evaluation.pdf}
+\caption{Evaluation protocol and rule-audit findings. (a) One-minute games end in draws $85\%$ of the time between strong teams (vs.\ $27\%$ in 10-minute games), and stochastic sampling lowers scores by $0.01$--$0.07$ relative to mode play. (b) Adding a $1.5\,\text{s}$ set-piece wait closed an exploitation loophole where $29\%$ of goals came within $10\,\text{s}$ of restarts ($18\%$ time share), lowering it to $11\%$.}
+\label{fig:eval_protocol}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.94\textwidth]{figs/fig_b_diagnostics.pdf}
+\caption{500M-step training diagnostics for motor control (orange) and macro-actions (blue). Top row (RL optimization): bounded PPO policy loss, stable critic tracking, and approximate KL consistently below the $0.01$ trust-region bound. Bottom row (football progress): score vs.\ scripted baselines, goals scored/conceded vs.\ \emph{possession} (highlighting motor's defense-first phase), and score vs.\ past snapshots remaining above $0.5$ (confirming absence of cyclic forgetting).}
+\label{fig:b_diagnostics}
+\end{figure}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Summary of key negative results and diagnosed engineering bugs across development.}
+\label{tab:negatives}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+Experiment / Failure & Observed Symptom & Root-Cause Diagnosis \& Resolution \\
+\midrule
+Early 3v3 ``blob'' & Teammates clumped $3$--$4\,\text{m}$ apart; wall bot beat all learners & Kick-and-rush rules + shaping bug paying both teams on goals + missing player IDs; fixed rules, bug, and role one-hot. \\
+\rowrule
+Warm-start resume bug & Every fine-tune lost $\sim 0.15$ score to its own parent checkpoint & Checkpoint loader reset return normalizer, Adam moments, and snapshot pool; storing full state restored $0.49$ parity. \\
+\rowrule
+Freely learned shot aim & Lost to scripted shot aim at every budget & High variance in continuous post-to-post aiming; replaced by bounded residual correction on scripted aim. \\
+\rowrule
+$4\times$ gradient steps & 8 PPO epochs / 32k minibatches degraded policy & Over-updating on stale on-policy rollouts; reverted to 4 epochs / 65k minibatches. \\
+\rowrule
+All-options 795M run & Adding residual pass, free-kick, on-demand tackle, frame diffs lost $0.37$ to staged & Bloated action/observation space diluted credit assignment; pruned all neutral options. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\end{document}

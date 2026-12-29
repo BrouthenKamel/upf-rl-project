@@ -1,0 +1,19 @@
+\begin{tabular}{lcccccccc}
+\toprule
+Learned opponents in training & scripted & standing & random & D$_1$ & D$_2$ & D$_3$ & D$_2'$ & D$_3'$ \\
+\midrule
+S$_2$, before fine-tuning & 63 & 26 & 21 & 83 & 6 & 2 & 23 & 11 \\
+\rowrule
+D$_2$ & 64 & 17 & 10 & 5 & 1 & 1 & 4 & 6 \\
+\rowrule
+D$_2$, target entropy 0 & 58 & 7 & 3 & 0 & 0 & 0 & 1 & 1 \\
+\rowrule
+6 learned defenders & 57 & 31 & 26 & 68 & 2 & 2 & 24 & 12 \\
+\rowrule
+D$_2$, with noise (3 seeds) & 59$\pm$11 & 75$\pm$14 & 69$\pm$8 & 70$\pm$19 & 35$\pm$9 & 33$\pm$6 & 48$\pm$10 & 44$\pm$9 \\
+\midrule
+none (scripted only) & 81 & 31 & 18 & 0 & 1 & 1 & 8 & 4 \\
+\rowrule
+none, with noise (3 seeds) & 82$\pm$8 & 63$\pm$2 & 64$\pm$6 & 64$\pm$16 & 24$\pm$4 & 18$\pm$5 & 45$\pm$13 & 40$\pm$5 \\
+\bottomrule
+\end{tabular}

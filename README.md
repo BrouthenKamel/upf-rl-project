@@ -12,9 +12,9 @@ trainer that runs thousands of matches at once on the GPU. From scratch it learn
 finish their chances and defend their goal. The project started from an environment on which PPO and SAC could not
 learn; it ended with a team that wins a league against every scripted style, and a paper on what made the difference.
 
-- **Paper:** [Macro-Actions Learn Fast, Motor Control Learns Further](docs/paper/main.pdf), a 5-page workshop paper.
-- **Journey:** [how we got here, in 15 stages](docs/kb/journey.md), including the negative results.
-- **Docs:** the knowledge base, [docs/kb/](docs/kb/README.md): environment, training, evaluation, results.
+- **Project Website (GitHub Pages):** [brouthenkamel.github.io/upf-rl-project/](https://brouthenkamel.github.io/upf-rl-project/) (Landing page, Web Report, and Interactive Slides).
+- **Technical Report (PDF):** [Learning 2D Football from Scratch](docs/report/report.pdf), unified UPF EMAI Reinforcement Learning course report covering both Part A (single-agent) and Part B (4v4 multi-agent).
+- **Docs:** [Knowledge base (`docs/kb/`)](docs/kb/README.md) — journey, environment, training, evaluation, results, setup, contributing, media, logs, and slides.
 
 ## Highlights
 
@@ -42,8 +42,8 @@ Motor control loses 3 of its 1280 games; the macro-action team trained for the s
 scripted teams but loses to the possession team.
 
 ## Videos
-Every video is rendered with the game's own pygame viewer; the full index, with what each one shows, is in
-[docs/media/README.md](docs/media/README.md).
+Every video is rendered with the game's own pygame viewer; the full index is in
+[docs/kb/media.md](docs/kb/media.md).
 
 | | |
 |---|---|
@@ -58,7 +58,7 @@ Every video is rendered with the game's own pygame viewer; the full index, with 
 ## Quick start
 ```bash
 uv venv && source .venv/bin/activate
-uv pip install -e ".[dev]"        # add a CUDA build of torch for GPU training: see SETUP.md
+uv pip install -e ".[dev]"        # add a CUDA build of torch for GPU training: see docs/kb/setup.md
 
 # watch the league winner play the strongest scripted team (live window; --out x.mp4 to record)
 python -m env.simulation --red docs/logs/teams/motor_500m/model.pt --blue possession --deterministic
@@ -83,7 +83,7 @@ python -m pytest tests/           # physics, rules, scripted teams, training, an
 | [marl/](marl/) | League trainer (`train/`), networks (`nets.py`), checkpoints as teams (`policy.py`), batched games (`play.py`), football metrics, drill teacher; `eval/`: league and evaluation tools; `cloud/`: optional Modal launcher |
 | [rl/](rl/) | Single-agent PPO, SAC and DDPG with analysis tools |
 | [tests/](tests/) | pytest suite, including a check that every published checkpoint loads and plays |
-| [docs/](docs/) | The paper ([`paper/`](docs/paper/), data and figures included), published runs ([`logs/`](docs/logs/README.md)), videos ([`media/`](docs/media/README.md)), knowledge base ([`kb/`](docs/kb/README.md)) |
+| [docs/](docs/) | Landing page ([`index.html`](docs/index.html)), unified report ([`report/`](docs/report/), LaTeX + PDF + web edition + data + figures), slides ([`site/`](docs/site/)), published runs ([`logs/`](docs/kb/logs.md)), videos ([`media/`](docs/kb/media.md)), knowledge base ([`kb/`](docs/kb/README.md)) |
 | [playground/](playground/) | Notebooks: manual play, physics tuning, pitch scaling |
 | `runs/` | Training outputs (git-ignored) |
 
@@ -110,4 +110,4 @@ The full story, with numbers, is in [docs/kb/journey.md](docs/kb/journey.md).
 ```
 
 ## Contributing
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [SETUP.md](SETUP.md). Released under the [MIT License](LICENSE).
+See [docs/kb/contributing.md](docs/kb/contributing.md) and [docs/kb/setup.md](docs/kb/setup.md). Released under the [MIT License](LICENSE).

@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="188.026687pt" height="199.807469pt" viewBox="0 0 188.026687 199.807469" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-27T13:30:13.584596</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.10.0, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M -0 199.807469 
+L 188.026687 199.807469 
+L 188.026687 0 
+L -0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 43.774688 156.032781 
+L 185.146688 156.032781 
+L 185.146688 14.660781 
+L 43.774688 14.660781 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g clip-path="url(#pf02ed7209e)">
+    <image xlink:href="data:image/png;base64,
+iVBORw0KGgoAAAANSUhEUgAAAMUAAADFCAYAAADkODbwAAAC6UlEQVR4nO3dMWoYZBjH4TcxGDEEkxbBRd16AOkgVKFrL9Iu3VroDeohPIB4CjcHwcHJTQodSgtqS0TSllJH4XeBN8PzXOD7Lz++8T34/ca372fZ8ddfbU+Y8wd3V98/vH6++v7MzOHJx9sT5vT87GB7w+H2ALhqRAEhCghRQIgCQhQQooAQBYQoIEQBIQoIUUCIAkIUEKKAEAWEKCBEASEKCFFAiAJCFBCigBAFhCggRAEhCghRQIgCQhQQooAQBcTR9oCZmZM7t7cnzLu/Xq6+/8Fnn66+P3M1Dqb8/erl+hEhPwWEKCBEASEKCFFAiAJCFBCigBAFhCggRAEhCghRQIgCQhQQooAQBYQoIEQBIQoIUUCIAkIUEKKAEAWEKCBEASEKCFFAiAJCFBCigLgSR1suf/51e8Jce/xo9f3T09P1gynP/3yxfjDln8t/tyf4KaBEASEKCFFAiAJCFBCigBAFhCggRAEhCghRQIgCQhQQooAQBYQoIEQBIQoIUUCIAkIUEKKAEAWEKCBEASEKCFFAiAJCFBCigBAFxNHBR8fbG+bs4b3tCetHUy4uLtYPpvzyx2/bE+baydn2BD8FlCggRAEhCghRQIgCQhQQooAQBYQoIEQBIQoIUUCIAkIUEKKAEAWEKCBEASEKCFFAiAJCFBCigBAFhCggRAEhCghRQIgCQhQQR+9fv9neMJ98+fnqbYiZmSfPnq7eh3j4w3ebz8/MzDc3bm5PmO9/+nF7gp8CShQQooAQBYQoIEQBIQoIUUCIAkIUEKKAEAWEKCBEASEKCFFAiAJCFBCigBAFhCggRAEhCghRQIgCQhQQooAQBYQoIEQBIQoIUUCsH0uZmfni/q3VgykzM8dHH66+f/n29er7/M9PASEKCFFAiAJCFBCigBAFhCggRAEhCghRQIgCQhQQooAQBYQoIEQBIQoIUUCIAkIUEKKAEAWEKCBEASEKCFFAiAJCFBCigBAFhCgg/gODrC8VHqGGAQAAAABJRU5ErkJggg==" id="image8bc3ed798a" transform="scale(1 -1) translate(0 -141.84)" x="43.774688" y="-14.192781" width="141.84" height="141.84"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1"/>
+     <g id="text_1">
+      <text style="font-size: 6.8px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; fill: #52565c" transform="translate(57.139875 196.178406) rotate(-90)">Motor, 500M</text>
+     </g>
+    </g>
+    <g id="xtick_2">
+     <g id="line2d_2"/>
+     <g id="text_2">
+      <text style="font-size: 6.8px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; fill: #52565c" transform="translate(80.701875 192.412906) rotate(-90)">Possession*</text>
+     </g>
+    </g>
+    <g id="xtick_3">
+     <g id="line2d_3"/>
+     <g id="text_3">
+      <text style="font-size: 6.8px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; fill: #52565c" transform="translate(104.263875 196.927469) rotate(-90)">Macro, 500M</text>
+     </g>
+    </g>
+    <g id="xtick_4">
+     <g id="line2d_4"/>
+     <g id="text_4">
+      <text style="font-size: 6.8px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; fill: #52565c" transform="translate(127.825875 179.926406) rotate(-90)">Direct*</text>
+     </g>
+    </g>
+    <g id="xtick_5">
+     <g id="line2d_5"/>
+     <g id="text_5">
+      <text style="font-size: 6.8px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; fill: #52565c" transform="translate(151.387875 177.295656) rotate(-90)">Press*</text>
+     </g>
+    </g>
+    <g id="xtick_6">
+     <g id="line2d_6"/>
+     <g id="text_6">
+      <text style="font-size: 6.8px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; fill: #52565c" transform="translate(174.949875 184.842594) rotate(-90)">Counter*</text>
+     </g>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_7"/>
+     <g id="text_7">
+      <text style="font-size: 6.8px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: end; fill: #52565c" x="40.274688" y="28.763875" transform="rotate(-0 40.274688 28.763875)">Motor, 500M</text>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_8"/>
+     <g id="text_8">
+      <text style="font-size: 6.8px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: end; fill: #52565c" x="40.274688" y="52.325875" transform="rotate(-0 40.274688 52.325875)">Possession*</text>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_9"/>
+     <g id="text_9">
+      <text style="font-size: 6.8px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: end; fill: #52565c" x="40.274688" y="75.887875" transform="rotate(-0 40.274688 75.887875)">Macro, 500M</text>
+     </g>
+    </g>
+    <g id="ytick_4">
+     <g id="line2d_10"/>
+     <g id="text_10">
+      <text style="font-size: 6.8px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: end; fill: #52565c" x="40.274688" y="99.449875" transform="rotate(-0 40.274688 99.449875)">Direct*</text>
+     </g>
+    </g>
+    <g id="ytick_5">
+     <g id="line2d_11"/>
+     <g id="text_11">
+      <text style="font-size: 6.8px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: end; fill: #52565c" x="40.274688" y="123.011875" transform="rotate(-0 40.274688 123.011875)">Press*</text>
+     </g>
+    </g>
+    <g id="ytick_6">
+     <g id="line2d_12"/>
+     <g id="text_12">
+      <text style="font-size: 6.8px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: end; fill: #52565c" x="40.274688" y="146.573875" transform="rotate(-0 40.274688 146.573875)">Counter*</text>
+     </g>
+    </g>
+   </g>
+   <g id="text_13">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #ffffff" x="79.117688" y="27.979375" transform="rotate(-0 79.117688 27.979375)">.99</text>
+   </g>
+   <g id="text_14">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #ffffff" x="102.679688" y="27.979375" transform="rotate(-0 102.679688 27.979375)">.98</text>
+   </g>
+   <g id="text_15">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #ffffff" x="126.241688" y="27.979375" transform="rotate(-0 126.241688 27.979375)">1.00</text>
+   </g>
+   <g id="text_16">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #ffffff" x="149.803688" y="27.979375" transform="rotate(-0 149.803688 27.979375)">1.00</text>
+   </g>
+   <g id="text_17">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #ffffff" x="173.365688" y="27.979375" transform="rotate(-0 173.365688 27.979375)">1.00</text>
+   </g>
+   <g id="text_18">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #ffffff" x="55.555688" y="51.541375" transform="rotate(-0 55.555688 51.541375)">.01</text>
+   </g>
+   <g id="text_19">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #1a1a1a" x="102.679688" y="51.541375" transform="rotate(-0 102.679688 51.541375)">.54</text>
+   </g>
+   <g id="text_20">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #ffffff" x="126.241688" y="51.541375" transform="rotate(-0 126.241688 51.541375)">.83</text>
+   </g>
+   <g id="text_21">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #1a1a1a" x="149.803688" y="51.541375" transform="rotate(-0 149.803688 51.541375)">.69</text>
+   </g>
+   <g id="text_22">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #ffffff" x="173.365688" y="51.541375" transform="rotate(-0 173.365688 51.541375)">.86</text>
+   </g>
+   <g id="text_23">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #ffffff" x="55.555688" y="75.103375" transform="rotate(-0 55.555688 75.103375)">.02</text>
+   </g>
+   <g id="text_24">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #1a1a1a" x="79.117688" y="75.103375" transform="rotate(-0 79.117688 75.103375)">.46</text>
+   </g>
+   <g id="text_25">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #1a1a1a" x="126.241688" y="75.103375" transform="rotate(-0 126.241688 75.103375)">.50</text>
+   </g>
+   <g id="text_26">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #1a1a1a" x="149.803688" y="75.103375" transform="rotate(-0 149.803688 75.103375)">.63</text>
+   </g>
+   <g id="text_27">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #1a1a1a" x="173.365688" y="75.103375" transform="rotate(-0 173.365688 75.103375)">.59</text>
+   </g>
+   <g id="text_28">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #ffffff" x="55.555688" y="98.665375" transform="rotate(-0 55.555688 98.665375)">.00</text>
+   </g>
+   <g id="text_29">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #ffffff" x="79.117688" y="98.665375" transform="rotate(-0 79.117688 98.665375)">.17</text>
+   </g>
+   <g id="text_30">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #1a1a1a" x="102.679688" y="98.665375" transform="rotate(-0 102.679688 98.665375)">.50</text>
+   </g>
+   <g id="text_31">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #1a1a1a" x="149.803688" y="98.665375" transform="rotate(-0 149.803688 98.665375)">.53</text>
+   </g>
+   <g id="text_32">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #1a1a1a" x="173.365688" y="98.665375" transform="rotate(-0 173.365688 98.665375)">.54</text>
+   </g>
+   <g id="text_33">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #ffffff" x="55.555688" y="122.227375" transform="rotate(-0 55.555688 122.227375)">.00</text>
+   </g>
+   <g id="text_34">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #1a1a1a" x="79.117688" y="122.227375" transform="rotate(-0 79.117688 122.227375)">.31</text>
+   </g>
+   <g id="text_35">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #1a1a1a" x="102.679688" y="122.227375" transform="rotate(-0 102.679688 122.227375)">.37</text>
+   </g>
+   <g id="text_36">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #1a1a1a" x="126.241688" y="122.227375" transform="rotate(-0 126.241688 122.227375)">.47</text>
+   </g>
+   <g id="text_37">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #1a1a1a" x="173.365688" y="122.227375" transform="rotate(-0 173.365688 122.227375)">.51</text>
+   </g>
+   <g id="text_38">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #ffffff" x="55.555688" y="145.789375" transform="rotate(-0 55.555688 145.789375)">.00</text>
+   </g>
+   <g id="text_39">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #ffffff" x="79.117688" y="145.789375" transform="rotate(-0 79.117688 145.789375)">.14</text>
+   </g>
+   <g id="text_40">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #1a1a1a" x="102.679688" y="145.789375" transform="rotate(-0 102.679688 145.789375)">.41</text>
+   </g>
+   <g id="text_41">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #1a1a1a" x="126.241688" y="145.789375" transform="rotate(-0 126.241688 145.789375)">.46</text>
+   </g>
+   <g id="text_42">
+    <text style="font-size: 6.6px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: middle; fill: #1a1a1a" x="149.803688" y="145.789375" transform="rotate(-0 149.803688 145.789375)">.49</text>
+   </g>
+   <g id="text_43">
+    <text style="font-size: 7px; font-family: 'STIX Two Text', 'STIXGeneral', 'STIX', 'DejaVu Serif', serif; text-anchor: start; fill: #52565c" x="43.774688" y="7.660781" transform="rotate(-0 43.774688 7.660781)">row score vs. column (* scripted)</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pf02ed7209e">
+   <rect x="43.774688" y="14.660781" width="141.372" height="141.372"/>
+  </clipPath>
+ </defs>
+</svg>
