@@ -256,7 +256,7 @@ def fig_a_selfplay_noise():
     b.text(j + w / 2 + 0.02, seeds[:, j].max() + 3.5, f"{seeds[:, j].mean():.0f}", ha="center",
            fontsize=7.0, fontweight="bold", color=INK)
     b.axvline(1.5, color=INK2, linewidth=0.7, linestyle=":")
-    b.text(1.58, 92, "unseen learned\ndefenders", fontsize=6.0, color=INK2, va="top")
+    b.text(1.58, 92, "learned defenders", fontsize=6.0, color=INK2, va="top")
     b.set_xticks(x, cols, fontsize=6.6)
     b.grid(axis="x", visible=False)
     percent_axis(b, top=118)
@@ -593,7 +593,7 @@ def part_a_tables():
         r"\rowrule",
         row("D$_2$, target entropy 0", one(d2, "d2ent")),
         r"\rowrule",
-        row("6 learned defenders", [f"{pool6[c]:.0f}" if c in pool6 else "--" for c in cols]),
+        row("5 learned defenders", [f"{pool6[c]:.0f}" if c in pool6 else "--" for c in cols]),
         r"\rowrule",
         row("D$_2$, with noise (3 seeds)", three(d2n, ["d2noise", "d2noise_s1", "d2noise_s2"])),
         r"\midrule",

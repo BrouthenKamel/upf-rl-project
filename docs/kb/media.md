@@ -73,7 +73,7 @@ The first three goals of a few recorded games (`docs/site/viz.py reels`), 8 s be
 | [single_agent_defender.mp4](history/single_agent_defender.mp4) | the single-agent defender task: SAC (top) and PPO (bottom) from the first report, 2× speed |
 
 ## striker/: one striker against defenders that learn (Part A)
-Rendered with `python experiments/before_after_video.py` on branch `experiment-single-agent-diego` (the single-agent viewer, `rl.analysis.video`): red striker, blue
+Rendered with `python experiments/before_after_video.py` (the single-agent viewer, `rl.analysis.video`): red striker, blue
 keeper and defender.
 
 | File | Shows |

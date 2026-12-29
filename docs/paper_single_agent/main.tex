@@ -1,0 +1,222 @@
+\documentclass{article}
+% neurips_2025.sty loads environ.sty (texlive-latex-extra) only to define its \emph{ack} and \emph{hide}
+% environments. If it is not installed, mark it as loaded and define \NewEnviron with the LaTeX kernel instead.
+\newcommand\FallbackNewEnviron[2]{\NewDocumentEnvironment{#1}{+b}{\def\BODY{##1}#2}{}}
+\IfFileExists{environ.sty}{}{%
+  \expandafter\def\csname ver@environ.sty\endcsname{}\let\NewEnviron\FallbackNewEnviron}
+\usepackage[preprint]{neurips_2025}
+% The style sets Times (texlive-fonts-recommended); without it, fall back to Latin Modern.
+\IfFileExists{ptmr8t.tfm}{}{\usepackage{lmodern}}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts,amsmath}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\hypersetup{colorlinks=true,citecolor=blue!50!black,linkcolor=blue!50!black,urlcolor=blue!50!black}
+
+% Figures and tables come from docs/logs/evals: python docs/paper_single_agent/figures.py
+\newcommand{\task}[1]{\emph{#1}}
+
+\title{Scoring Past a Defender:\\ Warm Starts, Self-Play and Observation Noise}
+
+\author{Diego García Reaza\\
+Universitat Pompeu Fabra}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We train a single striker with soft actor-critic (SAC) to score against a scripted goalkeeper and defender in a continuous 2D football simulator. Over three seeds, a warm start from a policy trained against the goalkeeper alone scores $74{\pm}7\%$, whereas training from scratch scores $24{\pm}35\%$ and curricula on the defender 0\%. The warm-started striker fails against slow defenders, which random speeds during training fix. Self-play then produces a learned defender that holds every striker to at most 6\%. Against it the striker stops about 9\,m from the ball and waits. More training against it, more exploration and a pool of learned opponents do not help. Gaussian noise on the striker's observation of the defender during training raises its success against this defender from 1\% to $24{\pm}4\%$ without training against it, at no cost against the scripted defender. We interpret the learned defender as an adversarial policy.
+\end{abstract}
+
+% ------------------------------------------------------------------------------------------------
+\section{Introduction}
+
+Football is a standard testbed for reinforcement learning (RL): it combines a sparse objective, continuous movement and opponents that react~\citep{kitano1997robocup,kurach2020grf,liu2022motor}. We study how a single player learns to take the ball past opponents and score in a 2D football simulator with continuous actions, the single-agent part of a joint project.
+
+A first report fixed the environment and set baselines on two tasks: \task{keeper}, where a striker must score against a scripted goalkeeper, and \task{defender}, which adds a scripted defender. On \task{keeper}, soft actor-critic (SAC) scored in 96\% of held-out episodes. On \task{defender}, only SAC initialised from its \task{keeper} policy (a \emph{warm start}) did well, at 69\% over two seeds. Two seeds cannot show that this is reliable. A striker that has met one scripted defender may also have learned to beat that defender rather than to play. We ask three questions:
+\begin{list}{}{\setlength{\leftmargin}{2.4em}\setlength{\labelwidth}{2em}\setlength{\labelsep}{0.4em}\setlength{\topsep}{2pt}\setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}}
+\item[\textbf{RQ1}] Which way of starting on \task{defender} learns on every seed? (\S\ref{sec:start})
+\item[\textbf{RQ2}] Does the striker score against defenders it did not train with? (\S\ref{sec:speed}, \S\ref{sec:selfplay})
+\item[\textbf{RQ3}] What stops the striker against a learned defender, and what restores its success? (\S\ref{sec:noise})
+\end{list}
+Fig.~\ref{fig:frames} shows the failure behind RQ3.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.32\textwidth]{figs/task.png}\hfill
+\includegraphics[width=0.32\textwidth]{figs/before.png}\hfill
+\includegraphics[width=0.32\textwidth]{figs/after.png}
+\vspace{-4pt}
+\caption{\textbf{Against a learned defender the striker freezes.} Left: the \task{defender} task; the striker (red) attacks the right-hand goal, defended by a scripted keeper and defender (blue). Centre: after 9\,s against the self-play defender D$_2$ (blue, top), a warm-started striker has stopped far from the ball. Right: a striker trained with observation noise carries the ball towards the goal in the same episode. Over episodes 0--29 they score in 2 and 9.}
+\label{fig:frames}
+\end{figure}
+
+% ------------------------------------------------------------------------------------------------
+\section{Related work}
+
+\textbf{Football.} RoboCup~\citep{kitano1997robocup} and Half Field Offense~\citep{hausknecht2016hfo} made football a benchmark for learning agents. Google Research Football~\citep{kurach2020grf} has discrete actions, and self-play with curricula reached strong play on it~\citep{lin2023tizero}. Humanoids~\citep{liu2022motor} and robots~\citep{haarnoja2024soccer} learn football from joint-level control. Our players are discs controlled by continuous accelerations and kicks, between the two.
+
+\textbf{Transfer, curricula and randomisation.} Reusing a policy from an easier task is transfer learning~\citep{taylor2009transfer}. Curricula order tasks from easy to hard~\citep{bengio2009curriculum,narvekar2020curriculum}, and domain randomisation trains one policy over a range of conditions~\citep{tobin2017domain}. Our warm start is a form of transfer, and our random defender speeds randomise one parameter of the task.
+
+\textbf{Self-play and adversarial policies.} Training against past versions of an agent can produce complex behaviour~\citep{bansal2018emergent}, and mixtures of past opponents avoid cycles~\citep{heinrich2015fsp,lanctot2017psro}. An opponent trained against a fixed victim can beat it by placing the victim's observations where it behaves badly~\citep{gleave2020adversarial,wang2023go}. Robust RL trains against learned adversaries~\citep{pinto2017rarl} or perturbed observations~\citep{zhang2020sadqn}. Our fix is the simplest form of the latter.
+
+% ------------------------------------------------------------------------------------------------
+\section{Environment}\label{sec:env}
+
+Players are 1\,m discs on a $36{\times}23$\,m pitch with 8\,m goals, simulated at $\Delta t{=}0.1$\,s (Fig.~\ref{fig:frames}, left). Each player sends an action $a\in[-1,1]^5$: forward, lateral and turning acceleration, kick power and kick angle.
+
+\textbf{Tasks.} The learning striker attacks the right-hand goal from the left 60\% of the pitch; the ball starts at rest in its middle. In \task{keeper} a scripted goalkeeper defends; \task{defender} adds a scripted defender. An episode ends at the first goal or after 300 steps (30\,s). A goal is a \emph{success}, and we report the success rate as ``\% goals''.
+
+\textbf{Observation and reward.} The striker observes $o\in\mathbb{R}^{38}$: 7 numbers for each of the striker, the keeper and the defender (position, velocity, heading as cosine and sine, angular velocity), the ball's position and velocity, the ball and both goals relative to the striker, a can-kick flag and the time left, all clipped to $[-1,1]$. With $d_{\text{me,ball}}$ the distance to the ball, $d_{\text{ball,goal}}$ the ball's distance to the goal and $D$ the pitch diagonal, the reward is
+\begin{equation}
+r_t = 10\,\big(\mathbb{1}[\text{goal for}]-\mathbb{1}[\text{goal against}]\big) + \Phi(s_{t+1}) - \Phi(s_t),
+\end{equation}
+with $\Phi(s) = -(d_{\text{me,ball}} + 5\,d_{\text{ball,goal}})/D$. A goal-only reward gives a random striker almost no signal, so the shaping term~\citep{ng1999shaping} pays for approaching the ball and for moving it towards the goal, as in Half Field Offense~\citep{hausknecht2016param}. The ball term weighs five times more so that a kick towards the goal pays even though it moves the ball away from the striker.
+
+% ------------------------------------------------------------------------------------------------
+\section{Controllers}\label{sec:controllers}
+
+\textbf{Scripted opponents.} The keeper holds the line between the ball and its goal 2.5\,m in front of it, and rushes and clears balls within 6\,m. The defender holds a point 1.5\,m goal-side of the ball, tackles within 2.5\,m and moves at 0.85 times the striker's speed (``speed 0.85''). We also test it at other speeds, where speed 0 does not move, and against two simpler defenders: a \emph{standing} one that sends zero actions and a \emph{random} one.
+
+\textbf{Learned defenders.} In self-play a defender is trained with SAC in the defender's seat, next to the scripted keeper, against a frozen striker, so that it faces a single-agent problem, as the adversaries of \citet{gleave2020adversarial} do. Its reward is the striker's reward from its own side ($-10$ when it concedes, shaping for reaching the ball and moving it away from its goal). D$_k$ denotes the defender learned in round $k$.
+
+\textbf{Learned striker.} The striker uses SAC~\citep{haarnoja2018sac} with twin critics, 3-step returns, $256{\times}256$ networks and an automatically tuned temperature $\alpha$ (Appendix~\ref{app:hparams}). The \emph{warm start} copies a \task{keeper} policy and adds input weights for the defender's 7 features, set to zero, so that the network first computes the \task{keeper} policy exactly. The actor is frozen for 50k steps while the new critics learn, and $\alpha$ starts at 0.01.
+
+\textbf{Training opponents.} \emph{Curricula} make the defender harder in levels when the striker scores in 70\% of its last 100 episodes. \emph{Random speeds} draw the scripted defender's speed in $[v_{\min},0.85]$ every episode. \emph{Self-play} alternates, in each round $k$, (1) training D$_k$ for 150k steps against the frozen striker S$_{k-1}$, starting from D$_{k-1}$, and (2) training S$_k$ for 2M steps from S$_{k-1}$, against the scripted defender at a random speed in half of its episodes and against one of D$_1,\dots,$D$_k$ in the other half. \emph{Observation noise} adds $\varepsilon\sim\mathcal{N}(0,0.2^2)$ to each of the defender's 7 features in the striker's observation at every training step (about 3.6\,m along the pitch). Validation and testing use no noise.
+
+% ------------------------------------------------------------------------------------------------
+\section{Protocol}\label{sec:protocol}
+
+We test the \emph{final} checkpoint, not the best one on validation, on held-out episodes from seed 123456, never used in training: 300 episodes against the scripted defender, and 100 for every striker--defender pair in cross-evaluations. They include D$_2'$ and D$_3'$, learned in a separate self-play run that no striker here met. The warm start, its alternatives and the observation noise use three seeds, and we report mean $\pm$ sample standard deviation and the values per seed~\citep{henderson2018matters,agarwal2021precipice}. Self-play and the other attempts against D$_2$ use one seed. Sampling error alone is about $\pm6$ points at 300 episodes and $\pm10$ at 100 (95\% interval at 50\%).
+
+% ------------------------------------------------------------------------------------------------
+\section{Results}\label{sec:results}
+
+\subsection{Only the warm start learns on every seed}\label{sec:start}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_seeds_speed.pdf}
+\vspace{-14pt}
+\caption{\textbf{Only the warm start learns on every seed, and random speeds fix slow defenders.} (a) \% goals on \task{defender} by steps on \task{keeper}, then on \task{defender}; dots are seeds, labels mean$\pm$std (300 held-out episodes). ``3M + 1.5M'' is the warm start from the first report's \task{keeper} policies. (b) \% goals against the scripted defender at fixed speeds, for a striker trained at speed 0.85 and after fine-tuning with random speeds (100 episodes per point).}
+\label{fig:seeds-speed}
+\end{figure}
+
+Fig.~\ref{fig:seeds-speed}a and Table~\ref{tab:start} (Appendix~\ref{app:tables}) compare six ways to start on \task{defender}. \textbf{From scratch}, one seed scores 64\% and the others 0\% and 7\%. The temperature of the 0\% seed collapses to $4{\cdot}10^{-4}$ and it stops exploring. \textbf{Curricula} score 0\% on all seeds. Their first level, a defender that does not move, is a wall goal-side of the ball that no seed gets past. Benching the defender in a falling share of episodes teaches \task{keeper} (about 90\%) but not \task{defender}. \textbf{A \task{keeper} stage} helps as much as the \task{keeper} policy is good. 0.5M steps on \task{keeper} (36--48\% there) then 1M on \task{defender} give $24{\pm}25\%$, and 1M and 1M (80--92\%) give $35{\pm}17\%$. \textbf{The warm start} from the 3M-step \task{keeper} policies (93--99\%) gives 66, 78 and 78\%, $74{\pm}7\%$, in line with the first report's 69\%, though with 4.5M steps in total against 1.5M from scratch.
+
+\subsection{Random defender speeds fix slow defenders}\label{sec:speed}
+
+The warm-started striker scores 78--84\% against the scripted defender down to speed 0.4, but 46\% at 0.1 and 2\% against a defender that does not move (Fig.~\ref{fig:seeds-speed}b). A curriculum that lowers the speed in levels reaches 95\% against the standing defender but 0\% at normal speed: each level replaces the previous one. Drawing the speed in $[v_{\min},0.85]$ every episode and lowering $v_{\min}$ in the same levels keeps the normal case. After 1.5M steps this striker scores 85\% at normal speed, at least 87\% from speed 0.1 up, and 42\% against the standing defender. It is the starting striker S$_0$ of self-play.
+
+\subsection{Self-play finds a defender that stops every striker}\label{sec:selfplay}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_selfplay_noise.pdf}
+\vspace{-14pt}
+\caption{\textbf{One learned defender stops every striker; observation noise helps against it.} (a) Self-play cross-evaluation: \% goals of each striker S$_k$ against each defender (100 held-out episodes per cell). Every striker scores at most 6\% against D$_2$ (red). (b) S$_2$ fine-tuned for 2M steps against the scripted defender only, without (blue, 1 seed) and with (green, 3 seeds; dots are seeds) noise on its observation of the defender.}
+\label{fig:selfplay-noise}
+\end{figure}
+
+D$_1$ holds S$_0$ to 1\%; after one round S$_1$ scores 70\% against it and S$_2$ 83\% (Fig.~\ref{fig:selfplay-noise}a). D$_2$, trained against S$_1$, holds \emph{every} striker to at most 6\%, including S$_2$ and S$_3$, which met it during 2M training steps each, and to at most 10\% even at half speed. Meanwhile success against the scripted defender falls from 77\% to 49\%. The striker is not beaten in duels: it moves to about 9\,m from the ball and stops, while D$_2$ takes the ball (Fig.~\ref{fig:frames}, centre). Six self-play runs with different settings all end the same way: the last striker scores at most 4\% against the defenders of rounds 2 and 3 (Table~\ref{tab:selfplay}).
+
+\subsection{Observation noise, not more training, works against D\texorpdfstring{$_2$}{2}}\label{sec:noise}
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3pt}
+\caption{\textbf{Against D$_2$, only observation noise works.} Strikers fine-tuned from S$_2$ for 2M steps (\% goals, 100 held-out episodes per cell; mean$\pm$std over 3 seeds where given). Training opponents: the scripted defender at random speeds in half of the episodes and the learned defenders of the first column in the other half (``none'': scripted only). D$_2'$, D$_3'$: from a separate self-play run.}
+\label{tab:cross}
+\input{tables/cross_eval.tex}
+\end{table}
+
+Fine-tuning S$_2$ against D$_2$ ends at 1\% (Table~\ref{tab:cross}), and the striker forgets D$_1$ (83\% $\to$ 5\%). Higher exploration (target entropy 0 instead of $-5$, after the temperature had fallen to 0.0025) ends at 0\%. A pool of six learned defenders ends at 2\%, and a new defender trained against that striker for 150k steps holds it to 0\%.
+
+With D$_2$ among the opponents, observation noise raises the result against D$_2$ from 1\% to $35{\pm}9\%$ (seeds 43, 36, 26\%). To separate its effect from training against D$_2$, we fine-tune S$_2$ against the scripted defender only, with and without noise (Fig.~\ref{fig:selfplay-noise}b). Both score 81--82\% against the scripted defender. Without noise, the striker loses what self-play had given it: 0\% against D$_1$ and 1\% against D$_2$. With noise, it scores $64{\pm}16\%$ against D$_1$ and $24{\pm}4\%$ against D$_2$, with every seed above 20\%. It scores 45\% and 40\% against the unseen D$_2'$ and D$_3'$ (8\% and 4\% without) and 63\% against the standing defender (31\% without). S$_2$ had played D$_2$ in self-play and still scored 6\%, so the gain comes from the noise.
+
+% ------------------------------------------------------------------------------------------------
+\section{Discussion and conclusion}\label{sec:discussion}
+
+\textbf{RQ1: the starting policy matters more than the order of tasks.} Only the warm start learned on every seed. Touching the ball invites a tackle that moves it away and costs shaping reward, so we think keeping away from it is a local optimum. SAC falls into it when its temperature collapses early. A good \task{keeper} policy already earns goals.
+
+\textbf{RQ2: the striker learns the defenders it trains against.} Trained at one defender speed, it lost to slower defenders. Trained at random speeds, it did better against them but scored 1\% against D$_1$. We think the curricula failed because each level changed what the striker sees of the defender (parked, standing) and taught behaviour tied to that view. Random speeds, which always include the normal case, avoided this: widening the training distribution worked better than moving along it. Self-play then taught it to beat D$_1$, not D$_2$.
+
+\textbf{RQ3: D$_2$ exploits what the striker sees.} D$_2$ looks like an adversarial policy rather than a strong defender: the striker stops instead of losing duels, and only noise on its view of the defender helps. D$_2$ seems to have found states in which the striker waits. A waiting striker never touches the ball, so training against D$_2$ gives no reward that teaches otherwise. Noise stops the striker from relying on the defender's exact position, blurring the state D$_2$ exploits, and it also helps against defenders the striker never met. Our results mirror \citet{gleave2020adversarial}: their victims beat the adversary once its position was masked, of which our noise is a partial version. Fine-tuning made them forget other opponents, as ours forgot D$_1$, and a new adversary beat the fine-tuned victims, as a new defender beat our pool-trained striker.
+
+\textbf{Limitations.} Self-play and most attempts against D$_2$ use one seed, so these results describe single runs. We tried one noise level, and the noise-trained striker still loses most episodes against D$_2$. Population methods~\citep{heinrich2015fsp,lanctot2017psro} or adversarial observation perturbations~\citep{zhang2020sadqn} are natural next steps.
+
+\textbf{Conclusion.} A warm start from a good \task{keeper} policy reliably learns to score past a defender. Learned opponents found a weakness that scripted ones never showed, and robustness to them came from changing what the striker sees rather than whom it plays.
+
+{\small
+\bibliographystyle{plainnat}
+\bibliography{refs}
+}
+
+% ------------------------------------------------------------------------------------------------
+\appendix
+
+\section{Training details}\label{app:hparams}
+
+\begin{table}[H]
+\centering\small
+\caption{\textbf{SAC hyperparameters}, shared by every striker and learned defender.}
+\label{tab:hparams}
+\begin{tabular}{ll}
+\toprule
+Parameter & Value \\
+\midrule
+Networks & MLP $256{\times}256$, ReLU \\
+Actor & tanh-squashed Gaussian \\
+Optimiser & Adam, learning rate $3{\cdot}10^{-4}$ \\
+Discount $\gamma$; target update $\tau$ & 0.99; 0.005 \\
+Returns & 3-step \\
+Replay buffer; batch & $10^6$ transitions; 512 \\
+Parallel environments & 4 \\
+Gradient updates per environment step & 0.5 \\
+Random steps before learning & 10k \\
+Temperature & automatic, target entropy $-5$ \\
+ & (0 in the exploration run of \S\ref{sec:noise}) \\
+Warm start and fine-tuning & actor frozen 50k steps, initial $\alpha{=}0.01$ \\
+Validation & every 50k steps, 50 episodes \\
+Steps, \task{keeper} / \task{defender} & 3M / 1.5M \\
+Steps per self-play round & defender 150k, striker 2M \\
+Steps, fine-tuning from S$_2$ & 2M \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The observation is scaled by $2/L$ and $2/W$ for positions and clipped to $[-1,1]$; the defender's features are indices 14--20, where the noise acts. The reward uses $\Phi{=}0$ after a goal and the difference form $\Phi(s_{t+1})-\Phi(s_t)$ rather than $\gamma\Phi(s_{t+1})-\Phi(s_t)$: since $\Phi\le0$, the latter adds $(1-\gamma)|\Phi|$ per step, so a striker that never moves would collect about $+7.2$ per episode, close to a goal. Learners use $\gamma{=}0.99$ and bootstrap at the time limit but not at a goal~\citep{pardo2018time}.
+
+\section{Additional tables}\label{app:tables}
+
+\begin{table}[H]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\caption{\textbf{Six ways to start on \task{defender}} with SAC, 3 seeds each, \% goals of the final checkpoint (300 held-out episodes). \task{keeper} success: of the policy the striker starts \task{defender} from (validation at the end of the \task{keeper} stage; for the warm start, held-out success from the first report).}
+\label{tab:start}
+\input{tables/defender_start.tex}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\caption{\textbf{Every self-play run ends with defenders the striker cannot beat.} Self-play variants, each changing one element of the run above it: \% goals of the first and last strikers against the scripted defender, and of the last striker against the defenders of rounds 1--3 of the same run (100 held-out episodes per cell, 1 seed). In \emph{sp}--\emph{spm2}, S$_0$ is the first report's warm-started striker; in \emph{spm3} the striker of the descending speed curriculum (0\% at normal speed); from \emph{spm4} on the random-speed striker of \S\ref{sec:speed}. The main text uses \emph{spm5}.}
+\label{tab:selfplay}
+\input{tables/selfplay_variants.tex}
+\end{table}
+
+\section{Reproducing the results}\label{app:repro}
+
+All scripts are in \texttt{experiments/} and write their results to \texttt{docs/logs/evals/striker/}, from which \texttt{docs/paper\_single\_agent/figures.py} draws every figure and generated table. \texttt{restore\_sac\_runs.sh} restores the first report's SAC policies; \texttt{defender\_seeds.sh}, \texttt{defender\_staged.sh} and \texttt{defender\_curriculum.sh} train the runs of \S\ref{sec:start}--\ref{sec:speed}; \texttt{speed\_sweep.py} draws Fig.~\ref{fig:seeds-speed}b; \texttt{defender\_selfplay.sh} and \texttt{selfplay\_eval.py} run and evaluate self-play; \texttt{d2\_attempts.sh}, \texttt{d2noise\_followup.sh} and \texttt{noiseonly\_followup.sh} run the fine-tuning of \S\ref{sec:noise}; \texttt{cross\_eval.py} evaluates any striker against any defender.
+
+\textbf{Compute and software.} Every run of this report trained on one laptop (Intel Core i5-11400H, 16\,GB of RAM, NVIDIA GeForce RTX 3050 Laptop GPU) with Python 3.12, PyTorch 2.12, NumPy 2.5 and Gymnasium 1.2; the \task{keeper} policies of the warm start come from the first report. A 1.5M-step striker run takes about 35 minutes, a 2M-step run 1--2 hours and a 150k-step defender about 4 minutes. Training seeds are 0, 1 and 2, and evaluation uses seed 123456.
+
+\end{document}

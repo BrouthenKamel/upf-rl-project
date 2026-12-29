@@ -76,14 +76,14 @@ Ids are the `<section id>`; "#" is the slide number shown on screen. "Notes" = w
 | 4 | `a-base` | SAC solves the keeper task; against a defender only a *warm start* works | `figs/a_base.svg` (first report: `docs/logs/evals/final_eval_*`, `defender_eval_*`) | notes 40 s |
 | 5 | `a-sac` | The warm start reuses the keeper policy, with *7 new inputs set to zero* | SAC objective; inline SVG of the warm start | notes 25 s |
 | 6 | `a-seeds` | With three seeds each, the warm start works *for every seed* | `figs/a_seeds.svg` (`docs/logs/evals/striker/{defender_seeds,eq_stage,eq_stage1m}_eval.csv`); kpi 24% → 74% | notes 35 s |
-| 7 | `a-speed` | *Random speeds* fix a striker that loses to a defender that does not move | `figs/a_speed.svg` (`striker/speed_sweep.csv`, from `experiments/speed_sweep.py` on branch `experiment-single-agent-diego`); kpi 2% / 42% | notes 40 s |
+| 7 | `a-speed` | *Random speeds* fix a striker that loses to a defender that does not move | `figs/a_speed.svg` (`striker/speed_sweep.csv`, from `experiments/speed_sweep.py`); kpi 2% / 42% | notes 40 s |
 | 8 | `a-selfplay` | In self-play, one learned defender *stops every striker* | `figs/a_selfplay.svg` (`striker/spm5_eval.csv`); kpi ≤ 6%, 9 m | notes 55 s |
 | 9 | `a-noise` | *Noise* on what the striker sees of the defender breaks D2 | `figs/a_noise.svg` (`striker/noiseonly_eval.csv`); kpi 1% → 24% | notes 45 s |
-| 10 | `a-before-after` | Against D2, the base striker *freezes*; the noisy one scores | clip `media/striker/before_after_d2.mp4` (`experiments/before_after_video.py` on branch `experiment-single-agent-diego`) | notes 35 s |
+| 10 | `a-before-after` | Against D2, the base striker *freezes*; the noisy one scores | clip `media/striker/before_after_d2.mp4` (`experiments/before_after_video.py`) | notes 35 s |
 | 11 | `a-takeaways` | A high score is not robustness; *variety in training* is | `ul.points` | notes 30 s |
 | 12 | `a-backup` | What did not break D2 (backup) | table (`striker/{d2,pool,wand,d2noise,noiseonly}_eval.csv`) | 0 |
 
-Part A figures: `python experiments/plot_striker.py` (uses `style.py`). Part A runs and evaluations are on branch `experiment-single-agent-diego`, in `experiments/` (`defender_seeds.sh`, `defender_selfplay.sh`, `cross_eval.py`, …; the first report's SAC runs via `experiments/restore_sac_runs.sh`).
+Part A figures: `python experiments/plot_striker.py` (uses `style.py`). Part A runs and evaluations are in `experiments/` (`defender_seeds.sh`, `defender_selfplay.sh`, `cross_eval.py`, …; the first report's SAC runs via `experiments/restore_sac_runs.sh`).
 
 ### Part B, Problem
 | # | id | Title | Visual | Key number / line | Notes (s) |

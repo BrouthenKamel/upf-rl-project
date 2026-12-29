@@ -1,0 +1,12 @@
+\begin{tabular}{llccc}
+\toprule
+Run & Change & S$_0$, scripted & S$_3$, scripted & S$_3$, D$_1$ / D$_2$ / D$_3$ \\
+\midrule
+\emph{sp} & learned defender only; 0.3M steps per side & 74 & 0 & 4 / 2 / 1 \\
+\emph{spm} & + scripted defender in half the episodes & 74 & 18 & 7 / 2 / 0 \\
+\emph{spm2} & + striker 1M steps, defender 0.15M & 74 & 76 & 1 / 0 / 0 \\
+\emph{spm3} & S$_0$ = descending-curriculum striker & 0 & 33 & 1 / 0 / 0 \\
+\emph{spm4} & S$_0$ = random-speed striker & 77 & 30 & 1 / 4 / 1 \\
+\emph{spm5} & + striker 2M steps & 77 & 49 & 65 / 3 / 2 \\
+\bottomrule
+\end{tabular}
